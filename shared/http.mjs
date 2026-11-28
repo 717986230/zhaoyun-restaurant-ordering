@@ -930,7 +930,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         // A PIN is four to six digits: scoped by device so one mistyping waiter never locks out the floor.
         const budget = await guessBudget(ctx, "pin", staffKey, `dev:${device.id}`);
         if (budget.denied) return budget.denied;
-        let session = null;
+        let session;
         try {
           session = await store.posSignIn(device, { staffId: value.staffId, name: value.name }, value.pin);
         } catch (error) {
