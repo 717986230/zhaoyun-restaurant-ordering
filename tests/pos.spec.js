@@ -54,7 +54,7 @@ async function confirmOptions(page) {
   if (await dialog.isVisible()) await dialog.getByRole("button", { name: "加入" }).click();
 }
 
-async function pairAndSignIn(page, device, name) {
+async function pairAndSignIn(page, device, name, pin) {
   await page.goto("/pos.html");
   await page.getByLabel("账户名").fill(LOGIN);
   await page.getByLabel("账户密码").fill(PASSWORD);
@@ -64,6 +64,10 @@ async function pairAndSignIn(page, device, name) {
   }
   await page.getByRole("button", { name: "配对" }).click();
   await page.getByLabel("用户名").fill(name);
+  const pinInput = page.locator('input[name="pin"]');
+  if (await pinInput.isVisible()) {
+    await pinInput.fill(String(pin ?? ""));
+  }
   await page.getByRole("button", { name: "OK" }).click();
   await expect(page.locator(".pos-who")).toContainText(name);
 }

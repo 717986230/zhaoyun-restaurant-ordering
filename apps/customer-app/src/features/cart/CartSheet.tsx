@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiMenuSettings, GuestChannel, GuestOrderCommand } from "@zhaoyun/contracts";
 import { ApiError } from "@zhaoyun/api-client";
 import type { Product } from "@zhaoyun/domain";
@@ -10,8 +10,23 @@ import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
 import { newRequestId } from "../../app/ordering";
 import type { OrderingState } from "../../app/ordering";
+import { clearTableIdentity } from "../../app/table";
 import { Sheet } from "../../components/Sheet";
 import type { CustomerAccount } from "../account/useCustomer";
+
+const CART_META_KEY = "zy_cart_meta";
+function readCartMeta(): { note: string; channel: GuestChannel | null } {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(CART_META_KEY) ?? "null") as { note?: unknown; channel?: unknown } | null;
+    return {
+      note: typeof parsed?.note === "string" ? parsed.note : "",
+      channel: parsed?.channel === "dine-in" || parsed?.channel === "pickup" ? parsed.channel : null
+    };
+  } catch { return { note: "", channel: null }; }
+}
+function saveCartMeta(note: string, channel: GuestChannel | null) {
+  try { sessionStorage.setItem(CART_META_KEY, JSON.stringify({ note, channel })); } catch { /* private mode */ }
+}
 
 interface Props {
   state: CustomerState;
@@ -31,10 +46,11 @@ interface Props {
  */
 export function CartSheet({ state, dispatch, products, ordering, loyalty, account, suggestions }: Props) {
   const language = state.language;
+  const queryClient = useQueryClient();
   const rewardPoints = new Map((loyalty?.rewards ?? []).map((reward) => [reward.productId, reward.points]));
   const summary = summarize(state.cart, products, rewardPoints);
   const channels: GuestChannel[] = [...(ordering.table ? ["dine-in" as const] : []), ...(ordering.pickup ? ["pickup" as const] : [])];
-  const [chosen, setChosen] = useState<GuestChannel | null>(null);
+  const [chosen, setChosen] = useState<GuestChannel | null>(() => readCartMeta().channel);
   const channel = chosen && channels.includes(chosen) ? chosen : channels[0] ?? null;
   // At the table: whether a waiter has opened it yet (开台), said before the cart is sent, not after.
   const tableOrdering = useQuery({
@@ -48,7 +64,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   const hasDrink = summary.lines.some(({ product }) => product.kind === "drink");
   const productById = new Map(products.map((product) => [product.id, product]));
   const offered = ordering.open && !hasDrink ? suggestions.flatMap((id) => productById.get(id) ?? []).slice(0, 3) : [];
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(() => readCartMeta().note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // One id per cart as sent: a retry after a lost answer is the same order, never a second one.
@@ -56,13 +72,15 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
 
   const tooMany = summary.count > ordering.maxItems;
   const tooDear = summary.totalCents > ordering.maxOrderCents;
-  const shortOfPoints = summary.points > (account.customer?.points ?? 0);
+  // Only evaluate point shortage once signed in, otherwise guests tapping Sign in with a reward item get deadlocked.
+  const shortOfPoints = account.signedIn && summary.points > (account.customer?.points ?? 0);
   const needsAccount = (channel === "pickup" || summary.rewards > 0) && !account.signedIn;
   const blocked = !ordering.open || !channel || !summary.lines.length || tooMany || tooDear || shortOfPoints;
 
   async function submit() {
     if (blocked || busy || !channel) return;
     if (needsAccount) {
+      saveCartMeta(note, channel);
       dispatch({ type: "sheet", sheet: "account" });
       return;
     }
@@ -83,19 +101,23 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
       const { order } = await restaurantApi.placeOrder(command);
       attempt.current = null;
       setNote("");
+      saveCartMeta("", null);
       dispatch({ type: "order-placed", order, channel });
       dispatch({ type: "toast", message: g(language, "orderPlaced") });
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
       account.refresh();
     } catch (failure) {
       if (!(failure instanceof ApiError)) {
         setError(g(language, "offline"));
       } else {
-        if (failure.code === "SIGN_IN_REQUIRED") dispatch({ type: "sheet", sheet: "account" });
+        if (failure.code === "SIGN_IN_REQUIRED") { saveCartMeta(note, channel); dispatch({ type: "sheet", sheet: "account" }); }
         if (failure.code === "TABLE_NOT_OPEN" || failure.code === "TABLE_RESERVED") void tableOrdering.refetch();
+        if (failure.code === "SOLD_OUT") void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         // A dish counted out for today (每日限量) is named, with how many there still are.
-        const soldOut = failure.code === "SOLD_OUT" ? products.find((product) => product.sku === failure.details.sku) : undefined;
-        const dish = soldOut ? productName(soldOut, language) : String(failure.details.sku ?? "");
-        setError(refusal(language, failure.code, { seconds: failure.retryAfter ?? 60, dish, left: Number(failure.details.left ?? 0) }) ?? g(language, "failed", { message: failure.message }));
+        const sku = typeof failure.details?.sku === "string" ? failure.details.sku : "";
+        const soldOut = failure.code === "SOLD_OUT" && sku ? products.find((product) => product.sku === sku) : undefined;
+        const dish = soldOut ? productName(soldOut, language) : sku;
+        setError(refusal(language, failure.code, { seconds: failure.retryAfter ?? 60, dish, left: Number(failure.details?.left ?? 0) }) ?? g(language, "failed", { message: failure.message }));
         // A refusal is final for this cart as sent: a changed one is a new order.
         attempt.current = null;
       }
@@ -140,14 +162,15 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
       {channels.length > 0 && <fieldset className={`cart-channel ${channels.length === 1 ? "single" : ""}`}>
         <legend>{g(language, "channel")}</legend>
         {channels.map((option) => <label key={option} className={channel === option ? "on" : ""}>
-          <input type="radio" name="channel" value={option} checked={channel === option} onChange={() => setChosen(option)} />
+          <input type="radio" name="channel" value={option} checked={channel === option} onChange={() => { setChosen(option); saveCartMeta(note, option); }} />
           <span>{option === "dine-in" ? g(language, "dineIn", { table: ordering.table ?? "" }) : g(language, "pickup")}</span>
         </label>)}
       </fieldset>}
+      {ordering.table && <p className="cart-hint"><button type="button" className="link-button" onClick={() => { clearTableIdentity(); dispatch({ type: "sheet", sheet: null }); dispatch({ type: "toast", message: g(language, "tableCleared") }); window.setTimeout(() => window.location.replace(`${location.pathname}${location.hash}`), 150); }}>{g(language, "leaveTable")}</button></p>}
       {!channels.length && <p className="cart-hint">{g(language, "noTable")}</p>}
 
       <label className="note-label">{g(language, "note")}
-        <input value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} placeholder={g(language, "notePlaceholder")} />
+        <input value={note} maxLength={200} onChange={(event) => { setNote(event.target.value); saveCartMeta(event.target.value, channel); }} placeholder={g(language, "notePlaceholder")} />
       </label>
 
       <div className="total"><span>{g(language, "total")}</span><b>{formatPrice(summary.totalCents, language)}</b></div>

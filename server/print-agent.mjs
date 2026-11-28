@@ -228,6 +228,16 @@ export function printersFor(job, printers) {
 
 export function createBridge({ source, transport = createLanTransport(), bridgeId, name = bridgeId, stations = null, batch = 5, retryDelayMs = 1_000, discover = discoverPrinters }) {
   const found = new Map();
+  // Bounded memory of jobs this bridge already printed cleanly so a lease-expiry
+  // redelivery after a transient `/complete` failure never double-prints on the kitchen pass.
+  const completedJobIds = new Set();
+  const rememberCompleted = (jobId) => {
+    completedJobIds.add(jobId);
+    if (completedJobIds.size > 500) {
+      const oldest = completedJobIds.values().next().value;
+      if (oldest !== undefined) completedJobIds.delete(oldest);
+    }
+  };
   let changed = false;
   let discovered = null;
 
@@ -257,10 +267,14 @@ export function createBridge({ source, transport = createLanTransport(), bridgeI
 
   /** One job to the first of its printers that takes it. */
   async function deliver(job, printers) {
+    if (completedJobIds.has(job.id)) {
+      await settle(() => source.complete(job.id, bridgeId));
+      return { processed: true, status: "printed", jobId: job.id, deduplicated: true };
+    }
     const candidates = printersFor(job, printers);
     if (!candidates.length) {
       const error = job.payload?.kind === "test" ? "The printer is not an enabled network printer" : `No enabled network printer for the ${job.printerRole} station`;
-      await source.fail(job.id, bridgeId, error);
+      await settle(() => source.fail(job.id, bridgeId, error));
       return { processed: true, status: "not-printed", jobId: job.id, error };
     }
     const errors = [];
@@ -277,11 +291,12 @@ export function createBridge({ source, transport = createLanTransport(), bridgeI
       mark(printer, null, status?.paperLow ? "paper-low" : null);
       // Printed: saying so must not fail over a moment's network trouble, or
       // the lease runs out and the kitchen gets the ticket twice.
+      rememberCompleted(job.id);
       await settle(() => source.complete(job.id, bridgeId));
       return { processed: true, status: "printed", jobId: job.id, printerId: printer.id, ...(index ? { standIn: true } : {}) };
     }
     const error = errors.join("; ");
-    await source.fail(job.id, bridgeId, error);
+    await settle(() => source.fail(job.id, bridgeId, error));
     return { processed: true, status: "not-printed", jobId: job.id, error };
   }
 

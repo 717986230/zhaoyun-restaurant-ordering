@@ -68,10 +68,14 @@ export const DRINKS_PAGE = NAV_DRINKS;
 export const FAVORITES_PAGE = "__favorites__";
 
 /** A set menu is a dish made of other dishes; nothing else marks one. */
-/** 每日限量: a dish with few portions left today says so, before a guest sets their heart on it. */
+/** 每日限量: a dish with few portions left (or sold out today) says so clearly. */
 const FEW_LEFT = 10;
+function isDishSoldOut(product: Product): boolean {
+  return product.available === false || (product.leftToday !== undefined && product.leftToday !== null && product.leftToday <= 0);
+}
 function FewLeft({ product, language }: { product: Product; language: Language }) {
   const left = product.leftToday ?? null;
+  if (isDishSoldOut(product)) return <span className="few-left sold-out" data-left={0}>{t(language, "soldOutToday")}</span>;
   return left !== null && left > 0 && left <= FEW_LEFT ? <span className="few-left" data-left={left}>{g(language, "fewLeft", { n: left })}</span> : null;
 }
 
@@ -392,9 +396,11 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
   const optionsCents = state.detailModifiers.reduce((sum, modifier) => sum + modifier.priceCents, 0);
   const lineCents = (product.priceCents + optionsCents) * state.detailQuantity;
   // 必选: an order the server would reject (a required group left unpicked) is stopped here first.
+  const soldOut = isDishSoldOut(product);
   const missing = ordering.open ? unmetGroup(product, state.detailModifiers) : undefined;
   function addToCart(event: React.MouseEvent) {
     event.stopPropagation();
+    if (soldOut) return;
     if (missing) { dispatch({ type: "toast", message: g(state.language, "modComplete", { name: localized(missing.names, state.language) }) }); return; }
     dispatch({ type: "add-to-cart", productId: product.id, quantity: state.detailQuantity, modifiers: state.detailModifiers });
     dispatch({ type: "toast", message: g(state.language, "added", { name: productName(product, state.language) }) });
@@ -445,13 +451,13 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
           </div>
           <div className="detail-buy">
             <div className="buyline"><span className="buy-price"><strong>{formatPrice(ordering.open ? product.priceCents + optionsCents : product.priceCents, state.language)}</strong><FewLeft product={product} language={state.language} /></span>
-              {ordering.open && <div className="qty" role="group" onClick={(event) => event.stopPropagation()}>
+              {ordering.open && !soldOut && <div className="qty" role="group" onClick={(event) => event.stopPropagation()}>
                 <button type="button" aria-label="−" onClick={() => dispatch({ type: "detail-quantity", quantity: state.detailQuantity - 1 })}>−</button>
                 <span>{state.detailQuantity}</span>
-                <button type="button" aria-label="+" onClick={() => dispatch({ type: "detail-quantity", quantity: state.detailQuantity + 1 })}>+</button>
+                <button type="button" aria-label="+" disabled={product.leftToday != null && state.detailQuantity >= product.leftToday} onClick={() => dispatch({ type: "detail-quantity", quantity: state.detailQuantity + 1 })}>+</button>
               </div>}
             </div>
-            {ordering.open && <button type="button" className="primary add-to-cart" aria-disabled={Boolean(missing)} data-blocked={missing ? "true" : undefined} onClick={addToCart}>{missing ? g(state.language, "modComplete", { name: localized(missing.names, state.language) }) : `${g(state.language, "addToCart")} · ${formatPrice(lineCents, state.language)}`}</button>}
+            {ordering.open && <button type="button" className="primary add-to-cart" disabled={soldOut} aria-disabled={soldOut || Boolean(missing)} data-blocked={!soldOut && missing ? "true" : undefined} onClick={addToCart}>{soldOut ? t(state.language, "soldOutToday") : missing ? g(state.language, "modComplete", { name: localized(missing.names, state.language) }) : `${g(state.language, "addToCart")} · ${formatPrice(lineCents, state.language)}`}</button>}
           </div>
         </section>
         <section className="detail-face detail-back" aria-label={t(state.language, "detailRegion")} onClick={() => dispatch({ type: "toggle-product-flip" })}>
@@ -762,9 +768,12 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
               const showDivider = (state.category === "ALLE" || Boolean(query)) && !onFavorites && (index === 0 || shownRows[index - 1]?.category !== product.category);
               const plainKey = cartKey(product.id, []);
               const plainCount = state.cart[plainKey]?.quantity ?? 0;
-              const quickAddButton = ordering.open && <button type="button" className="quick-add" aria-label={`${g(state.language, "addToCart")}: ${productName(product, state.language)}`}
+              const soldOut = isDishSoldOut(product);
+              const atLimit = soldOut || (product.leftToday != null && (inCart.get(product.id) ?? 0) >= product.leftToday);
+              const quickAddButton = ordering.open && !soldOut && <button type="button" className="quick-add" disabled={atLimit} aria-label={`${g(state.language, "addToCart")}: ${productName(product, state.language)}`}
                 onClick={(event) => {
                   event.stopPropagation();
+                  if (atLimit) return;
                   // A 必选 group can't be answered from the list, so open the card to choose.
                   if (unmetGroup(product, [])) { dispatch({ type: "open-product", productId: product.id }); return; }
                   flyToCart(event.currentTarget);
@@ -784,7 +793,7 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
                       <span className="number">{product.sku}</span>
                       <h3>{productName(product, state.language)}</h3>
                       {secondaryName(product, state.language) && <p>{secondaryName(product, state.language)}</p>}
-                      {(level || (product.leftToday !== undefined && product.leftToday !== null && product.leftToday > 0 && product.leftToday <= FEW_LEFT)) && <div className="row-tags">
+                      {(level || soldOut || (product.leftToday !== undefined && product.leftToday !== null && product.leftToday > 0 && product.leftToday <= FEW_LEFT)) && <div className="row-tags">
                         {level && <span className="row-tag">{level}</span>}
                         <FewLeft product={product} language={state.language} />
                       </div>}

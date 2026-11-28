@@ -755,7 +755,7 @@ export const MAX_FAVORITES = 200;
 
 /** Parameters: tenant, customer, limit. */
 export const POINTS_HISTORY_SQL =
-  "SELECT * FROM points_ledger WHERE tenant_id = ? AND customer_id = ? ORDER BY created_at DESC, id DESC LIMIT ?";
+  "SELECT * FROM points_ledger WHERE tenant_id = ? AND customer_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?";
 /** Parameters: tenant, id, customer, delta, reason, ref, note, at. */
 export const INSERT_POINTS_SQL =
   "INSERT INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
@@ -766,7 +766,7 @@ export const CHANGE_POINTS_SQL =
 /** Parameters: tenant, customer, limit. The operator joined is the tenant's own. */
 export const BALANCE_HISTORY_SQL = `SELECT balance_ledger.*, COALESCE(balance_operators.operator, '') AS operator
   FROM balance_ledger LEFT JOIN balance_operators ON balance_operators.ledger_id = balance_ledger.id AND balance_operators.tenant_id = balance_ledger.tenant_id
-  WHERE balance_ledger.tenant_id = ? AND balance_ledger.customer_id = ? ORDER BY created_at DESC, balance_ledger.id DESC LIMIT ?`;
+  WHERE balance_ledger.tenant_id = ? AND balance_ledger.customer_id = ? ORDER BY balance_ledger.created_at DESC, balance_ledger.rowid DESC LIMIT ?`;
 /** 累计充值 (lifetime top-up principal): what a member has paid in over time, the basis for their 会员等级. Read-only. */
 /** 成长值: money a member has put in — top-ups, less cancelled ones, plus the manager's hand changes (credit given or taken at the counter). Bonus and spending do not count. Parameters: tenant, customer. */
 export const MEMBER_GROWTH_SQL =
@@ -853,7 +853,7 @@ export const REFUND_POINTS_SQL = `INSERT OR IGNORE INTO points_ledger (tenant_id
  * Parameters: pattern, ref, at, at, tenant, pattern, ref, at.
  */
 export const APPLY_NEW_POINTS_SQL = `UPDATE customers SET
-  points = points + (SELECT SUM(delta) FROM points_ledger WHERE points_ledger.tenant_id = customers.tenant_id AND points_ledger.customer_id = customers.id AND points_ledger.id LIKE ? AND points_ledger.ref = ? AND points_ledger.created_at = ?),
+  points = COALESCE((SELECT SUM(delta) FROM points_ledger WHERE points_ledger.tenant_id = customers.tenant_id AND points_ledger.customer_id = customers.id), 0),
   updated_at = ?
   WHERE customers.tenant_id = ? AND id IN (SELECT customer_id FROM points_ledger WHERE points_ledger.tenant_id = customers.tenant_id AND id LIKE ? AND ref = ? AND created_at = ?)`;
 /** `APPLY_POINTS_SQL`'s parameters, in its order. */
@@ -862,7 +862,7 @@ export function applyPointsParams(tenantId, ref, reason, at) {
 }
 /** `APPLY_NEW_POINTS_SQL`'s parameters, in its order. */
 export function applyNewParams(tenantId, pattern, ref, at) {
-  return [pattern, ref, at, at, tenantId, pattern, ref, at];
+  return [at, tenantId, pattern, ref, at];
 }
 /**
  * The first visit's bonus, for the signed-in guests whose orders a paid

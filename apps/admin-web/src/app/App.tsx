@@ -153,9 +153,16 @@ export function App() {
       const { role, account = null } = await adminApi.session();
       roleRef.current = role;
       const manager = role === "manager";
-      const [catalog, printerList, settings] = manager
-        ? await Promise.all([adminApi.products(), adminApi.printers(), adminApi.settings()])
-        : [{ products: [] }, { printers: [] }, null];
+      const [catalog, printerList, settings, ordersList, requestsList, tablesList] = manager
+        ? await Promise.all([
+          adminApi.products(),
+          adminApi.printers(),
+          adminApi.settings(),
+          adminApi.orders().catch(() => ({ orders: [] })),
+          adminApi.serviceRequests().catch(() => ({ requests: [] })),
+          adminApi.tables().catch(() => ({ tables: [] }))
+        ])
+        : [{ products: [] }, { printers: [] }, null, { orders: [] }, { requests: [] }, { tables: [] }];
       setState((current) => {
         const tabs = tabsFor(role, settings?.showOrdering ?? false);
         return {
@@ -170,6 +177,9 @@ export function App() {
           printQueue: "queue" in printerList ? printerList.queue ?? null : null,
           printFound: "discovered" in printerList ? printerList.discovered ?? [] : [],
           settings: settings ?? current.settings,
+          orders: manager ? ordersList.orders : current.orders,
+          requests: manager ? requestsList.requests : current.requests,
+          tables: manager ? tablesList.tables : current.tables,
           tab: tabs.includes(current.tab) ? current.tab : tabs[0] ?? "board"
         };
       });
@@ -423,15 +433,17 @@ export function App() {
   /** Applies one change (price / 上架 / 有货) to several dishes at once, each a
    *  full PUT built from the dish as it is, so nothing else is touched. One
    *  refresh and one toast at the end, however many dishes. */
-  async function bulkSaveProducts(updates: Array<{ id: string; input: AdminProductInput }>): Promise<void> {
-    if (!updates.length) return;
+  async function bulkSaveProducts(updates: Array<{ id: string; input: AdminProductInput }>): Promise<boolean> {
+    if (!updates.length) return true;
     try {
       for (const update of updates) await adminApi.updateProduct(update.id, update.input);
       await connect();
       notify(t("bulkSaved", { n: updates.length }));
+      return true;
     } catch (error) {
       failed(error, "saveFailed");
       await connect();
+      return false;
     }
   }
 
@@ -473,13 +485,14 @@ export function App() {
     void saveSettings({ featuredProductIds: next }, on ? "featuredAdded" : "featuredRemoved");
   }
 
-  async function deleteProduct(id: string) {
+  async function deleteProduct(id: string): Promise<boolean> {
     try {
       await adminApi.deleteProduct(id);
       setState((current) => ({ ...current, editingProduct: null }));
       await connect();
       notify(t("productDeleted"));
-    } catch (error) { failed(error, "deleteFailed"); }
+      return true;
+    } catch (error) { failed(error, "deleteFailed"); return false; }
   }
 
   async function discoverPrinters() {
@@ -777,7 +790,7 @@ export function App() {
       {state.tab === "printers" && <PrintersPanel printers={state.printers} bridges={state.printBridges} queue={state.printQueue} found={state.printFound} dishesPerStation={dishesPerStation} apiBase={adminApi.storage.baseUrl} onDelete={deletePrinter} onTestRemote={testPrinterRemote} onPairBridge={pairPrintBridge} discovered={state.discoveredPrinters} editing={state.editingPrinter} native={nativePrinter.isNative()} onEdit={(editingPrinter) => setState((current) => ({ ...current, editingPrinter }))} onDiscover={discoverPrinters} onSave={savePrinter} onTest={testPrinter} />}
       {state.tab === "delivery" && <DeliveryPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
       {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
-      {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} />}
+      {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "orders" && state.settings && <OrdersPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "stock" && <StockPanel api={adminApi} products={state.products} onRefresh={async () => { await connect(); }} notify={notify} failed={reportFailed} />}
       {state.tab === "promos" && state.settings && <PromotionsPanel api={adminApi} timeZone={state.settings.timeZone} notify={notify} failed={reportFailed} />}
@@ -813,5 +826,5 @@ export function App() {
         onRecoverAccount={recoverAccount}
       />}
     </main>
-  </div><BackToTop key={state.tab} label={t("backToTop")} /><div id="adminToast" className={`admin-toast ${state.toast ? "show" : ""} ${state.toast?.kind ?? ""}`} role="status">{state.toast?.message ?? ""}</div></>;
+  </div><BackToTop key={state.tab} label={t("backToTop")} /><div id="adminToast" data-tone={state.toast?.kind ?? "ok"} className={`admin-toast ${state.toast ? "show" : ""} ${state.toast?.kind ?? ""}`} role="status">{state.toast?.message ?? ""}</div></>;
 }

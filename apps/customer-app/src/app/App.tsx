@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { RealtimeEnvelope } from "@zhaoyun/contracts";
 import { restaurantApi } from "./api";
+import { useAppUpdate } from "./update";
 import { useCatalog } from "./useCatalog";
 import { useCustomerState } from "./model";
 import { useMenuTheme } from "./useMenuTheme";
@@ -101,6 +102,8 @@ export function App() {
     [catalog.products, setsOpen]
   );
 
+  const checkHealth = useCallback(() => restaurantApi.health(), []);
+  const updateReady = useAppUpdate(checkHealth);
   // Ordering from the menu and guests' accounts, as the owner switched them on.
   const ordering = orderingState(catalog.menu, assignedTableNo(), new Date(minute * 60_000), timeZone);
   // A waiter can be called only to a table the phone was given (its card scanned).
@@ -141,6 +144,7 @@ export function App() {
     </AnimatePresence>
     {accountsOn && <MemberEntrance customer={account.customer} language={language} />}
     {!online && <div className="offline-bar" role="status">{t(language, "offlineMenu")}</div>}
+    {updateReady && <button type="button" className="guest-update-banner" onClick={() => window.location.reload()}>↻ {t(language, "appUpdateReady")}</button>}
     <CatalogScreen
       state={{ ...state, language }}
       dispatch={dispatch}

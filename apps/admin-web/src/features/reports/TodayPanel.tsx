@@ -48,8 +48,16 @@ export function TodayPanel({
 
   if (!today) return <section id="todayPanel" className="admin-panel active"><div className="settings-page"><p className="admin-empty">…</p></div></section>;
   const dateLabel = new Date(`${today.date}T12:00:00Z`).toLocaleDateString(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const timeZone = settings?.timeZone || "Europe/Vienna";
+  const localDayOf = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+    } catch {
+      return iso.slice(0, 10);
+    }
+  };
   const voidedToday = orders
-    .filter((order) => order.createdAt.slice(0, 10) === today.date)
+    .filter((order) => localDayOf(order.createdAt) === today.date)
     .reduce((sum, order) => sum + order.items.reduce((itemSum, item) => itemSum + (item.voided ?? 0), 0), 0);
   const checks = settings ? [
     { key: "company", label: t("goLiveCompany"), ok: Boolean(settings.companyName.trim() && settings.companyUid.trim()), tab: "system" as AdminTab },

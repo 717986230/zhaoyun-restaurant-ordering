@@ -11,7 +11,10 @@ const HOLD_MS = 30_000;
 const PAY_KEYS: Record<PaymentType, "cash" | "card" | "voucher" | "balance"> = { cash: "cash", card: "card", voucher: "voucher", balance: "balance" };
 interface Payment { type: PaymentType; amount: string; tendered: string; voucherCode: string; balanceCents: number | null; tip: string; memberLogin: string; memberId: string; memberName: string; memberTierLevel: number }
 
-const toCents = (text: string) => Math.round(Number(String(text).replace(",", ".")) * 100) || 0;
+const toCents = (text: string) => {
+  const n = Number(String(text).replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+};
 const toAmount = (cents: number) => (cents / 100).toFixed(2);
 
 /**
@@ -75,6 +78,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const [showSplit, setShowSplit] = useState(false);
   // AA 均分: how many people share this bill equally.
   const [splitN, setSplitN] = useState(2);
+  const keepClaimRef = useRef(false);
+  const takeawayDiscountRef = useRef(0);
   const requestId = useRef(crypto.randomUUID());
 
   /**
@@ -97,6 +102,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const loadMeta = useCallback(() => {
     // The floor also carries the shop's SEPA account, for the pay-by-transfer QR.
     api.floor().then((floor) => {
+      takeawayDiscountRef.current = floor.takeawayDiscountPercent;
       if (takeaway) setDiscount((current) => Math.max(current, floor.takeawayDiscountPercent));
       setSepa(floor.sepaPayment ?? null);
     }).catch(() => undefined);
@@ -115,7 +121,10 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
     loadMeta();
     void api.claim(table).catch(pos.failed);
     const hold = window.setInterval(() => { api.claim(table).catch(pos.failed); }, HOLD_MS);
-    const releaseNow = () => { void api.release(table).catch(() => undefined); };
+    const releaseNow = () => {
+      if (keepClaimRef.current) return;
+      void api.release(table).catch(() => undefined);
+    };
     window.addEventListener("pagehide", releaseNow);
     return () => { window.clearInterval(hold); window.removeEventListener("pagehide", releaseNow); releaseNow(); };
   }, [table, load, loadMeta, pos.failed]);
@@ -132,7 +141,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
     const singleRate = !(item.vatSplit && item.vatSplit.length > 1);
     const raw = override[item.orderItemId] ?? "";
     const has = raw.trim() !== "";
-    const cents = has ? Math.round(Number(raw) * 100) : NaN;
+    const cents = has ? Math.round(Number(raw.replace(",", ".")) * 100) : NaN;
     const valid = has && Number.isFinite(cents) && cents >= 0 && cents <= 100000;
     const overridden = singleRate && valid && cents !== menuUnit;
     return { menuUnit, singleRate, raw, has, cents, overridden, bad: singleRate && has && !valid, effUnit: overridden ? cents : menuUnit };
@@ -177,19 +186,25 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const totalCents = netCents - amountOffCents;
   const paidCents = payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
   const remaining = totalCents - paidCents;
-  const cash = payments.find((payment) => payment.type === "cash" && payment.tendered);
-  // The cash handed over pays the amount and the tip; what is left is the change.
-  const change = cash ? toCents(cash.tendered) - toCents(cash.amount) - toCents(cash.tip) : 0;
+  const cashShort = payments.some((payment) => payment.type === "cash" && payment.tendered.trim() !== "" && toCents(payment.tendered) < toCents(payment.amount) + toCents(payment.tip));
+  // The cash handed over across any cash lines with tendered pays amount + tip; what is left is the change.
+  const change = payments.reduce((sum, payment) => (
+    payment.type === "cash" && payment.tendered.trim() !== ""
+      ? sum + Math.max(0, toCents(payment.tendered) - toCents(payment.amount) - toCents(payment.tip))
+      : sum
+  ), 0);
   const tipCents = payments.reduce((sum, payment) => sum + (payment.type === "voucher" || payment.type === "balance" ? 0 : toCents(payment.tip)), 0);
   // A reward bought with points is a receipt of nothing to pay: no payment on it.
   const picked = Object.values(picks).some((count) => count > 0);
+  const paymentsPositive = payments.every((payment) => toCents(payment.amount) > 0);
   // A balance payment needs a member found, and may not draw more than their stored value.
   const memberOk = payments.every((payment) => payment.type !== "balance" || (payment.memberId && payment.balanceCents !== null && toCents(payment.amount) <= payment.balanceCents));
+  const voucherOk = payments.every((payment) => payment.type !== "voucher" || (payment.voucherCode.trim().length > 0 && (payment.balanceCents === null || toCents(payment.amount) <= payment.balanceCents)));
   // 单品折扣/赠菜/单品改价 on a picked line needs a reason before issuing.
   const reduced = lines.some((item) => (picks[item.orderItemId] ?? 0) > 0 && ((itemDiscount[item.orderItemId] ?? 0) > 0 || comped[item.orderItemId] === true || priceInfo(item).overridden));
   // A price box with something unusable in it blocks the receipt.
   const badPrice = lines.some((item) => (picks[item.orderItemId] ?? 0) > 0 && priceInfo(item).bad);
-  const canIssue = picked && totalCents >= 0 && remaining === 0 && change >= 0 && memberOk && (!reduced || discountReason.trim().length > 0) && !badPrice && !busy;
+  const canIssue = picked && totalCents >= 0 && remaining === 0 && !cashShort && change >= 0 && paymentsPositive && memberOk && voucherOk && (!reduced || discountReason.trim().length > 0) && !badPrice && !busy;
 
   // 满减: apply the live promotion's cut once the dishes reach its threshold,
   // and lift it again if a later change drops the bill back below — unless the
@@ -283,10 +298,10 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
       const adjustedTotal = totalFor(Math.max(discount, memberDiscount));
       if (memberDiscount > 0) setDiscount((current) => Math.max(current, memberDiscount));
       const balanceCents = member.balanceCents ?? 0;
-      if (balanceCents > 0) {
-        const covered = payments.reduce((sum, entry) => sum + toCents(entry.amount), 0);
-        const due = Math.max(0, adjustedTotal - covered);
-        const take = Math.min(due || adjustedTotal, balanceCents);
+      const covered = payments.reduce((sum, entry) => sum + toCents(entry.amount), 0);
+      const due = Math.max(0, adjustedTotal - covered);
+      if (balanceCents > 0 && due > 0) {
+        const take = Math.min(due, balanceCents);
         setPayments((current) => [...current, {
           type: "balance",
           amount: toAmount(take),
@@ -346,13 +361,20 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         }))
       });
       pos.onReceiptIssued({ id: receipt.id, no: String(receipt.receiptNo) });
-      const given = receipt.payments.find((payment) => payment.changeCents);
+      const totalChange = receipt.payments.reduce((sum, payment) => sum + (payment.changeCents ?? 0), 0);
       const tipped = receipt.payments.reduce((sum, payment) => sum + (payment.tipCents ?? 0), 0);
-      pos.notify(t("issued", { no: receipt.receiptNo, change: (given?.changeCents ? t("issuedChange", { amount: money(given.changeCents) }) : "") + (tipped ? t("issuedTip", { amount: money(tipped) }) : "") }));
+      pos.notify(t("issued", { no: receipt.receiptNo, change: (totalChange ? t("issuedChange", { amount: money(totalChange) }) : "") + (tipped ? t("issuedTip", { amount: money(tipped) }) : "") }));
       requestId.current = crypto.randomUUID();
       setPayments([]);
       setItemDiscount({});
+      setComped({});
+      setOverride({});
       setDiscountReason("");
+      if (separate) {
+        setDiscount(Math.max(promo?.percent ?? 0, takeaway ? takeawayDiscountRef.current : 0));
+        setAmountDiscount(0);
+        amountTouched.current = false;
+      }
       const left = await load(separate ? "none" : "all");
       if (left && !left.items.length) {
         pos.notify(t("tablePaid", { table }));
@@ -368,9 +390,9 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   return <section className="pos-pay-screen">
     <div className="pos-pay-lines">
       <div className="pos-ticket-head">
-        <button type="button" onClick={() => go({ name: "order", table })}>← {t("back")}</button>
+        <button type="button" onClick={() => { keepClaimRef.current = true; go({ name: "order", table }); }}>← {t("back")}</button>
         <h1>{t("payTitle", { table })}</h1>
-        {pos.lastReceipt && <button type="button" onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
+        {pos.lastReceipt && <button type="button" disabled={busy} onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
       </div>
       <p className="pos-unsigned" role="note">{t("unsigned")}</p>
       <div className="pos-mode" role="group">
@@ -413,7 +435,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <button type="button" className="pos-primary" onClick={() => setPayments((current) => [...current, { type: "card", amount: toAmount(remaining), tendered: "", voucherCode: "", balanceCents: null, tip: "", memberLogin: "", memberId: "", memberName: "", memberTierLevel: 0 }])}>{t("quickCard")}</button>
         <button type="button" onClick={() => setPayments((current) => [...current, { type: "cash", amount: toAmount(remaining), tendered: "", voucherCode: "", balanceCents: null, tip: "", memberLogin: "", memberId: "", memberName: "", memberTierLevel: 0 }])}>{t("quickCash")}</button>
       </div>}
-      <div className="pos-pay-types">{(["cash", "card", "voucher", "balance"] as PaymentType[]).map((type) => <button key={type} type="button" disabled={!totalCents} onClick={() => addPayment(type)}>+ {t(PAY_KEYS[type])}</button>)}</div>
+      <div className="pos-pay-types">{(["cash", "card", "voucher", "balance"] as PaymentType[]).map((type) => <button key={type} type="button" disabled={totalCents <= 0 || remaining <= 0} onClick={() => addPayment(type)}>+ {t(PAY_KEYS[type])}</button>)}</div>
       <div className="pos-pay-extras">
         <button type="button" className={showDiscounts ? "on" : ""} aria-pressed={showDiscounts} onClick={() => setShowDiscounts((on) => !on)}>{language === "zh" ? "优惠 / 改价" : language === "de" ? "Rabatt / Preis" : "Discount"}</button>
         <button type="button" className={showSplit ? "on" : ""} aria-pressed={showSplit} onClick={() => setShowSplit((on) => !on)}>{t("splitEvenly")}</button>

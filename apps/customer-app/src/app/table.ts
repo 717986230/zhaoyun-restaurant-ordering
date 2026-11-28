@@ -1,5 +1,7 @@
 const storageKey = "zy_table_no";
 const tokenKey = "zy_table_token";
+const stampedKey = "zy_table_at";
+const TABLE_TTL_MS = 12 * 60 * 60 * 1000;
 
 /** Used only until a device has been assigned to a real table. */
 export const DEFAULT_TABLE_NO = "08";
@@ -52,12 +54,30 @@ function persist(key: string, value: string, previous: string | null): void {
   }
 }
 
+function storedIsExpired(): boolean {
+  const raw = read(stampedKey);
+  if (!raw) return false;
+  const ts = Number(raw);
+  return Number.isFinite(ts) && ts > 0 && Date.now() - ts > TABLE_TTL_MS;
+}
+
+export function clearTableIdentity(): void {
+  try {
+    localStorage.removeItem(storageKey);
+    localStorage.removeItem(tokenKey);
+    localStorage.removeItem(stampedKey);
+  } catch { /* Private browsing */ }
+}
+
 export function tableIdentity(): TableIdentity {
+  const urlHasTable = Boolean(normalizeTableNo(new URLSearchParams(location.search).get("table")));
+  if (!urlHasTable && storedIsExpired()) clearTableIdentity();
   const stored = read(storageKey);
   const identity = resolveTableNo(location.search, stored, read(tokenKey));
   if (identity.configured) {
     persist(storageKey, identity.tableNo, stored);
     persist(tokenKey, identity.token, read(tokenKey));
+    try { localStorage.setItem(stampedKey, String(Date.now())); } catch { /* Private browsing */ }
   }
   return identity;
 }

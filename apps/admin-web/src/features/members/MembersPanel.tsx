@@ -227,6 +227,11 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [open, setOpen] = useState<CustomerDetail | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<string | null>(null);
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustNote, setAdjustNote] = useState("");
+  const [adjustError, setAdjustError] = useState("");
+  const [adjustBusy, setAdjustBusy] = useState(false);
 
   const load = useCallback(async (text: string) => {
     try { setCustomers((await api.customers(text)).customers); } catch (error) { failed(error); }
@@ -240,42 +245,61 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
     if (open?.customer.id === customer.id) { setOpen(null); return; }
     try { setOpen(await api.customer(customer.id)); } catch (error) { failed(error); }
   }
+  function openAdjust(customer: ApiCustomer) {
+    if (adjustTarget === customer.id) { setAdjustTarget(null); return; }
+    setAdjustTarget(customer.id);
+    setAdjustAmount("");
+    setAdjustNote("");
+    setAdjustError("");
+  }
   /** 会员储值: the manager adds to or takes from a member's balance by hand (euros, + or −), with a note. */
-  async function adjustBalance(customer: ApiCustomer) {
-    const raw = window.prompt(t("adjustBalancePrompt", { email: customer.email }));
-    if (raw === null) return; // cancelled
-    const amount = Number(raw.trim().replace(",", "."));
+  async function submitAdjustBalance(customer: ApiCustomer) {
+    const amount = Number(adjustAmount.trim().replace(",", "."));
     const cents = Math.round(amount * 100);
     // Mirror the server's rules here so the manager sees why, in their language,
     // instead of the raw refusal (equal to 0 vs. over the €10,000 single-change cap).
-    if (!Number.isFinite(amount) || cents === 0) { failed(new Error(t("balanceAmountInvalid"))); return; }
-    if (Math.abs(cents) > 1_000_000) { failed(new Error(t("balanceAmountTooLarge"))); return; }
-    const noteRaw = window.prompt(t("adjustNotePrompt"));
-    if (noteRaw === null) return; // cancelled
-    const note = noteRaw.trim();
-    if (!note) { failed(new Error(t("adjustNoteRequired"))); return; }
+    if (!Number.isFinite(amount) || cents === 0) { setAdjustError(t("balanceAmountInvalid")); return; }
+    if (Math.abs(cents) > 1_000_000) { setAdjustError(t("balanceAmountTooLarge")); return; }
+    const note = adjustNote.trim();
+    if (!note) { setAdjustError(t("adjustNoteRequired")); return; }
+    setAdjustBusy(true);
+    setAdjustError("");
     try {
       await api.adjustBalance(customer.id, amount, note);
+      setAdjustTarget(null);
       notify(t("balanceAdjusted"));
       await load(query);
       if (open?.customer.id === customer.id) setOpen(await api.customer(customer.id).catch(() => null));
     } catch (error) {
       // Defence in depth: translate the two known server refusals if they slip through.
       const code = (error as { code?: string } | null)?.code;
-      if (code === "BALANCE_AMOUNT_ZERO") failed(new Error(t("balanceAmountInvalid")));
-      else if (code === "BALANCE_AMOUNT_RANGE") failed(new Error(t("balanceAmountTooLarge")));
+      if (code === "BALANCE_AMOUNT_ZERO") setAdjustError(t("balanceAmountInvalid"));
+      else if (code === "BALANCE_AMOUNT_RANGE") setAdjustError(t("balanceAmountTooLarge"));
       else failed(error);
+    } finally {
+      setAdjustBusy(false);
     }
   }
 
   return <div className="customer-list">
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
-    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email}>
-      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email}</b>{customer.name && <small>{customer.name}</small>}</button>
+    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
+      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.email && customer.phone)) && <small>{[customer.name, customer.email && customer.phone ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
       <span className="customer-points">{formatMoney(customer.balanceCents ?? 0, language)}</span>
       <span className="staff-actions">
-        <button type="button" className="ghost-action" onClick={() => void adjustBalance(customer)}>{t("adjustBalance")}</button>
+        <button type="button" className="ghost-action" onClick={() => openAdjust(customer)}>{t("adjustBalance")}</button>
       </span>
+      {adjustTarget === customer.id && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitAdjustBalance(customer); }}>
+        <div className="member-adjust-fields">
+          <label><span>{t("adjustBalanceAmountLabel")}</span><input type="text" inputMode="decimal" placeholder="+20 / -5" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} autoFocus /></label>
+          <label><span>{t("adjustBalanceNoteLabel")}</span><input type="text" maxLength={120} value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} /></label>
+        </div>
+        {adjustError && <p className="form-error" role="alert">{adjustError}</p>}
+        <div className="member-adjust-actions">
+          <button type="button" className="ghost-action" disabled={adjustBusy} onClick={() => setAdjustTarget(null)}>{t("promoCancel")}</button>
+          <button type="submit" className="primary-action" disabled={adjustBusy}>{t("adjustBalanceSubmit")}</button>
+        </div>
+      </form>}
       {open?.customer.id === customer.id && <div className="customer-history">
         {open.customer.membership?.tier && <small className="member-tier-line">{(open.customer.membership.tierLevel ?? 0) > 0 && <TierChip level={open.customer.membership.tierLevel ?? 0} />} {t("memberTierLabel", { tier: open.customer.membership.tier })}{open.customer.membership.discountPercent > 0 ? ` · ${t("memberPriceOff", { percent: String(open.customer.membership.discountPercent) })}` : ""} · {t("memberGrowthLabel", { amount: formatMoney(open.customer.membership.growthCents, language) })}</small>}
         {open.customer.membership?.birthday && <small className="member-tier-line">{t("memberBirthdayLabel", { date: `${open.customer.membership.birthday.month}/${open.customer.membership.birthday.day}` })}{open.customer.membership.birthdayMonth ? " 🎂" : ""}</small>}

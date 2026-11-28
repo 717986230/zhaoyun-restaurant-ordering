@@ -47,8 +47,12 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
   // On a phone the ticket is a bottom sheet: collapsed to a summary bar while
   // the dishes fill the screen, tapped up to see and change the whole order.
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [voidBusy, setVoidBusy] = useState(false);
+  // Track navigating directly between Order and Pay on the same table so unmount does not release the claim.
+  const keepClaimRef = useRef(false);
   // One id per batch sent: a retried tap is the same order, not a second one.
   const requestId = useRef(crypto.randomUUID());
+  const effectivePickupNo = pickupNo ?? (/^TA-(\d+)$/i.test(table) ? Number(table.replace(/^TA-/i, "")) : undefined);
 
   const name = (product: Product) => product.names[language] || product.names.zh || product.names.de || product.names.en;
   // Open for its guests to order from their phones (开台), and until when.
@@ -73,10 +77,18 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     // would be free to merge onto it. PayScreen keeps the same pattern.
     void api.claim(table).catch(pos.failed);
     const hold = window.setInterval(() => { api.claim(table).catch(pos.failed); }, HOLD_MS);
-    const releaseNow = () => { void api.release(table).catch(() => undefined); };
+    const releaseNow = () => {
+      if (keepClaimRef.current) return;
+      void api.release(table).catch(() => undefined);
+    };
     window.addEventListener("pagehide", releaseNow);
     return () => { window.clearInterval(hold); window.removeEventListener("pagehide", releaseNow); releaseNow(); };
   }, [table, loadBill, pos.failed]);
+
+  useEffect(() => {
+    pos.setUnsent(cart.length > 0);
+  }, [cart.length, pos.setUnsent]);
+  useEffect(() => () => pos.setUnsent(false), [pos.setUnsent]);
 
   // A guest ordering at this table by QR, a move to it: the sent lines follow.
   useLiveReload(pos, (event) => event.type === "floor.changed" && (!event.table || event.table === table), () => void loadBill());
@@ -154,12 +166,14 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
   }
 
   async function voidLine(item: ApiBill["items"][number], quantity: number, reason: string) {
+    if (voidBusy) return;
+    setVoidBusy(true);
     try {
       await api.voidItem(table, item.orderItemId, quantity, reason);
       pos.notify(t("voidDone", { count: quantity, name: item.names?.[language] || item.name }));
       setVoiding(null);
       await loadBill();
-    } catch (error) { pos.failed(error); }
+    } catch (error) { pos.failed(error); } finally { setVoidBusy(false); }
   }
 
   /** 催菜: print a hurry-up ticket to the station cooking this sent dish. */
@@ -186,14 +200,46 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
   };
   const endPress = () => { if (press.current.timer) { window.clearTimeout(press.current.timer); press.current.timer = 0; } };
 
-  const change = (key: string, by: number) => setCart((current) => current.flatMap((line) => {
-    if (line.key !== key) return [line];
-    const quantity = line.quantity + by;
-    return quantity > 0 ? [{ ...line, quantity }] : [];
-  }));
+  const maxAllowedFor = (product: Product, currentList: CartLine[], excludeKey?: string) => {
+    const left = product.leftToday ?? null;
+    if (left === null) return 99;
+    const otherQty = currentList.filter((line) => line.product.id === product.id && line.key !== excludeKey).reduce((sum, line) => sum + line.quantity, 0);
+    return Math.max(0, left - otherQty);
+  };
+
+  const change = (key: string, by: number) => {
+    let blockedMsg = "";
+    setCart((current) => current.flatMap((line) => {
+      if (line.key !== key) return [line];
+      const nextRaw = line.quantity + by;
+      if (nextRaw <= 0) return [];
+      if (by > 0) {
+        const cap = maxAllowedFor(line.product, current, key);
+        if (nextRaw > cap) {
+          const left = line.product.leftToday ?? 0;
+          blockedMsg = left > 0 ? t("stockShort", { name: name(line.product), left }) : t("stockOutNote", { name: name(line.product) });
+          return [{ ...line, quantity: Math.max(line.quantity, cap) }];
+        }
+      }
+      return [{ ...line, quantity: Math.min(99, nextRaw) }];
+    }));
+    if (blockedMsg) pos.notify(blockedMsg, "error");
+  };
 
   // 点击购物车数字直接设份数。
-  const setLineQty = (key: string, qty: number) => setCart((current) => current.map((line) => (line.key === key ? { ...line, quantity: Math.max(1, Math.min(99, qty)) } : line)));
+  const setLineQty = (key: string, qty: number) => {
+    let blockedMsg = "";
+    setCart((current) => current.map((line) => {
+      if (line.key !== key) return line;
+      const cap = maxAllowedFor(line.product, current, key);
+      const bounded = Math.max(1, Math.min(99, Math.min(cap || 1, qty)));
+      if (qty > cap && line.product.leftToday !== null && line.product.leftToday !== undefined) {
+        blockedMsg = line.product.leftToday > 0 ? t("stockShort", { name: name(line.product), left: line.product.leftToday }) : t("stockOutNote", { name: name(line.product) });
+      }
+      return { ...line, quantity: bounded };
+    }));
+    if (blockedMsg) pos.notify(blockedMsg, "error");
+  };
 
   // 逐菜备注：把某行的备注写上（空串则清掉）。
   const setLineNote = (key: string, text: string) => setCart((current) => current.map((line) => {
@@ -252,9 +298,11 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     } catch (error) {
       if (error instanceof ApiError && error.code === "SOLD_OUT") {
         // Another table was quicker: say which dish and how many there still are, and show the new counts.
-        const dish = menu.find((product) => product.sku === error.details.sku);
-        const left = Number(error.details.left ?? 0);
-        pos.notify(left ? t("stockShort", { name: dish ? name(dish) : String(error.details.sku), left }) : t("stockOutNote", { name: dish ? name(dish) : String(error.details.sku) }), "error");
+        const sku = String(error.details?.sku ?? "");
+        const dish = sku ? menu.find((product) => product.sku === sku) : undefined;
+        const left = Number(error.details?.left ?? 0);
+        const label = dish ? name(dish) : sku || t("soldOut");
+        pos.notify(left ? t("stockShort", { name: label, left }) : t("stockOutNote", { name: label }), "error");
         pos.refreshMenu();
       } else if (!(error instanceof ApiError)) {
         // The server was never reached (the Wi-Fi dropped): keep the order on
@@ -266,6 +314,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
         requestId.current = crypto.randomUUID();
         setCart([]);
         setNote("");
+        setNoteFor(null);
         setSheetOpen(false);
         if (limited) pos.refreshMenu();
       } else pos.failed(error);
@@ -274,7 +323,18 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     }
   }
 
-  const leave = (next: Screen) => { if (!cart.length || window.confirm(t("leaveUnsent"))) go(next); };
+  const leave = (next: Screen) => {
+    if (next.name === "pay" && next.table === table) {
+      keepClaimRef.current = true;
+      pos.setUnsent(false);
+      go(next);
+      return;
+    }
+    if (!cart.length || window.confirm(t("leaveUnsent"))) {
+      pos.setUnsent(false);
+      go(next);
+    }
+  };
   async function printBill() {
     try { await api.printBill(table); pos.notify(t("billPrinted")); } catch (error) { pos.failed(error); }
   }
@@ -322,7 +382,8 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     <aside className={`pos-ticket ${sheetOpen ? "open" : ""}`}>
       <div className="pos-ticket-head">
         <button type="button" onClick={() => leave({ name: "floor" })}>← {t("back")}</button>
-        <h1>{pickupNo ? t("pickupNo", { no: pickupNo }) : t("table", { table })}</h1>
+        <h1>{effectivePickupNo ? t("pickupNo", { no: effectivePickupNo }) : t("table", { table })}</h1>
+        {sheetOpen && <button type="button" className="pos-sheet-close" aria-label={t("hideOrder")} onClick={() => setSheetOpen(false)}>✕</button>}
       </div>
       <h2>{t("sent")} <span>{money(sentCents)}</span></h2>
       {bill?.items.length ? <ul className="pos-lines sent">{bill.items.map((item) => <li key={item.orderItemId}>
@@ -345,18 +406,21 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
             <button type="button" aria-label="+" onClick={() => change(line.key, 1)}>+</button>
           </span>
         </div>
-        {noteFor === line.key ? <input className="pos-note pos-line-noteinput" autoFocus value={line.note ?? ""} maxLength={120} placeholder={t("itemNotePlaceholder")} onChange={(event) => setLineNote(line.key, event.target.value)} onBlur={() => setNoteFor(null)} onKeyDown={(event) => { if (event.key === "Enter") setNoteFor(null); }} /> : null}
+        {noteFor === line.key ? <div className="pos-line-noteedit">
+          <input className="pos-note pos-line-noteinput" autoFocus value={line.note ?? ""} maxLength={120} placeholder={t("itemNotePlaceholder")} onChange={(event) => setLineNote(line.key, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") setNoteFor(null); }} />
+          <button type="button" className="pos-line-notebtn" aria-label={t("itemNote")} onClick={() => setNoteFor(null)}>✓</button>
+        </div> : null}
       </li>)}</ul> : <p className="pos-muted">{t("cartEmpty")}</p>}
       <input className="pos-note" value={note} maxLength={500} placeholder={t("note")} onChange={(event) => setNote(event.target.value)} />
       <div className="pos-ticket-actions">
         <button type="button" className="pos-primary" disabled={!cart.length || busy} onClick={() => void send()}>{t("sendKitchen")}</button>
         <button type="button" disabled={!bill?.items.length} onClick={() => void printBill()}>{t("printBill")}</button>
         <button type="button" className="pos-pay" disabled={!bill?.items.length} onClick={() => leave({ name: "pay", table })}>{t("pay")}</button>
-        {!pickupNo && <button type="button" disabled={!bill?.items.length} onClick={() => setMoving(true)}>{t("moveTable")}</button>}
-        {!pickupNo && !/^TA-/i.test(table) && <button type="button" className={orderingUntil ? "pos-on" : ""} onClick={() => void toggleGuestOrdering()}>
+        {!effectivePickupNo && !/^TA-/i.test(table) && <button type="button" disabled={!bill?.items.length} onClick={() => setMoving(true)}>{t("moveTable")}</button>}
+        {!effectivePickupNo && !/^TA-/i.test(table) && <button type="button" className={orderingUntil ? "pos-on" : ""} onClick={() => void toggleGuestOrdering()}>
           {orderingUntil ? t("guestOrderingClose") : t("guestOrderingOpen")}
         </button>}
-        {!pickupNo && !/^TA-/i.test(table) && <button type="button" className={shared ? "pos-on" : ""} onClick={() => void toggleShared()}>
+        {!effectivePickupNo && !/^TA-/i.test(table) && <button type="button" className={shared ? "pos-on" : ""} onClick={() => void toggleShared()}>
           {shared ? t("sharedClose") : t("sharedOpen")}
         </button>}
       </div>
@@ -364,16 +428,19 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     </aside>
 
     <div className="pos-sheet-bar">
+      <button type="button" className="pos-sheet-back" aria-label={t("back")} onClick={() => leave({ name: "floor" })}>←</button>
       <button type="button" className="pos-sheet-toggle" aria-expanded={sheetOpen}
         aria-label={sheetOpen ? t("hideOrder") : t("showOrder")} onClick={() => setSheetOpen((open) => !open)}>
         <span className="pos-sheet-grip" aria-hidden="true" />
-        <span className="pos-sheet-title">{pickupNo ? t("pickupNo", { no: pickupNo }) : t("table", { table })}</span>
+        <span className="pos-sheet-title">{effectivePickupNo ? t("pickupNo", { no: effectivePickupNo }) : t("table", { table })}</span>
         <span className="pos-sheet-sum">
           <span>{newCount ? t("sheetItems", { count: newCount }) : t("sent")}</span>
           <b>{money(newCount ? cartCents : sentCents)}</b>
         </span>
       </button>
-      <button type="button" className="pos-primary pos-sheet-send" disabled={!cart.length || busy} onClick={() => void send()}>{t("sendKitchen")}</button>
+      {bill?.items.length && !cart.length
+        ? <button type="button" className="pos-pay pos-sheet-send" onClick={() => leave({ name: "pay", table })}>{t("pay")}</button>
+        : <button type="button" className="pos-primary pos-sheet-send" disabled={!cart.length || busy} onClick={() => void send()}>{t("sendKitchen")}</button>}
     </div>
 
     <div className="pos-menu">
@@ -386,7 +453,6 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
           onChange={(event) => { if (!isComposingRef.current) updateFilter(event.target.value); }}
           placeholder={t("dishNumber")}
           aria-label={t("dishNumber")}
-          autoFocus
         />
         {query && <button type="button" className="pos-number-clear" aria-label="×" onClick={clearSearch}>×</button>}
       </form>
@@ -422,21 +488,21 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
 
     {moving && <MoveDialog pos={pos} from={table} onCancel={() => setMoving(false)} onMove={(to, merge) => void move(to, merge)} />}
     {stockFor && <StockDialog pos={pos} product={stockFor} onCancel={() => setStockFor(null)} onSet={(leftToday) => void askStock(stockFor, leftToday)} />}
-    {voiding && <VoidDialog pos={pos} item={voiding} onCancel={() => setVoiding(null)} onVoid={(quantity, reason) => void voidLine(voiding, quantity, reason)} />}
+    {voiding && <VoidDialog pos={pos} item={voiding} busy={voidBusy} onCancel={() => setVoiding(null)} onVoid={(quantity, reason) => void voidLine(voiding, quantity, reason)} />}
     {qtyFor && <QtyDialog pos={pos} product={qtyFor} onCancel={() => setQtyFor(null)} onPick={(qty) => { setQtyFor(null); pick(qtyFor, qty); }} />}
     {qtyLine && <QtyDialog pos={pos} product={qtyLine.product} onCancel={() => setQtyLine(null)} onPick={(qty) => { setLineQty(qtyLine.key, qty); setQtyLine(null); }} />}
-    {choosing && <ModifierPicker pos={pos} product={choosing.product} initialQty={choosing.qty} onCancel={() => setChoosing(null)} onAdd={(modifiers, qty) => { add(choosing.product, modifiers, qty); setChoosing(null); }} />}
+    {choosing && <ModifierPicker pos={pos} product={choosing.product} initialQty={choosing.qty} maxQty={Math.max(1, maxAllowedFor(choosing.product, cart))} onCancel={() => setChoosing(null)} onAdd={(modifiers, qty) => { add(choosing.product, modifiers, qty); setChoosing(null); }} />}
   </section>;
 }
 
 /** 退菜: how many of a sent dish go back, and why — the kitchen gets a void ticket. */
-function VoidDialog({ pos, item, onVoid, onCancel }: { pos: Pos; item: ApiBill["items"][number]; onVoid: (quantity: number, reason: string) => void; onCancel: () => void }) {
+function VoidDialog({ pos, item, busy, onVoid, onCancel }: { pos: Pos; item: ApiBill["items"][number]; busy: boolean; onVoid: (quantity: number, reason: string) => void; onCancel: () => void }) {
   const { t, language } = pos;
   const [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState("");
   const reasons = [t("voidReasonGuest"), t("voidReasonWrong"), t("voidReasonKitchen"), t("voidReasonWait")];
   return <div className="pos-modal" role="dialog" aria-label={t("void")}>
-    <form className="pos-card pos-void-form" onSubmit={(event) => { event.preventDefault(); if (reason.trim()) onVoid(quantity, reason.trim()); }}>
+    <form className="pos-card pos-void-form" onSubmit={(event) => { event.preventDefault(); if (reason.trim() && !busy) onVoid(quantity, reason.trim()); }}>
       <h2>{t("voidOf", { name: item.names?.[language] || item.name })}</h2>
       <span className="pos-stepper">
         <button type="button" aria-label="−" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
@@ -446,8 +512,8 @@ function VoidDialog({ pos, item, onVoid, onCancel }: { pos: Pos; item: ApiBill["
       <div className="pos-options">{reasons.map((option) => <button key={option} type="button" className={reason === option ? "on" : ""} aria-pressed={reason === option} onClick={() => setReason(option)}>{option}</button>)}</div>
       <label><span>{t("voidReason")}</span><input value={reason} maxLength={200} onChange={(event) => setReason(event.target.value)} /></label>
       <div className="pos-modal-actions">
-        <button type="button" onClick={onCancel}>{t("cancel")}</button>
-        <button type="submit" className="pos-primary pos-danger" disabled={!reason.trim()}>{t("voidConfirm")}</button>
+        <button type="button" disabled={busy} onClick={onCancel}>{t("cancel")}</button>
+        <button type="submit" className="pos-primary pos-danger" disabled={busy || !reason.trim()}>{t("voidConfirm")}</button>
       </div>
     </form>
   </div>;
@@ -589,10 +655,10 @@ function QtyDialog({ pos, product, onPick, onCancel }: { pos: Pos; product: Prod
 }
 
 /** A dish's options: one of a "single" group, any of a "multi" group. */
-function ModifierPicker({ pos, product, initialQty, onAdd, onCancel }: { pos: Pos; product: Product; initialQty: number; onAdd: (modifiers: CartLine["modifiers"], qty: number) => void; onCancel: () => void }) {
+function ModifierPicker({ pos, product, initialQty, maxQty = 99, onAdd, onCancel }: { pos: Pos; product: Product; initialQty: number; maxQty?: number; onAdd: (modifiers: CartLine["modifiers"], qty: number) => void; onCancel: () => void }) {
   const { t, money, language } = pos;
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
-  const [qty, setQty] = useState(Math.max(1, initialQty));
+  const [qty, setQty] = useState(Math.max(1, Math.min(maxQty, initialQty)));
   const toggle = (group: ModifierGroup, optionId: string) => setChosen((current) => {
     const had = current[group.id] ?? [];
     const next = group.selection === "single" ? (had.includes(optionId) ? [] : [optionId]) : had.includes(optionId) ? had.filter((id) => id !== optionId) : [...had, optionId];
@@ -616,7 +682,7 @@ function ModifierPicker({ pos, product, initialQty, onAdd, onCancel }: { pos: Po
         <span className="pos-stepper pos-qty-stepper">
           <button type="button" aria-label="−" disabled={qty <= 1} onClick={() => setQty(qty - 1)}>−</button>
           <b>{qty}</b>
-          <button type="button" aria-label="+" disabled={qty >= 99} onClick={() => setQty(qty + 1)}>+</button>
+          <button type="button" aria-label="+" disabled={qty >= maxQty} onClick={() => setQty(qty + 1)}>+</button>
         </span>
         <button type="button" onClick={onCancel}>{t("cancel")}</button>
         <button type="button" className="pos-primary" onClick={() => onAdd(selected, qty)}>{t("add")}</button>

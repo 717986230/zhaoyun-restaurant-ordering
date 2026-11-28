@@ -37,6 +37,7 @@ export interface Pos {
   /** Latest receipt issued in this session for quick one-tap reprint. */
   lastReceipt: { id: string; no: string } | null;
   onReceiptIssued: (receipt: { id: string; no: string }) => void;
+  setUnsent: (dirty: boolean) => void;
 }
 
 type LiveListener = (event: RealtimeEnvelope) => void;
@@ -95,6 +96,8 @@ export function App() {
   const [live, setLive] = useState(false);
   const [lastReceipt, setLastReceipt] = useState<{ id: string; no: string } | null>(null);
   const listeners = useRef(new Set<LiveListener>());
+  const unsentRef = useRef(false);
+  const setUnsent = useCallback((dirty: boolean) => { unsentRef.current = dirty; }, []);
   const t = translator(language);
   const unpair = useCallback(() => {
     api.unpair();
@@ -153,16 +156,21 @@ export function App() {
   const checkHealth = useCallback(() => api.health(), []);
   const updateReady = useAppUpdate(checkHealth);
   const queueOffline = useCallback((command: CreateOrderCommand, count: number) => {
-    setPending(enqueue(localStorage, { ...command, count, queuedAt: Date.now() }).length);
-  }, []);
+    setPending(enqueue(localStorage, { ...command, count, queuedAt: Date.now(), ...(staff?.id ? { staffId: staff.id } : {}) }).length);
+  }, [staff?.id]);
   const flush = useCallback(async () => {
     const translate = translator(language);
-    await flushOutbox(localStorage, (command) => api.order(command), (outcome) => {
-      if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
-      else if (outcome.kind === "dropped") notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
-    });
+    await flushOutbox(
+      localStorage,
+      (command) => api.order(command),
+      (outcome) => {
+        if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
+        else if (outcome.kind === "dropped") notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
+      },
+      (order) => !order.staffId || order.staffId === staff?.id
+    );
     setPending(readOutbox(localStorage).length);
-  }, [notify, language]);
+  }, [notify, language, staff?.id]);
 
   // Try the outbox on sign-in, the moment the device comes back online, when
   // the live channel reconnects, and every 20 s while anything still waits.
@@ -240,7 +248,14 @@ export function App() {
       const dy = Math.abs(touch.clientY - startY);
       if (dx >= 68 && dy < 60 && dx > dy * 1.4) {
         if (screen.name === "pay") setScreen({ name: "order", table: screen.table });
-        else setScreen({ name: "floor" });
+        else if (screen.name === "order") {
+          if (!unsentRef.current || window.confirm(t("leaveUnsent"))) {
+            unsentRef.current = false;
+            setScreen({ name: "floor" });
+          }
+        } else {
+          setScreen({ name: "floor" });
+        }
       }
     };
     window.addEventListener("touchstart", onStart, { passive: true });
@@ -249,7 +264,7 @@ export function App() {
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchend", onEnd);
     };
-  }, [staff, screen]);
+  }, [staff, screen, t]);
 
   const languages = <div className="pos-languages" role="group" aria-label="Language">{POS_LANGUAGES.map((option) => <button
     key={option} type="button" className={option === language ? "on" : ""} aria-pressed={option === language} aria-label={LANGUAGE_INFO[option].name} onClick={() => setLanguage(option)}
@@ -267,7 +282,7 @@ export function App() {
   if (!paired) body = <Pair t={t} onPaired={() => setPaired(true)} />;
   else if (!staff) body = <SignIn t={t} onSignedIn={(signedIn) => { setLastReceipt(null); setStaff(signedIn); }} onUnpair={unpair} failed={failed} />;
   else {
-    const pos: Pos = { t, language, money: (cents) => formatEuro(cents, language), staff, products, notify, failed, live, onLive, refreshMenu: loadCatalog, queueOffline, lastReceipt, onReceiptIssued: setLastReceipt };
+    const pos: Pos = { t, language, money: (cents) => formatEuro(cents, language), staff, products, notify, failed, live, onLive, refreshMenu: loadCatalog, queueOffline, lastReceipt, onReceiptIssued: setLastReceipt, setUnsent };
     body = screen.name === "order" ? <OrderScreen pos={pos} table={screen.table} pickupNo={screen.pickupNo} go={setScreen} />
       : screen.name === "pay" ? <PayScreen pos={pos} table={screen.table} go={setScreen} />
       : screen.name === "topup" ? <TopUp pos={pos} go={setScreen} />
@@ -284,7 +299,11 @@ export function App() {
         {staff && pending > 0 && <span className="pos-queue" role="status" title={t(pending === 1 ? "queuePendingOne" : "queuePendingMany", { count: pending })}>⟳ {pending}</span>}
         {staff && screen.name === "floor" && <button type="button" onClick={() => setScreen({ name: "records" })}>{t("records")}</button>}
         {languages}
-        {staff && <button type="button" onClick={() => { void api.signOut().finally(() => { setLastReceipt(null); setStaff(null); setScreen({ name: "floor" }); }); }}>{t("signOut")}</button>}
+        {staff && <button type="button" onClick={() => {
+          try { localStorage.removeItem("zy_pos_last_user"); } catch { /* private mode */ }
+          unsentRef.current = false;
+          void api.signOut().finally(() => { setLastReceipt(null); setStaff(null); setScreen({ name: "floor" }); });
+        }}>{t("signOut")}</button>}
       </span>
     </header>
     {updateReady && <button type="button" className="pos-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
@@ -330,28 +349,48 @@ function Pair({ t, onPaired }: { t: (key: PosKey) => string; onPaired: () => voi
   </form>;
 }
 
-/** Daily waiter sign-in on an already-bound device: just enter the staff username. */
+/**
+ * Daily sign-in on an already-bound device:
+ * Waiters (`staff`) sign in with username only; managers (`manager`) also enter their PIN
+ * so staff cannot gain storno/day-closing privileges just by typing a manager's name.
+ */
 function SignIn({ t, onSignedIn, onUnpair, failed }: { t: ReturnType<typeof translator>; onSignedIn: (staff: PosStaff) => void; onUnpair: () => void; failed: (error: unknown) => void }) {
+  const [roster, setRoster] = useState<PosStaff[]>([]);
   const [name, setName] = useState(() => {
     try { return localStorage.getItem("zy_pos_last_user") ?? ""; } catch { return ""; }
   });
+  const [pin, setPin] = useState("");
+  const [forcePin, setForcePin] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.staff().catch((failure) => {
+    api.staff().then((data) => setRoster(data.staff)).catch((failure) => {
       if ((failure as { status?: number })?.status === 401) onUnpair();
       else failed(failure);
     });
   }, [failed, onUnpair]);
 
+  const normalized = name.trim().replace(/\s+/g, " ").toLowerCase();
+  const matched = roster.find((person) => person.name.trim().replace(/\s+/g, " ").toLowerCase() === normalized);
+  const needPin = forcePin || matched?.role === "manager";
+
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (busy) return;
-    const formValue = event ? new FormData(event.currentTarget).get("staff-username") : null;
+    const data = event ? new FormData(event.currentTarget) : null;
+    const formValue = data ? data.get("staff-username") : null;
     const trimmed = String(typeof formValue === "string" ? formValue : name).trim().replace(/\s+/g, " ");
+    const rawPin = String(data?.get("pin") ?? pin).trim();
     if (!trimmed) {
       setError(t("staffUsernameHint"));
+      return;
+    }
+    const matchedOnSubmit = roster.find((person) => person.name.trim().replace(/\s+/g, " ").toLowerCase() === trimmed.toLowerCase());
+    const requiresPin = forcePin || matchedOnSubmit?.role === "manager";
+    if (requiresPin && !rawPin) {
+      setForcePin(true);
+      setError(t("managerPinRequired"));
       return;
     }
     setName(trimmed);
@@ -359,15 +398,19 @@ function SignIn({ t, onSignedIn, onUnpair, failed }: { t: ReturnType<typeof tran
     setError("");
     try { localStorage.setItem("zy_pos_last_user", trimmed); } catch { /* private mode */ }
     try {
-      onSignedIn(await api.signIn({ name: trimmed }));
+      onSignedIn(await api.signIn({ name: trimmed }, requiresPin ? rawPin : undefined));
     } catch (failure) {
       const status = (failure as { status?: number })?.status;
+      const code = (failure as { code?: string })?.code;
       const message = failure instanceof Error ? failure.message : "";
       if (status === 401 && /not paired/i.test(message)) {
         onUnpair();
         return;
       }
-      if (status === 401) setError(t("wrongPin"));
+      if (code === "PIN_REQUIRED") {
+        setForcePin(true);
+        setError(t("managerPinRequired"));
+      } else if (status === 401) setError(t("wrongPin"));
       else setError(message || t("failed"));
     } finally {
       setBusy(false);
@@ -391,6 +434,8 @@ function SignIn({ t, onSignedIn, onUnpair, failed }: { t: ReturnType<typeof tran
         onChange={(event) => {
           const next = event.target.value;
           setError("");
+          setForcePin(false);
+          setPin("");
           setName(next);
           try { localStorage.setItem("zy_pos_last_user", next); } catch { /* private mode */ }
         }}
@@ -398,11 +443,25 @@ function SignIn({ t, onSignedIn, onUnpair, failed }: { t: ReturnType<typeof tran
           const next = (event.target as HTMLInputElement).value;
           if (next !== name) {
             setError("");
+            setForcePin(false);
+            setPin("");
             setName(next);
           }
         }}
       />
     </label>
+    {needPin && <label>
+      <span>{t("managerPinLabel")}</span>
+      <input
+        name="pin"
+        type="password"
+        inputMode="numeric"
+        maxLength={6}
+        autoComplete="off"
+        value={pin}
+        onChange={(event) => { setPin(event.target.value.replace(/[^0-9]/g, "")); if (error) setError(""); }}
+      />
+    </label>}
     {error && <p className="pos-error" role="alert">{error}</p>}
     <button type="submit" className="pos-primary" disabled={busy}>OK</button>
     <button type="button" className="pos-link" onClick={() => { if (window.confirm(t("unpairConfirm"))) onUnpair(); }}>{t("unpair")}</button>

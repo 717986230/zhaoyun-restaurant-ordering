@@ -21,8 +21,8 @@ interface Props {
   /** `dailyLimit` only when it changed (每日限量): portions a day, or null for no limit. */
   onSave: (input: AdminProductInput, id: string | null, media: File | null, dailyLimit?: number | null) => Promise<boolean>;
   /** One change (改价 / 上架 / 有货) resent for several dishes at once. */
-  onBulkSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onBulkSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void>;
+  onDelete: (id: string) => Promise<boolean | void>;
   onRefresh: () => Promise<void>;
   onDuplicate: (id: string) => Promise<void>;
   /** The dishes on the promotions page. */
@@ -453,7 +453,7 @@ export function CatalogPanel(props: Props) {
     if (!priceValue.trim() || !Number.isFinite(value) || value === 0) { setBatchError(t("batchPriceInvalid")); return; }
     if (!selected.size || !window.confirm(t("batchConfirm", { n: selected.size }))) return;
     setBatchError("");
-    void props.onBulkSave(selectedUpdates((input, product) => { input.price = nextPriceCents(product.priceCents, priceMode, value) / 100; })).then(() => setPriceValue(""));
+    void props.onBulkSave(selectedUpdates((input, product) => { input.price = nextPriceCents(product.priceCents, priceMode, value) / 100; })).then((ok) => { if (ok !== false) setPriceValue(""); });
   }
 
   function enterSort() {
@@ -493,7 +493,7 @@ export function CatalogPanel(props: Props) {
     const updates = order.flatMap((dish, index) => dish.sortOrder === index ? [] : [{ id: dish.id, input: { ...productToInput(dish), sortOrder: index } }]);
     if (!updates.length) { setSortError(t("sortUnchanged")); return; }
     setSortError("");
-    void props.onBulkSave(updates).then(() => setSortMode(false));
+    void props.onBulkSave(updates).then((ok) => { if (ok !== false) setSortMode(false); });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -589,7 +589,7 @@ export function CatalogPanel(props: Props) {
           </select></label>
         </div>
       </details>
-      {product && <button type="button" className="danger-action" onClick={() => { if (window.confirm(t("confirmDelete"))) void props.onDelete(product.id).then(() => setEditorOpen(false)); }}>{t("deleteProduct")}</button>}
+      {product && <button type="button" className="danger-action" onClick={() => { if (window.confirm(t("confirmDelete"))) void props.onDelete(product.id).then((ok) => { if (ok !== false) setEditorOpen(false); }); }}>{t("deleteProduct")}</button>}
       {/* Save stays in reach at the foot of the form, however long a set's
           editor runs; delete is at the end of the form, out of the way. */}
       <div className="editor-actions">

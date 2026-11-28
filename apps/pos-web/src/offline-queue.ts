@@ -21,6 +21,8 @@ export interface QueuedOrder extends CreateOrderCommand {
   count: number;
   /** When it first failed to send, epoch ms — oldest goes out first. */
   queuedAt: number;
+  /** Which waiter queued this order, so another waiter's session does not send it under their own name. */
+  staffId?: string;
 }
 
 type Reader = Pick<Storage, "getItem">;
@@ -94,8 +96,10 @@ export async function flushOutbox(
   store: Reader & Writer,
   send: (command: CreateOrderCommand) => Promise<unknown>,
   report: (outcome: FlushOutcome) => void,
+  canFlush: (order: QueuedOrder) => boolean = () => true,
 ): Promise<void> {
   for (const order of readOutbox(store)) {
+    if (!canFlush(order)) continue;
     try {
       await send({ clientRequestId: order.clientRequestId, table: order.table, note: order.note, items: order.items });
       resolve(store, order.clientRequestId);

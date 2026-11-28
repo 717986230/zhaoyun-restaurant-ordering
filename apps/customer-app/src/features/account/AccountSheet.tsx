@@ -30,7 +30,7 @@ interface Props {
   signupPoints: number;
 }
 
-const PASSWORD_MIN = 8;
+const PASSWORD_MIN = 6;
 
 type Language = CustomerState["language"];
 
@@ -272,9 +272,22 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     try {
       const { birthday } = await restaurantApi.setCustomerBirthday(bMonth, bDay);
       setSaved(birthday);
+      account.refresh();
       dispatch({ type: "toast", message: g(language, "birthdaySaved") });
     } catch (error) {
-      dispatch({ type: "toast", message: error instanceof ApiError ? error.message : g(language, "birthdaySaved") });
+      dispatch({ type: "toast", message: message(language, error) });
+    }
+  }
+  async function clearBirthday() {
+    try {
+      await restaurantApi.clearCustomerBirthday();
+      setSaved(null);
+      setBMonth(0);
+      setBDay(0);
+      account.refresh();
+      dispatch({ type: "toast", message: g(language, "birthdayCleared") });
+    } catch (error) {
+      dispatch({ type: "toast", message: message(language, error) });
     }
   }
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB");
@@ -420,6 +433,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
               </select>
             </label>
             <button type="button" className="primary birthday-save" disabled={!bMonth || !bDay || (saved?.month === bMonth && saved?.day === bDay)} onClick={() => void saveBirthday()}>{g(language, "birthdaySave")}</button>
+            {saved && <button type="button" className="link-button" onClick={() => void clearBirthday()}>{g(language, "birthdayClear")}</button>}
           </div>
         </section>}
 
@@ -451,7 +465,7 @@ function MarketingToggle({ language, dispatch }: { language: CustomerState["lang
       await consent.refetch();
       dispatch({ type: "toast", message: g(language, "marketingSaved") });
     } catch (failure) {
-      dispatch({ type: "toast", message: failure instanceof ApiError ? failure.message : g(language, "marketingSaved") });
+      dispatch({ type: "toast", message: message(language, failure) });
     } finally {
       setBusy(false);
     }

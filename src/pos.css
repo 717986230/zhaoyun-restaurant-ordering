@@ -297,7 +297,9 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-line-note { color: var(--p-accent); }
 .pos-line-notebtn { width: 44px; min-height: 44px; padding: 0; font-size: 18px; border-color: var(--p-accent); color: var(--p-accent); background: transparent; }
 .pos-line-notebtn[aria-pressed="true"] { background: var(--p-accent-wash); }
-.pos-line-noteinput { margin-top: 6px; }
+.pos-line-noteedit { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.pos-line-noteedit .pos-line-noteinput { margin-top: 0; flex: 1; }
+.pos-sheet-close { display: none; }
 /* 等叫/叫起: a held line's toggle, badge and the 叫起 button on a sent line. */
 .pos-line-holdbtn { min-height: 44px; padding: 0 10px; font-size: 14px; border-color: var(--p-warn); color: var(--p-warn); background: transparent; }
 .pos-line-holdbtn[aria-pressed="true"] { color: var(--p-bg); background: var(--p-warn); }
@@ -565,16 +567,30 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   /* The collapsed bar: fixed at the foot, swapped out once the sheet is open. */
   .pos-sheet-bar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     position: fixed;
     left: 0; right: 0; bottom: 0;
     z-index: 36;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--p-line);
     background: var(--p-card);
     box-shadow: var(--p-sheet-shadow-soft);
+  }
+  .pos-sheet-back {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    font-weight: 700;
+  }
+  .pos-sheet-close {
+    display: grid;
+    place-items: center;
+    margin-left: auto;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 10px;
   }
   .pos-order.sheet-open .pos-sheet-bar { display: none; }
   .pos-sheet-toggle {
@@ -604,6 +620,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 @media (max-width: 520px) {
   .pos-main { padding: 12px; }
   .pos-head { flex-wrap: wrap; }
+  .pos-head-actions { flex-wrap: wrap; justify-content: flex-end; }
   .pos-table-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pos-receipts li { grid-template-columns: minmax(0, 1fr) auto; }
   .pos-receipts li > span { grid-column: 1 / -1; grid-row: 2; }

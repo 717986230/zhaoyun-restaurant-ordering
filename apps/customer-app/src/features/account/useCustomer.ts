@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiCustomer, CustomerRegisterCommand, CustomerUpdateCommand } from "@zhaoyun/contracts";
 import { ApiError } from "@zhaoyun/api-client";
@@ -23,6 +23,11 @@ export interface CustomerAccount {
 }
 
 const KEY = ["customer"] as const;
+export const CUSTOMER_SYNC_EVENT = "zy-customer-changed";
+
+export function broadcastCustomerChange(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CUSTOMER_SYNC_EVENT));
+}
 
 /**
  * The signed-in guest (shared/customer.mjs): their account, favourites and
@@ -38,6 +43,22 @@ export function useCustomer(enabled: boolean): CustomerAccount {
     setCustomerToken(next);
     setToken(next ?? "");
     if (!next) queryClient.removeQueries({ queryKey: KEY });
+    broadcastCustomerChange();
+  }, [queryClient]);
+
+  useEffect(() => {
+    const sync = () => {
+      const current = customerToken();
+      setToken(current);
+      if (!current) queryClient.removeQueries({ queryKey: KEY });
+      else void queryClient.invalidateQueries({ queryKey: KEY });
+    };
+    window.addEventListener(CUSTOMER_SYNC_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(CUSTOMER_SYNC_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, [queryClient]);
 
   const profile = useQuery({
@@ -95,6 +116,7 @@ export function useCustomer(enabled: boolean): CustomerAccount {
     },
     refresh() {
       void queryClient.invalidateQueries({ queryKey: KEY });
+      broadcastCustomerChange();
     }
   };
 }

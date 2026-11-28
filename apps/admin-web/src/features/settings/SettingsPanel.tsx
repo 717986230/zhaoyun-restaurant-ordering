@@ -637,7 +637,7 @@ export function SettingsPanel(props: Props) {
           <label><span>{t("companyName")}</span><input name="companyName" maxLength={80} defaultValue={settings.companyName} placeholder={settings.restaurantName} /></label>
           <label><span>{t("companyAddress")}</span><input name="companyAddress" maxLength={160} defaultValue={settings.companyAddress} autoComplete="street-address" /></label>
           <div className="field-grid">
-            <label><span>{t("companyUid")}</span><input name="companyUid" maxLength={16} defaultValue={settings.companyUid} placeholder="ATU12345678" pattern="(ATU|atu)[0-9]{8}" /></label>
+            <label><span>{t("companyUid")}</span><input name="companyUid" maxLength={16} defaultValue={settings.companyUid} placeholder="ATU12345678" pattern="[A-Za-z]{2,3}[A-Za-z0-9.\-]{6,14}" /></label>
             <label><span>{t("cashRegisterId")}</span><input name="cashRegisterId" required maxLength={32} defaultValue={settings.cashRegisterId} /></label>
           </div>
           {/* The room's size: how many numbered tables the floor stands in with before the room is set up under Tables. */}
@@ -647,7 +647,7 @@ export function SettingsPanel(props: Props) {
         </form>
         {/* The ordering switch lives here now: one toggle in the business card
             instead of a card of its own. */}
-        <Toggle checked={settings.showOrdering} label={t("showOrdering")} hint={t("showOrderingHint")} onChange={(showOrdering) => void props.onSaveSettings({ showOrdering }, "appearanceSaved")} />
+        <Toggle checked={settings.showOrdering} label={t("showOrdering")} hint={t("showOrderingHint")} onChange={(showOrdering) => void props.onSaveSettings({ showOrdering }, "showOrderingSaved")} />
       </Section>
       {/* The shop's SEPA account for the POS pay-by-transfer GiroCode. */}
       <Section id="sepa" title={t("sectionSepa")} summary={settings.sepaPayment.enabled ? (settings.sepaPayment.iban || t("sepaNoIban")) : t("foldOff")}>
@@ -700,14 +700,14 @@ export function SettingsPanel(props: Props) {
       </div>) : <div className="admin-empty">{t("auditEmpty")}</div>}</div>
     </details>
 
-    {/* Open only when the console could not reach its backend or in token mode. */}
-    {(!settings || !props.account) && <details className="settings-card settings-section" open={!settings}>
+    {/* Always reachable in advanced settings so switching API host never locks a signed-in manager out; expanded automatically when disconnected. */}
+    <details id="sectionConnection" className="settings-card settings-section" open={!settings}>
       <summary><h2>{t("sectionConnection")}</h2></summary>
       <form id="connectionForm" className="editor-form settings-body" onSubmit={saveConnection}>
         <label><span>{t("apiAddress")}</span><input name="baseUrl" required defaultValue={props.storage.baseUrl} placeholder="https://…" /></label>
         <label><span>{t("adminToken")}</span><input name="token" type="password" defaultValue={props.storage.token} autoComplete="off" /></label>
         <button className="primary-action" type="submit">{t("saveConnection")}</button>
       </form>
-    </details>}
+    </details>
   </div></section>;
 }

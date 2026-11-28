@@ -5,7 +5,10 @@ import type { Pos } from "./App";
 
 /** Euro notes and coins, in cents, largest first (shared/drawer.mjs). */
 const DENOMINATIONS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
-const toCents = (text: string) => Math.round(Number(String(text).replace(",", ".")) * 100) || 0;
+const toCents = (text: string) => {
+  const n = Number(String(text).replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+};
 const label = (cents: number) => (cents >= 100 ? `${cents / 100} €` : `${cents} ct`);
 
 /**

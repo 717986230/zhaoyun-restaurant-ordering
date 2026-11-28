@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminApi } from "@zhaoyun/api-client";
-import type { ApiSalesReport } from "@zhaoyun/contracts";
+import type { ApiClosingTotals, ApiSalesReport } from "@zhaoyun/contracts";
 import { formatMoney, useI18n } from "../../app/i18n";
 import { downloadCsv } from "../../app/csv";
 import type { CopyKey } from "../../app/i18n";
@@ -10,6 +10,7 @@ interface Props {
   /** The restaurant's time zone: "today" is its today, not the browser's. */
   timeZone: string;
   failed: (error: unknown) => void;
+  notify?: (message: string) => void;
 }
 
 type Preset = "today" | "yesterday" | "week" | "month" | "lastMonth";
@@ -135,30 +136,65 @@ function Delta({ pct, label }: { pct: number | null; label: string }) {
  * receipts on the server (shared/reports.mjs), so it agrees with the Z
  * reports to the cent.
  */
-export function ReportsPanel({ api, timeZone, failed }: Props) {
+export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
   const { t, language } = useI18n();
   const [range, setRange] = useState<[string, string]>(() => rangeOf("today", timeZone));
   const [preset, setPreset] = useState<Preset | null>("today");
   const [report, setReport] = useState<ApiSalesReport | null>(null);
   // The same-length period right before this one, for the ↑/↓ against it.
   const [previous, setPrevious] = useState<ApiSalesReport["totals"] | null>(null);
+  const [closingTotals, setClosingTotals] = useState<ApiClosingTotals | null>(null);
+  const [closingBusy, setClosingBusy] = useState(false);
+  const [rangeError, setRangeError] = useState("");
   const [busy, setBusy] = useState(false);
+  const reqSeqRef = useRef(0);
   const money = (cents: number) => formatMoney(cents, language);
 
+  const loadClosingPreview = useCallback(async () => {
+    try {
+      const { totals: openTotals } = await api.closingPreview();
+      setClosingTotals(openTotals);
+    } catch { /* closing preview is optional for offline / non-register modes */ }
+  }, [api]);
+
   const load = useCallback(async (from: string, to: string) => {
+    const seq = ++reqSeqRef.current;
     setBusy(true);
     setPrevious(null);
     try {
-      setReport((await api.salesReport(from, to)).report);
+      const next = (await api.salesReport(from, to)).report;
+      if (reqSeqRef.current !== seq) return;
+      setReport(next);
       const [prevFrom, prevTo] = previousRange(from, to);
       // The comparison is a nicety: if it fails, the report itself still shows.
-      api.salesReport(prevFrom, prevTo).then((result) => setPrevious(result.report.totals)).catch(() => {});
-    } catch (error) { failed(error); } finally { setBusy(false); }
+      api.salesReport(prevFrom, prevTo).then((result) => {
+        if (reqSeqRef.current === seq) setPrevious(result.report.totals);
+      }).catch(() => {});
+    } catch (error) {
+      if (reqSeqRef.current === seq) failed(error);
+    } finally {
+      if (reqSeqRef.current === seq) setBusy(false);
+    }
   }, [api, failed]);
 
   useEffect(() => { void load(range[0], range[1]); }, [load, range]);
+  useEffect(() => { void loadClosingPreview(); }, [loadClosingPreview]);
 
-  const pick = (next: Preset) => { setPreset(next); setRange(rangeOf(next, timeZone)); };
+  async function runClosing() {
+    if (!window.confirm(t("closingConfirm"))) return;
+    setClosingBusy(true);
+    try {
+      const { closing } = await api.closeDay();
+      notify?.(t("closingDone", { seq: closing.closingNo }));
+      await Promise.all([loadClosingPreview(), load(range[0], range[1])]);
+    } catch (error) {
+      failed(error);
+    } finally {
+      setClosingBusy(false);
+    }
+  }
+
+  const pick = (next: Preset) => { setRangeError(""); setPreset(next); setRange(rangeOf(next, timeZone)); };
   const itemName = (item: ApiSalesReport["items"][number]) => item.names?.[language] || item.name;
   const totals = report?.totals;
   const tipped = Boolean(report?.staff.some((person) => person.tipsCents));
@@ -181,13 +217,18 @@ export function ReportsPanel({ api, timeZone, failed }: Props) {
       <form className="report-dates" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
+        const from = String(data.get("from") || "");
+        const to = String(data.get("to") || "");
+        if (from && to && from > to) { setRangeError(t("reportDateRangeInvalid")); return; }
+        setRangeError("");
         setPreset(null);
-        setRange([String(data.get("from")), String(data.get("to"))]);
+        setRange([from, to]);
       }}>
         <label><span>{t("reportFrom")}</span><input name="from" type="date" required defaultValue={range[0]} key={`from-${range[0]}`} /></label>
         <label><span>{t("reportTo")}</span><input name="to" type="date" required defaultValue={range[1]} key={`to-${range[1]}`} /></label>
         <button type="submit" className="ghost-action" disabled={busy}>{t("reportShow")}</button>
       </form>
+      {rangeError && <p className="form-error" role="alert">{rangeError}</p>}
     </div>
 
     {report && totals && <>
@@ -258,6 +299,29 @@ export function ReportsPanel({ api, timeZone, failed }: Props) {
           </table>
         </section>
       </div>}
+
+      {closingTotals && <section className="report-card report-closing-card" aria-labelledby="closingTitle">
+        <div className="report-card-head">
+          <h2><span id="closingTitle">{t("closingTitle")}</span></h2>
+          <div className="list-head-actions">
+            <button type="button" className="ghost-action" disabled={closingBusy} onClick={() => void loadClosingPreview()}>↻ {t("closingPreviewAction")}</button>
+            <button type="button" className="primary-action" disabled={closingBusy || (closingTotals.sales === 0 && closingTotals.stornos === 0)} onClick={() => void runClosing()}>{t("closingCloseAction")}</button>
+          </div>
+        </div>
+        {closingTotals.sales === 0 && closingTotals.stornos === 0 ? <p className="report-closing-meta">{t("closingEmpty")}</p> : <>
+          <p className="report-closing-meta">{closingTotals.firstReceiptNo != null ? `#${closingTotals.firstReceiptNo} – #${closingTotals.lastReceiptNo}` : t("closingFreshStart")}</p>
+          <table className="report-table">
+            <tbody>
+              <tr><td>{t("closingReceipts")}</td><td>{closingTotals.sales}{closingTotals.stornos ? ` (${closingTotals.stornos} storno)` : ""}</td></tr>
+              <tr><td>{t("closingTotal")}</td><td><b>{money(closingTotals.grossCents)}</b></td></tr>
+              <tr><td>{t("reportCash")}</td><td>{money(closingTotals.payments.cash ?? 0)}</td></tr>
+              <tr><td>{t("reportCard")}</td><td>{money(closingTotals.payments.card ?? 0)}</td></tr>
+              {(closingTotals.payments.voucher ?? 0) !== 0 && <tr><td>{t("reportVoucher")}</td><td>{money(closingTotals.payments.voucher ?? 0)}</td></tr>}
+              {(closingTotals.payments.balance ?? 0) !== 0 && <tr><td>{t("reportBalance")}</td><td>{money(closingTotals.payments.balance ?? 0)}</td></tr>}
+            </tbody>
+          </table>
+        </>}
+      </section>}
     </>}
   </div></section>;
 }

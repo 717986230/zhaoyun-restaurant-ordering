@@ -1228,13 +1228,13 @@ html.bk-root body {
    no room of their own (the negative margin), so the page does not grow. */
 .bk-dock {
   position: sticky;
-  bottom: 28px;
+  bottom: 24px;
   z-index: 2;
   display: grid;
   justify-items: end;
   gap: 12px;
   width: max-content;
-  margin: -132px 0 0 auto;
+  margin: 14px 0 0 auto;
   pointer-events: none;
 }
 

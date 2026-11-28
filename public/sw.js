@@ -49,8 +49,10 @@ self.addEventListener("fetch", (event) => {
 });
 
 async function menu(request) {
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, controller ? { signal: controller.signal } : undefined);
     if (response.ok) {
       const cache = await caches.open(SHELL);
       await cache.put(menuPage, response.clone());
@@ -60,6 +62,8 @@ async function menu(request) {
     const cached = await caches.match(menuPage);
     if (cached) return cached;
     throw error;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 

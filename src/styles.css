@@ -3395,6 +3395,23 @@ button:focus-visible,
   bottom: calc(104px + env(safe-area-inset-bottom));
 }
 
+.install-offer ~ .cartbar {
+  bottom: calc(104px + env(safe-area-inset-bottom));
+}
+
+.install-offer ~ .call-waiter {
+  bottom: calc(104px + env(safe-area-inset-bottom));
+}
+
+.install-offer ~ .call-waiter.above-cart {
+  bottom: calc(168px + env(safe-area-inset-bottom));
+}
+
+.few-left.sold-out {
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
 @keyframes offer-in {
   from {
     opacity: 0;
@@ -5115,6 +5132,24 @@ button:focus-visible,
   pointer-events: none;
 }
 
+.guest-update-banner {
+  position: fixed;
+  z-index: 91;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+}
+
 /* 公告弹窗 — the restaurant's notice, centred over a frosted scrim when the
    menu opens. A floating card, lit from above like the promotions page, with
    a hairline flourish; its text is the owner's, shown once per guest. */
@@ -5365,8 +5400,7 @@ html[data-elder="true"] .member-crest-rank,
 html[data-elder="true"] .member-crest-skin,
 html[data-elder="true"] .member-mute-icon,
 html[data-elder="true"] .member-crest-meta small,
-html[data-elder="true"] .guest-section .cart-hint,
-html[data-elder="true"] .guest-privacy {
+html[data-elder="true"] .guest-section .cart-hint {
   display: none;
 }
 

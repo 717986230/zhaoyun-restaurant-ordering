@@ -14,10 +14,13 @@ function day(offset = 0) {
 
 function download(name: string, type: string, text: string) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type }));
+  const href = URL.createObjectURL(new Blob([text], { type }));
+  link.href = href;
   link.download = name;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(link.href);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
 function journalCsv(exported: ApiJournalExport) {
@@ -40,6 +43,7 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
   const [closing, setClosing] = useState<ApiClosingTotals | null>(null);
   const [range, setRange] = useState({ from: day(), to: day(1) });
   const [verified, setVerified] = useState<(ApiJournalExport["verification"] & { count: number }) | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -54,36 +58,46 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
   useEffect(() => { void load(); }, [load]);
 
   async function storno(receipt: ApiReceipt) {
+    if (busy) return;
     const reason = window.prompt(t("stornoReason"))?.trim();
     if (!reason) return;
+    setBusy(true);
     try {
       await api.stornoReceipt(receipt.id, reason);
       pos.notify(t("stornoDone", { no: receipt.receiptNo }));
       await load();
-    } catch (error) { pos.failed(error); }
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
   async function reprint(receipt: ApiReceipt) {
+    if (busy) return;
+    setBusy(true);
     try {
       await api.reprintReceipt(receipt.id);
       pos.notify(t("reprinted", { no: receipt.receiptNo }));
-    } catch (error) { pos.failed(error); }
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
   async function settle() {
+    if (busy) return;
+    setBusy(true);
     try {
       const { settlement } = await api.settle(whose === pos.staff.id ? undefined : whose);
       pos.notify(t("settled", { name: settlement.staffName }));
       await load();
-    } catch (error) { pos.failed(error); }
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
   async function closeDay() {
+    if (busy) return;
     if (!window.confirm(t("closeConfirm"))) return;
+    setBusy(true);
     try {
       const { closing: done } = await api.closeDay();
       pos.notify(t("closed", { no: done.closingNo }));
       await load();
-    } catch (error) { pos.failed(error); }
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
   async function exportJournal(format: "json" | "csv") {
+    if (!range.from || !range.to || busy) return;
+    setBusy(true);
     try {
       // The days as this device's clock has them (the restaurant's), not UTC's.
       const midnight = (date: string) => new Date(`${date}T00:00:00`).toISOString();
@@ -92,7 +106,7 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
       const name = `journal-${range.from}-${range.to}`;
       if (format === "json") download(`${name}.json`, "application/json", JSON.stringify(exported, null, 2));
       else download(`${name}.csv`, "text/csv", journalCsv(exported));
-    } catch (error) { pos.failed(error); }
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
 
   const figures = (totals: ApiClosingTotals) => <dl className="pos-figures">
@@ -122,7 +136,7 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
           {mine.voids?.count ? <p className="pos-voids">{t("voidsLine", { count: mine.voids.count, amount: money(mine.voids.cents) })}</p> : null}
           <p className="pos-cash">{t("cashToHandIn")}: <b data-figure="hand-in">{money(mine.handInCents ?? mine.payments.cash)}</b></p>
           {mine.tips?.card ? <p className="pos-muted">{t("cardTipsKept", { amount: money(mine.tips.card) })}</p> : null}
-          <button type="button" className="pos-primary" onClick={() => void settle()}>{t("settle")}</button>
+          <button type="button" className="pos-primary" disabled={busy} onClick={() => void settle()}>{t("settle")}</button>
         </> : <p className="pos-muted">{t("settlementNothing")}</p>}
       </article>
 
@@ -131,7 +145,7 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
         {closing && (closing.sales || closing.stornos) ? <>
           <p>{t("closingLead", { sales: closing.sales, stornos: closing.stornos, first: closing.firstReceiptNo ?? "", last: closing.lastReceiptNo ?? "" })}</p>
           {figures(closing)}
-          <button type="button" className="pos-primary" onClick={() => void closeDay()}>{t("closeDay")}</button>
+          <button type="button" className="pos-primary" disabled={busy} onClick={() => void closeDay()}>{t("closeDay")}</button>
         </> : <p className="pos-muted">{t("closingNothing")}</p>}
       </article>}
 
@@ -162,8 +176,8 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
         </span>
         <strong>{money(receipt.totalCents)}</strong>
         <span className="pos-receipt-actions">
-          <button type="button" onClick={() => void reprint(receipt)}>{t("reprint")}</button>
-          {manager && receipt.type === "sale" && !receipt.cancelledBy ? <button type="button" onClick={() => void storno(receipt)}>{t("storno")}</button> : null}
+          <button type="button" disabled={busy} onClick={() => void reprint(receipt)}>{t("reprint")}</button>
+          {manager && receipt.type === "sale" && !receipt.cancelledBy ? <button type="button" disabled={busy} onClick={() => void storno(receipt)}>{t("storno")}</button> : null}
         </span>
       </li>)}</ul>
     </article>

@@ -11,6 +11,7 @@ import { b, bookingError, formatDay, formatMonth, initialLanguage, weekdayInitia
 import type { BookingErrorKey, BookingLanguage } from "./booking-i18n";
 import { COUNTRY_DIAL_CODES, validateEmailOrPhone } from "../app/contactInput";
 import { useElderMode } from "../app/useElderMode";
+import { broadcastCustomerChange, CUSTOMER_SYNC_EVENT } from "../features/account/useCustomer";
 
 // The guest's session is the menu's own (the same account, the same phone); the table this phone scanned, if any, for the sign-up bonus.
 const api = new RestaurantApi({ baseUrl: apiBaseUrl, headers: () => ({ "x-customer-token": customerToken() }) });
@@ -95,18 +96,24 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   }, []);
 
   useEffect(() => {
-    if (!customerToken()) return;
-    api.customer().then(({ customer: signedIn }) => {
-      setCustomer(signedIn);
-      void loadMine();
-    }).catch((error: unknown) => {
-      // An expired session is no session.
-      if (error instanceof ApiError && error.status === 401) setCustomer(null);
-    });
+    const loadAccount = () => {
+      if (!customerToken()) { setCustomer(null); setMine([]); return; }
+      api.customer().then(({ customer: signedIn }) => {
+        setCustomer(signedIn);
+        void loadMine();
+      }).catch((error: unknown) => {
+        // An expired session is no session.
+        if (error instanceof ApiError && error.status === 401) setCustomer(null);
+      });
+    };
+    loadAccount();
+    window.addEventListener(CUSTOMER_SYNC_EVENT, loadAccount);
+    return () => window.removeEventListener(CUSTOMER_SYNC_EVENT, loadAccount);
   }, [loadMine]);
 
   // A booking costs points and a cancel brings them back: the balance shown follows.
   const refreshCustomer = () => {
+    broadcastCustomerChange();
     if (!customerToken()) return;
     api.customer().then(({ customer: fresh }) => setCustomer(fresh)).catch(() => { /* What is on screen stays. */ });
   };
@@ -115,12 +122,14 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
     setCustomerToken(session.token);
     setCustomer(session.customer);
     void loadMine();
+    broadcastCustomerChange();
   };
   const signOut = async () => {
     try { await api.signOutCustomer(); } catch { /* Gone from this phone either way. */ }
     setCustomerToken(null);
     setCustomer(null);
     setMine([]);
+    broadcastCustomerChange();
   };
 
   const load = useCallback(async () => {
@@ -172,6 +181,8 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   };
 
   const startOver = () => {
+    remember(null);
+    setHeld(null);
     setBooking(null);
     setNotFound(false);
     if (standalone) history.replaceState(null, "", location.pathname);
@@ -192,6 +203,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   return <Sheet id="bookingModal" className="bk-modal" title={booking ? b(language, "myBooking") : b(language, "title")} closeLabel={b(language, "close")} onClose={onClose}>
   <div className="bk-page">
     <div className="sheet-mode-row">
+      {standalone && languages.length > 1 && <div className="bk-languages" role="group" aria-label="Language">{languages.map((code) => <button key={code} type="button" className={language === code ? "active" : ""} onClick={() => setLanguage(code)}>{code.toUpperCase()}</button>)}</div>}
       <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
         {elder ? `Aa · ${b(language, "standardMode")}` : `Aa · ${b(language, "elderMode")}`}
       </button>
@@ -665,7 +677,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   useEffect(() => {
     const kept = rememberedContact();
     setName((current) => current || recent?.name || kept.name || customer?.name || "");
-    setPhone((current) => current || recent?.phone || kept.phone || customer?.email || "");
+    setPhone((current) => current || recent?.phone || kept.phone || customer?.phone || customer?.email || "");
   }, [customer, recent]);
 
   useEffect(() => {

@@ -498,6 +498,9 @@ export class AdminApi {
   memberReport(from: string, to: string): Promise<{ report: ApiMemberReport }> {
     return this.#request(`/api/admin/reports/members?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   }
+  /** Current open shift Z-Report preview and day closing (manager). */
+  closingPreview(): Promise<{ totals: ApiClosingTotals }> { return this.#request("/api/admin/day-closings/preview"); }
+  closeDay(): Promise<{ closing: ApiClosing }> { return this.#request("/api/admin/day-closings", { method: "POST" }); }
   /** A guest's data, for a request that reached the restaurant by e-mail or at the counter. */
   exportCustomer(id: string): Promise<CustomerDataExport> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}/export`); }
   // Table bookings: the floor's list, one taken by phone, a change, an erasure.
@@ -730,6 +733,10 @@ export class RestaurantApi {
 
   mediaUrl(path: string): string {
     return `${this.#baseUrl()}${path}`;
+  }
+
+  health(): Promise<{ ok: boolean; version?: string }> {
+    return this.#request("/api/health");
   }
 
   catalog(): Promise<{ products: ApiCatalogProduct[]; theme?: MenuThemeId; languages?: MenuLanguage[]; menu?: ApiMenuSettings }> {

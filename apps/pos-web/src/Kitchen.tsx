@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { openLive } from "@zhaoyun/api-client";
 import type { ApiCatalogProduct, ApiOrder, PrintStationName, RealtimeEnvelope } from "@zhaoyun/contracts";
-import { initialLanguage, translator } from "./i18n";
+import { LANGUAGE_INFO } from "@zhaoyun/domain";
+import { POS_LANGUAGES, initialLanguage, translator } from "./i18n";
 import type { PosKey, PosLanguage } from "./i18n";
 
 /**
@@ -33,9 +34,11 @@ export const KDS_STATIONS: PrintStationName[] = ["kitchen", "bar", "sushi", "fro
 export const KDS_OPEN_STATUSES: ApiOrder["status"][] = ["new", "preparing", "ready"];
 
 const TOKEN_KEY = "zy_kitchen_token";
+const SIGNED_OUT_KEY = "zy_kitchen_signed_out";
 
 function initialKitchenToken(): string {
   try {
+    if (sessionStorage.getItem(SIGNED_OUT_KEY)) return "";
     const direct = sessionStorage.getItem(TOKEN_KEY);
     if (direct) return direct;
   } catch { /* private mode */ }
@@ -134,7 +137,7 @@ const STATION_KEY: Record<PrintStationName, "stationKitchen" | "stationBar" | "s
 };
 
 export function Kitchen() {
-  const [language] = useState<PosLanguage>(initialLanguage);
+  const [language, setLanguage] = useState<PosLanguage>(initialLanguage);
   const t = translator(language);
   const [token, setToken] = useState(initialKitchenToken);
   const [authed, setAuthed] = useState(() => Boolean(initialKitchenToken()));
@@ -147,6 +150,7 @@ export function Kitchen() {
   const [error, setError] = useState("");
   const [station, setStation] = useState<PrintStationName | "all">("all");
   const [busy, setBusy] = useState<string | null>(null);
+  const [bumped, setBumped] = useState<Record<string, PrintStationName[]>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -165,6 +169,7 @@ export function Kitchen() {
     if (!ordersResponse.ok) throw new Error(`Request failed (${ordersResponse.status})`);
     const { orders: fresh } = (await ordersResponse.json()) as { orders: ApiOrder[] };
     setOrders(fresh);
+    setError("");
     setUpdatedAt(new Date().toISOString());
     // Sold out needs the staff role; a kitchen token gets a 403 here and the
     // board carries on with the orders alone (see the header comment).
@@ -199,7 +204,7 @@ export function Kitchen() {
       }
       tokenRef.current = data.token;
       setToken(data.token);
-      try { sessionStorage.setItem(TOKEN_KEY, data.token); } catch { /* not kept */ }
+      try { sessionStorage.removeItem(SIGNED_OUT_KEY); sessionStorage.setItem(TOKEN_KEY, data.token); } catch { /* not kept */ }
       setAuthed(true);
     } catch {
       setError("kitchenWrongAccount");
@@ -256,10 +261,20 @@ export function Kitchen() {
     return () => window.clearInterval(timer);
   }, [authed, live, load]);
 
-  async function advance(order: ApiOrder) {
+  async function advance(order: ApiOrder, cardStation: PrintStationName, orderStations: PrintStationName[]) {
     const next = nextStatus(order.status);
     if (!next || busy) return;
+    if (next === "completed" && orderStations.length > 1) {
+      const done = bumped[order.id] ?? [];
+      const nextDone = done.includes(cardStation) ? done : [...done, cardStation];
+      const remaining = orderStations.filter((s) => !nextDone.includes(s));
+      if (remaining.length > 0) {
+        setBumped((current) => ({ ...current, [order.id]: nextDone }));
+        return;
+      }
+    }
     setBusy(order.id);
+    setError("");
     try {
       const response = await fetch(`${baseUrl()}/api/orders/${encodeURIComponent(order.id)}/status`, {
         method: "PATCH",
@@ -267,6 +282,9 @@ export function Kitchen() {
         body: JSON.stringify({ status: next })
       });
       if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      if (next === "completed") {
+        setBumped((current) => { const { [order.id]: _drop, ...rest } = current; return rest; });
+      }
       await load();
     } catch {
       setError("liveOff");
@@ -291,11 +309,23 @@ export function Kitchen() {
     </div>;
   }
 
-  const columns = groupByStation(orders);
+  const rawColumns = groupByStation(orders);
+  const stationsByOrder = new Map<string, PrintStationName[]>();
+  for (const col of rawColumns) {
+    for (const card of col.cards) {
+      stationsByOrder.set(card.order.id, [...(stationsByOrder.get(card.order.id) ?? []), col.station]);
+    }
+  }
+  const columns = rawColumns.map((col) => ({
+    ...col,
+    cards: col.cards.filter((card) => !(bumped[card.order.id] ?? []).includes(col.station))
+  })).filter((col) => col.cards.length > 0);
   const shown = station === "all" ? columns : columns.filter((column) => column.station === station);
   const batch = batchSummary(shown);
   const open = openOrders(orders);
-  const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }) : "—");
+  const locale = language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB";
+  const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(locale, { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }) : "—");
+  const statusLabel = (status: ApiOrder["status"]) => t(status === "new" ? "kitchenStart" : status === "preparing" ? "kitchenReady" : "kitchenDone");
 
   return <div className="pos-shell">
     <header className="pos-head">
@@ -303,15 +333,27 @@ export function Kitchen() {
       <i className={`pos-live ${live ? "on" : ""}`} role="img" aria-label={t(live ? "liveOn" : "liveOff")} title={t(live ? "liveOn" : "liveOff")} />
       <span className="pos-head-actions">
         <span>{t("kitchenUpdated", { time: time(updatedAt) })}</span>
+        <div className="pos-languages" role="group" aria-label="Language">{POS_LANGUAGES.map((option) => <button
+          key={option} type="button" className={option === language ? "on" : ""} aria-pressed={option === language} aria-label={LANGUAGE_INFO[option].name}
+          onClick={() => { setLanguage(option); try { localStorage.setItem("zy_pos_language", option); } catch { /* private mode */ } }}
+        ><img src={LANGUAGE_INFO[option].flag} alt="" /></button>)}</div>
         <button type="button" onClick={() => { location.search = ""; }}>POS</button>
-        <button type="button" onClick={() => { try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* not kept */ } setToken(""); setAuthed(false); }}>{t("signOut")}</button>
+        <button type="button" onClick={() => {
+          try {
+            sessionStorage.setItem(SIGNED_OUT_KEY, "1");
+            sessionStorage.removeItem(TOKEN_KEY);
+          } catch { /* not kept */ }
+          setToken("");
+          setAuthed(false);
+        }}>{t("signOut")}</button>
       </span>
     </header>
     <main className="pos-main">
       {!live && <p className="pos-error" role="status">{t("kitchenOffline", { time: time(updatedAt) })}</p>}
+      {error && <p className="pos-error" role="alert">{t(error as PosKey)}</p>}
       {soldOutBlocked && <p className="pos-muted">{t("kitchenSoldOutNote")}</p>}
       {soldOut && soldOut.length > 0 && <p className="pos-error" role="status">
-        {t("kitchenSoldOut")}: {soldOut.map((product) => product.names?.zh || product.names?.de || product.sku).join(" · ")}
+        {t("kitchenSoldOut")}: {soldOut.map((product) => product.names?.[language] || product.names?.zh || product.names?.de || product.sku).join(" · ")}
       </p>}
       <div role="group" aria-label={t("kitchenAll")} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         {(["all", ...KDS_STATIONS] as const).map((choice) => <button
@@ -337,26 +379,28 @@ export function Kitchen() {
               const overdue = isOverdue(order, nowMs);
               const next = nextStatus(order.status);
               const allHeld = items.every((item) => item.held);
+              const orderStations = stationsByOrder.get(order.id) ?? [column.station];
               return <article key={`${column.station}-${order.id}`} data-testid={`kds-card-${order.id}`}
                 style={{ border: `3px solid ${overdue ? "#c00" : "#888"}`, borderRadius: 8, padding: 12, marginBottom: 12, background: overdue ? "#fff0f0" : "#fff" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <b style={{ fontSize: 28 }}>{order.pickupNo ? `#${order.pickupNo}` : `桌 ${order.table}`}</b>
+                  <b style={{ fontSize: 28 }}>{order.pickupNo ? `#${order.pickupNo}` : t("table", { table: order.table })}</b>
                   <span style={{ color: overdue ? "#c00" : "inherit", fontWeight: overdue ? 700 : 400 }}>
                     {waiting}′{overdue ? ` · ${t("kitchenOverdue", { min: waiting - KDS_OVERDUE_MINUTES })}` : ""}
                   </span>
                 </div>
-                <div className="pos-muted">{order.no}{order.staffName ? ` · ${order.staffName}` : ""} · {order.status}</div>
+                <div className="pos-muted">{order.no}{order.staffName ? ` · ${order.staffName}` : ""} · {statusLabel(order.status)}</div>
                 {allHeld && <p><b>{t("kitchenHeld")}</b></p>}
                 <ul style={{ listStyle: "none", padding: 0, margin: "8px 0", fontSize: 20 }}>
                   {items.map((item) => <li key={item.id} style={{ opacity: item.held ? 0.55 : 1 }}>
                     {item.qty} × {item.name ?? item.id}
                     {item.held && <> <b>· {t("kitchenHeld")}</b></>}
                     {item.modifiers?.length ? <small> ({item.modifiers.map((m) => m.name).join(" · ")})</small> : null}
+                    {item.note && <div className="pos-line-note" style={{ fontSize: 15 }}>✎ {item.note}</div>}
                   </li>)}
                 </ul>
-                {order.note && <p><b>备注：</b>{order.note}</p>}
-                {next && <button type="button" className="pos-primary" disabled={busy === order.id} style={{ width: "100%", fontSize: 18, padding: "10px 0" }}
-                  onClick={() => void advance(order)}>
+                {order.note && <p><b>{t("note")}: </b>{order.note}</p>}
+                {next && !allHeld && <button type="button" className="pos-primary" disabled={busy === order.id} style={{ width: "100%", fontSize: 18, padding: "10px 0" }}
+                  onClick={() => void advance(order, column.station, orderStations)}>
                   {t(next === "preparing" ? "kitchenStart" : next === "ready" ? "kitchenReady" : "kitchenDone")}
                 </button>}
               </article>;

@@ -1177,7 +1177,7 @@ export function createStore(driver, options = {}) {
     await batch([
       sql("DELETE FROM pos_sessions WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
       sql("DELETE FROM table_claims WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
-      sql("DELETE FROM staff_pins WHERE staff_id = ?", staffId),
+      sql("DELETE FROM staff_pins WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
       sql("DELETE FROM roster_shifts WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
       sql("DELETE FROM staff WHERE tenant_id = ? AND id = ?", tenantId, staffId)
     ]);
@@ -1192,10 +1192,17 @@ export function createStore(driver, options = {}) {
       : name
         ? await first("SELECT * FROM staff WHERE tenant_id = ? AND LOWER(TRIM(name)) = LOWER(?)", tenantId, name)
         : null;
+    if (!row || !row.active) return null;
     const hasPin = pin !== undefined && String(pin) !== "";
-    const stored = row ? { hash: row.pin_hash, salt: row.pin_salt, iterations: row.pin_iterations } : { hash: "", salt: ABSENT_PASSWORD_SALT, iterations: PASSWORD_ITERATIONS };
+    if (row.role === "manager" && !hasPin) {
+      const error = new Error("Manager PIN is required");
+      error.code = "PIN_REQUIRED";
+      error.status = 403;
+      throw error;
+    }
+    const stored = { hash: row.pin_hash, salt: row.pin_salt, iterations: row.pin_iterations };
     const correct = hasPin ? await verifyPassword(String(pin), stored) : true;
-    if (!row || !row.active || !correct) return null;
+    if (!correct) return null;
     const token = newSessionToken();
     // 单设备登录（顶号）：同一员工在新设备登录时，踢出旧设备会话并释放其遗留桌台锁，避免切设备后自己锁自己。
     await run("DELETE FROM pos_sessions WHERE tenant_id = ? AND staff_id = ?", tenantId, row.id);
@@ -1847,13 +1854,14 @@ export function createStore(driver, options = {}) {
   /**
    * Retention: what is past its life goes — expired sessions, spent auth
    * throttles, used or expired one-time links, expired email codes, the mail
-   * outbox past 30 days and the audit log past 24 months. Counts per
-   * category. Wiring (Worker cron, Node timer) is the caller's job.
+   * outbox past 30 days and the audit log past 84 months (BAO § 132, 7 years).
+   * Counts per category. Wiring (Worker cron, Node timer) is the caller's job.
    */
   async function purgeExpired() {
     const at = now();
-    const twoYearsAgo = new Date();
-    twoYearsAgo.setMonth(twoYearsAgo.getMonth() - 24);
+    // BAO § 132: Austrian tax & audit records must be retained for 7 years (84 months).
+    const sevenYearsAgo = new Date();
+    sevenYearsAgo.setMonth(sevenYearsAgo.getMonth() - 84);
     return {
       accountSessions: await run(DELETE_EXPIRED_ACCOUNT_SESSIONS_TENANT_SQL, tenantId, at),
       posSessions: await run("DELETE FROM pos_sessions WHERE tenant_id = ? AND expires_at <= ?", tenantId, at),
@@ -1863,7 +1871,7 @@ export function createStore(driver, options = {}) {
       accountTokens: await run("DELETE FROM account_tokens WHERE tenant_id = ? AND (used_at IS NOT NULL OR expires_at <= ?)", tenantId, at),
       emailCodes: await run("DELETE FROM email_codes WHERE tenant_id = ? AND expires_at <= ?", tenantId, at),
       mailOutbox: await run("DELETE FROM mail_outbox WHERE tenant_id = ? AND created_at < ?", tenantId, new Date(Date.now() - 30 * 86_400_000).toISOString()),
-      auditLog: await run("DELETE FROM audit_log WHERE tenant_id = ? AND at < ?", tenantId, twoYearsAgo.toISOString()),
+      auditLog: await run("DELETE FROM audit_log WHERE tenant_id = ? AND at < ?", tenantId, sevenYearsAgo.toISOString()),
     };
   }
 
