@@ -399,7 +399,7 @@ export function Kitchen() {
                   </li>)}
                 </ul>
                 {order.note && <p><b>{t("note")}: </b>{order.note}</p>}
-                {next && !allHeld && <button type="button" className="pos-primary" disabled={busy === order.id} style={{ width: "100%", fontSize: 18, padding: "10px 0" }}
+                {next && <button type="button" className="pos-primary" disabled={busy === order.id || allHeld} title={allHeld ? t("kitchenHeld") : undefined} style={{ width: "100%", fontSize: 18, padding: "10px 0" }}
                   onClick={() => void advance(order, column.station, orderStations)}>
                   {t(next === "preparing" ? "kitchenStart" : next === "ready" ? "kitchenReady" : "kitchenDone")}
                 </button>}
