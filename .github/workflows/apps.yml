@@ -69,7 +69,11 @@ jobs:
       - run: npm run build
       - run: npx cap sync android
       - name: Build Android debug APK
-        run: npm run android:debug
+        env:
+          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          echo "ANDROID_VERSION_CODE=$((100 + ${GITHUB_RUN_NUMBER:-1}))" >> "$GITHUB_ENV"
+          npm run android:debug
       - uses: actions/upload-artifact@v7
         with:
           name: chiri-kitchen-pos-android

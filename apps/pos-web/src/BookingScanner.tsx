@@ -139,11 +139,11 @@ export function BookingScanner({ pos, bookings, mode = "booking", onFound, onMem
       {cameraFailed
         ? <p className="pos-scan-note">{t("scanNoCamera")}</p>
         : <div className="pos-scan-view"><video ref={video} muted playsInline /><i aria-hidden="true" /></div>}
-      {!cameraFailed && <p className="pos-scan-note">{t("scanHint")}</p>}
+      {!cameraFailed && <p className="pos-scan-note">{t(mode === "member" ? "scanMemberHint" : "scanHint")}</p>}
       <form className="pos-scan-manual" onSubmit={submit}>
         <input id="posScanReference" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={mode === "member" ? "ZYMEM:..." : t("scanTypeReference")}
           autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={80} aria-label={mode === "member" ? t("scanMember") : t("scanTypeReference")} />
-        <button type="submit" className="pos-primary" disabled={!manualReady}>{t("scanCheckIn")}</button>
+        <button type="submit" className="pos-primary" disabled={!manualReady}>{t(mode === "member" ? "memberScanUse" : "scanCheckIn")}</button>
       </form>
       {mode === "member" && onMemberLogin
         ? <form className="pos-scan-manual" onSubmit={(event) => { event.preventDefault(); if (search.trim()) onMemberLogin(search.trim()); }}>

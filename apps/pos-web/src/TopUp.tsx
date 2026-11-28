@@ -3,8 +3,14 @@ import { useRef, useState } from "react";
 import type { ApiCustomer } from "@zhaoyun/contracts";
 import { api } from "./App";
 import type { Pos, Screen } from "./App";
+import { BookingScanner } from "./BookingScanner";
+import type { Scanned } from "./BookingScanner";
 
-const toCents = (text: string) => Math.round(Number(String(text).replace(",", ".")) * 100) || 0;
+const toCents = (text: string) => {
+  const value = Math.round(Number(String(text).replace(",", ".")) * 100);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+};
+const PRESETS_EURO = [50, 100, 200] as const;
 
 /**
  * 会员储值充值: a member puts money on their account at the counter. The staff
@@ -18,7 +24,9 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [login, setLogin] = useState("");
   const [member, setMember] = useState<ApiCustomer | null>(null);
   const [amount, setAmount] = useState("");
+  const [tendered, setTendered] = useState("");
   const [method, setMethod] = useState<"cash" | "card">("cash");
+  const [scanning, setScanning] = useState(false);
   // 充值原因必填（防止绕过）: a preset reason, or free text under「其他」. Kept with
   // the balance ledger so no credit is ever booked without a recorded why.
   const [reasonKey, setReasonKey] = useState<"topUpReasonNormal" | "topUpReasonPromo" | "topUpReasonRefund" | "topUpReasonOther" | "">("");
@@ -28,8 +36,8 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
 
   const reasonText = reasonKey === "topUpReasonOther" ? custom.trim() : reasonKey ? t(reasonKey) : "";
 
-  async function find() {
-    const value = login.trim();
+  async function find(targetLogin = login) {
+    const value = targetLogin.trim();
     if (!value) return;
     try {
       const { member: found } = await api.member(value);
@@ -37,10 +45,25 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     } catch (error) { setMember(null); pos.failed(error); }
   }
 
+  async function scanMemberCode(code: Scanned) {
+    setScanning(false);
+    if (code.kind !== "member") {
+      pos.notify(t("memberUnknown"), "error");
+      return;
+    }
+    try {
+      const visit = await api.memberVisit(code.id);
+      const nextLogin = visit.customer.phone || visit.customer.email;
+      setLogin(nextLogin);
+      await find(nextLogin);
+    } catch (error) { pos.failed(error); }
+  }
+
   async function confirm() {
     if (!member) return;
     const cents = toCents(amount);
     if (cents <= 0) return;
+    const tenderedCents = method === "cash" ? toCents(tendered) : 0;
     setBusy(true);
     try {
       const { receipt, member: updated } = await api.topUp({
@@ -48,16 +71,22 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
         memberId: member.id,
         amount: cents / 100,
         reason: reasonText,
-        payments: [{ type: method, amount: cents / 100 }]
+        payments: [{ type: method, amount: cents / 100, ...(tenderedCents > cents ? { tendered: tenderedCents / 100 } : {}) }]
       });
       const bonus = receipt.lines.find((line) => line.kind === "topup")?.bonusCents ?? 0;
-      pos.notify(t("toppedUp", { name: updated.name || updated.phone || updated.email, balance: money(updated.balanceCents ?? 0) }) + (bonus ? t("topUpBonus", { amount: money(bonus) }) : ""));
+      const change = tenderedCents > cents ? tenderedCents - cents : 0;
+      pos.notify(
+        t("toppedUp", { name: updated.name || updated.phone || updated.email, balance: money(updated.balanceCents ?? 0) })
+        + (bonus ? t("topUpBonus", { amount: money(bonus) }) : "")
+        + (change ? ` · ${t("topUpChange", { amount: money(change) })}` : "")
+      );
       requestId.current = crypto.randomUUID();
       // Re-read the member: the top-up may have lifted their level, and the
       // top-up's answer carries the balance but not their standing.
       setMember(updated);
       api.member(login.trim()).then(({ member: fresh }) => setMember(fresh)).catch(() => undefined);
       setAmount("");
+      setTendered("");
       setReasonKey("");
       setCustom("");
     } catch (error) {
@@ -67,13 +96,17 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     }
   }
 
-  const canConfirm = Boolean(member) && toCents(amount) > 0 && reasonText.length > 0 && !busy;
+  const cents = toCents(amount);
+  const tenderedCents = method === "cash" ? toCents(tendered) : 0;
+  const changeCents = method === "cash" && tenderedCents > cents && cents > 0 ? tenderedCents - cents : 0;
+  const canConfirm = Boolean(member) && cents > 0 && reasonText.length > 0 && !busy;
   const REASONS = ["topUpReasonNormal", "topUpReasonPromo", "topUpReasonRefund", "topUpReasonOther"] as const;
 
   return <section className="pos-card pos-topup">
     <div className="pos-ticket-head">
       <button type="button" onClick={() => go({ name: "floor" })}>← {t("back")}</button>
       <h1>{t("topUpTitle")}</h1>
+      <button type="button" onClick={() => setScanning(true)}>⊡ {t("scanMember")}</button>
     </div>
     <p className="pos-muted">{t("topUpLead")}</p>
     <p className="pos-unsigned" role="note">{t("unsigned")}</p>
@@ -88,11 +121,16 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
         <b>{(member.membership?.tierLevel ?? 0) > 0 && <TierChip level={member.membership?.tierLevel ?? 0} t={t} />} {member.name || member.phone || member.email}</b>
         <span>{t("balance", { amount: money(member.balanceCents ?? 0) })} · {t("memberPoints", { points: member.points })}</span>
       </div>
+      <div className="pos-pay-presets" role="group" aria-label={t("topUpAmount")}>
+        {PRESETS_EURO.map((preset) => <button key={preset} type="button" className={cents === preset * 100 ? "on" : ""} onClick={() => setAmount(String(preset))}>€{preset}</button>)}
+      </div>
       <label className="pos-topup-amount"><span>{t("topUpAmount")}</span><input inputMode="decimal" value={amount} placeholder="0.00" onChange={(event) => setAmount(event.target.value)} /></label>
       <div className="pos-pay-types" role="group">
         <button type="button" className={method === "cash" ? "on" : ""} aria-pressed={method === "cash"} onClick={() => setMethod("cash")}>{t("cash")}</button>
         <button type="button" className={method === "card" ? "on" : ""} aria-pressed={method === "card"} onClick={() => setMethod("card")}>{t("card")}</button>
       </div>
+      {method === "cash" && <label className="pos-topup-amount"><span>{t("topUpCashTendered")}</span><input inputMode="decimal" value={tendered} placeholder="0.00" onChange={(event) => setTendered(event.target.value)} /></label>}
+      {changeCents > 0 && <p className="pos-change">{t("topUpChange", { amount: money(changeCents) })}</p>}
       <p className="pos-topup-reason-label">{t("topUpReason")}</p>
       <div className="pos-pay-types pos-topup-reasons" role="group">
         {REASONS.map((key) => <button key={key} type="button" className={reasonKey === key ? "on" : ""} aria-pressed={reasonKey === key} onClick={() => setReasonKey(key)}>{t(key)}</button>)}
@@ -100,5 +138,6 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       {reasonKey === "topUpReasonOther" && <label className="pos-topup-amount"><span>{t("topUpReasonCustom")}</span><input value={custom} maxLength={120} placeholder={t("topUpReasonCustomHint")} onChange={(event) => setCustom(event.target.value)} /></label>}
       <button type="button" className="pos-primary" disabled={!canConfirm} onClick={() => void confirm()}>{busy ? t("topUpBusy") : t("topUpConfirm")}</button>
     </>}
+    {scanning && <BookingScanner pos={pos} bookings={[]} mode="member" onFound={(code) => void scanMemberCode(code)} onMemberLogin={(val) => { setScanning(false); setLogin(val); void find(val); }} onClose={() => setScanning(false)} />}
   </section>;
 }

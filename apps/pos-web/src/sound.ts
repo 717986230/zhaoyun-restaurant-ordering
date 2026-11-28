@@ -20,7 +20,7 @@ function context(): AudioContext | null {
   return ctx;
 }
 
-function chime(double = false): void {
+export function playAlertChime(double = false): void {
   const audio = context();
   if (!audio) return;
   const notes = double ? [880, 1175] : [784];
@@ -39,6 +39,10 @@ function chime(double = false): void {
     osc.start(start);
     osc.stop(start + 0.23);
   });
+}
+
+function chime(double = false): void {
+  playAlertChime(double);
 }
 
 function speak(language: MenuLanguage, text: string): void {

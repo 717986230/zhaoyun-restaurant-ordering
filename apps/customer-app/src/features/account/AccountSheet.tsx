@@ -293,6 +293,16 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB");
 
   function redeem(product: Product, points: number) {
+    if (product.available === false || (product.leftToday != null && product.leftToday <= 0)) {
+      dispatch({ type: "toast", message: t(language, "soldOutToday") });
+      return;
+    }
+    const needsOptions = (product.modifiers ?? []).some((group) => Math.max(0, Math.trunc(Number(group.min) || 0)) > 0);
+    if (needsOptions) {
+      dispatch({ type: "sheet", sheet: null });
+      dispatch({ type: "open-product", productId: product.id });
+      return;
+    }
     dispatch({ type: "add-to-cart", productId: product.id, quantity: 1, modifiers: [], reward: true });
     dispatch({ type: "toast", message: g(language, "rewardAdded", { name: productName(product, language), points }) });
     dispatch({ type: "sheet", sheet: "cart" });
@@ -375,10 +385,11 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       <p className="cart-hint">{g(language, "pointsLead", { n: loyalty.pointsPerEuro, e: loyalty.eurosPerPoint ?? 1 })}{loyalty.topUpPoints ? ` · ${g(language, "pointsTopUp")}` : ""}</p>
       {rewards.length > 0 && <ul className="reward-list">{rewards.map(({ product, points }) => {
         const affordable = customer.points >= points;
+        const soldOut = product.available === false || (product.leftToday != null && product.leftToday <= 0);
         return <li key={product.id}>
           <span><b>{productName(product, language)}</b><small>{g(language, "rewardCost", { points })}</small></span>
-          <button type="button" className="secondary" disabled={!affordable || !ordering.open} onClick={() => redeem(product, points)}>
-            {affordable ? g(language, "redeem") : g(language, "notEnoughPoints")}
+          <button type="button" className="secondary" disabled={!affordable || !ordering.open || soldOut} onClick={() => redeem(product, points)}>
+            {soldOut ? t(language, "soldOutToday") : affordable ? g(language, "redeem") : g(language, "notEnoughPoints")}
           </button>
         </li>;
       })}</ul>}

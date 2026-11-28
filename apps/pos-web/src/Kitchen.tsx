@@ -5,6 +5,8 @@ import type { ApiCatalogProduct, ApiOrder, PrintStationName, RealtimeEnvelope } 
 import { LANGUAGE_INFO } from "@zhaoyun/domain";
 import { POS_LANGUAGES, initialLanguage, translator } from "./i18n";
 import type { PosKey, PosLanguage } from "./i18n";
+import { playAlertChime } from "./sound";
+import { useAppUpdate } from "./update";
 
 /**
  * The kitchen display (KDS): a board for an old tablet bolted to the pass.
@@ -151,7 +153,17 @@ export function Kitchen() {
   const [station, setStation] = useState<PrintStationName | "all">("all");
   const [busy, setBusy] = useState<string | null>(null);
   const [bumped, setBumped] = useState<Record<string, PrintStationName[]>>({});
+  const [muted, setMuted] = useState(() => {
+    try { return localStorage.getItem("zy_kds_muted") === "1"; } catch { return false; }
+  });
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const seenIdsRef = useRef<Set<string> | null>(null);
+  const checkHealth = useCallback(async () => {
+    const res = await fetch(`${baseUrl()}/api/health`);
+    if (!res.ok) return {};
+    return (await res.json()) as { version?: string | null };
+  }, []);
+  const updateReady = useAppUpdate(checkHealth);
   const tokenRef = useRef(token);
   tokenRef.current = token;
 
@@ -168,6 +180,17 @@ export function Kitchen() {
     }
     if (!ordersResponse.ok) throw new Error(`Request failed (${ordersResponse.status})`);
     const { orders: fresh } = (await ordersResponse.json()) as { orders: ApiOrder[] };
+    const activeNew = fresh.filter((order) => order.status === "new").map((order) => order.id);
+    if (seenIdsRef.current === null) {
+      seenIdsRef.current = new Set(activeNew);
+    } else {
+      const arrived = activeNew.some((id) => !seenIdsRef.current!.has(id));
+      for (const id of activeNew) seenIdsRef.current.add(id);
+      if (arrived && !muted) {
+        playAlertChime(true);
+        try { navigator.vibrate?.([140, 80, 140]); } catch { /* ignore */ }
+      }
+    }
     setOrders(fresh);
     setError("");
     setUpdatedAt(new Date().toISOString());
@@ -333,6 +356,11 @@ export function Kitchen() {
       <i className={`pos-live ${live ? "on" : ""}`} role="img" aria-label={t(live ? "liveOn" : "liveOff")} title={t(live ? "liveOn" : "liveOff")} />
       <span className="pos-head-actions">
         <span>{t("kitchenUpdated", { time: time(updatedAt) })}</span>
+        <button type="button" aria-pressed={!muted} onClick={() => {
+          const next = !muted;
+          setMuted(next);
+          try { localStorage.setItem("zy_kds_muted", next ? "1" : "0"); } catch { /* ignore */ }
+        }}>{muted ? `🔕 ${t("kitchenSoundOff")}` : `🔔 ${t("kitchenSoundOn")}`}</button>
         <div className="pos-languages" role="group" aria-label="Language">{POS_LANGUAGES.map((option) => <button
           key={option} type="button" className={option === language ? "on" : ""} aria-pressed={option === language} aria-label={LANGUAGE_INFO[option].name}
           onClick={() => { setLanguage(option); try { localStorage.setItem("zy_pos_language", option); } catch { /* private mode */ } }}
@@ -348,6 +376,7 @@ export function Kitchen() {
         }}>{t("signOut")}</button>
       </span>
     </header>
+    {updateReady && <button type="button" className="pos-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
     <main className="pos-main">
       {!live && <p className="pos-error" role="status">{t("kitchenOffline", { time: time(updatedAt) })}</p>}
       {error && <p className="pos-error" role="alert">{t(error as PosKey)}</p>}

@@ -6,7 +6,8 @@ import type { Product } from "@zhaoyun/domain";
 import { LANGUAGE_INFO, serverErrorText } from "@zhaoyun/domain";
 import { formatEuro, initialLanguage, POS_LANGUAGES, translator } from "./i18n";
 import type { PosKey, PosLanguage } from "./i18n";
-import { OUTBOX_KEY, enqueue, flushOutbox, readOutbox } from "./offline-queue";
+import { OUTBOX_KEY, dismissDropped, enqueue, flushOutbox, readDropped, readOutbox, recordDropped } from "./offline-queue";
+import type { DroppedOrder } from "./offline-queue";
 import { Floor } from "./Floor";
 import { Kitchen } from "./Kitchen";
 import { OrderScreen } from "./OrderScreen";
@@ -153,6 +154,7 @@ export function App() {
   // 断网补发: orders that could not reach the server wait in this device's
   // outbox and go out on their own once it is back online.
   const [pending, setPending] = useState(() => readOutbox(localStorage).length);
+  const [dropped, setDropped] = useState<DroppedOrder[]>(() => readDropped(localStorage));
   const checkHealth = useCallback(() => api.health(), []);
   const updateReady = useAppUpdate(checkHealth);
   const queueOffline = useCallback((command: CreateOrderCommand, count: number) => {
@@ -165,7 +167,10 @@ export function App() {
       (command) => api.order(command),
       (outcome) => {
         if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
-        else if (outcome.kind === "dropped") notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
+        else if (outcome.kind === "dropped") {
+          setDropped(recordDropped(localStorage, outcome.order, outcome.reason));
+          notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
+        }
       },
       (order) => !order.staffId || order.staffId === staff?.id
     );
@@ -307,6 +312,10 @@ export function App() {
       </span>
     </header>
     {updateReady && <button type="button" className="pos-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
+    {staff && dropped.length > 0 && <div className="pos-dropped-banner" role="alert">
+      <div><strong>{t("droppedBannerTitle")}</strong> {dropped.map((entry) => t("queueDropped", { table: entry.table, count: entry.count, reason: entry.reason })).join(" · ")}</div>
+      <button type="button" onClick={() => setDropped(dismissDropped(localStorage))}>{t("queueDismiss")}</button>
+    </div>}
     <main ref={mainRef} className="pos-main">{body}</main>
     <div className={`pos-toast ${toast ? `show ${toast.kind}` : ""}`} role="status">{toast?.message ?? ""}</div>
   </div>;

@@ -379,6 +379,14 @@ const zh = {
   filterSeated: "在座",
   filterAttention: "待处理",
   floorSeatedSum: "{count} 桌在座 · {amount}",
+  topUpCashTendered: "实收现金（可选，算找零）",
+  topUpChange: "找零：{amount}",
+  memberScanUse: "识别会员",
+  scanMemberHint: "请顾客在「我的账户 → 出示会员码」展示二维码，或下方直接输手机号/邮箱",
+  kitchenSoundOn: "提示音：开",
+  kitchenSoundOff: "提示音：静音",
+  queueDismiss: "知道了",
+  droppedBannerTitle: "离线订单发送被拒（请核对）：",
 };
 
 type Copy = typeof zh;
@@ -756,6 +764,14 @@ const de: Copy = {
   filterSeated: "Besetzt",
   filterAttention: "Offen",
   floorSeatedSum: "{count} besetzt · {amount}",
+  topUpCashTendered: "Bar gegeben (optional für Rückgeld)",
+  topUpChange: "Rückgeld: {amount}",
+  memberScanUse: "Mitglied prüfen",
+  scanMemberHint: "Mitglieds-QR im Kundenkonto zeigen lassen oder unten Nummer/E-Mail eingeben",
+  kitchenSoundOn: "Ton: ein",
+  kitchenSoundOff: "Ton: stumm",
+  queueDismiss: "Verstanden",
+  droppedBannerTitle: "Offline-Bon abgelehnt (bitte prüfen):",
 };
 
 const en: Copy = {
@@ -1131,6 +1147,14 @@ const en: Copy = {
   filterSeated: "Seated",
   filterAttention: "Attention",
   floorSeatedSum: "{count} seated · {amount}",
+  topUpCashTendered: "Cash received (optional, for change)",
+  topUpChange: "Change: {amount}",
+  memberScanUse: "Find member",
+  scanMemberHint: "Ask guest for Member QR in their Account sheet, or enter phone/email below",
+  kitchenSoundOn: "Sound: on",
+  kitchenSoundOff: "Sound: muted",
+  queueDismiss: "Dismiss",
+  droppedBannerTitle: "Offline order rejected (please check):",
 };
 
 const copies: Record<PosLanguage, Copy> = { zh, de, en };

@@ -735,10 +735,9 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
         >{scheme === "dark" ? <SunIcon /> : <MoonIcon />}</button>
         {/* Booking a table, for a guest reading the menu away from one: a glass panel over the menu. */}
         {reservations && !table && <button type="button" id="bookBtn" className="icon-btn guest-toggle" aria-label={g(state.language, "bookTable")} title={g(state.language, "bookTable")} onClick={() => dispatch({ type: "sheet", sheet: "booking" })}><CalendarIcon /></button>}
-        {/* The guest's account; without accounts, the orders this phone placed. */}
-        {account
-          ? <button id="accountBtn" className={`icon-btn guest-toggle ${account.signedIn ? "on" : ""}`} aria-label={g(state.language, "account")} onClick={() => dispatch({ type: "sheet", sheet: "account" })}><PersonIcon /></button>
-          : state.placed.length > 0 && <button id="ordersBtn" className="icon-btn guest-toggle" aria-label={g(state.language, "myOrders")} onClick={() => dispatch({ type: "sheet", sheet: "orders" })}><ReceiptIcon /></button>}
+        {/* Keep My Orders reachable whenever this phone placed an order, even with accounts enabled. */}
+        {state.placed.length > 0 && <button id="ordersBtn" className="icon-btn guest-toggle" aria-label={g(state.language, "myOrders")} title={g(state.language, "myOrders")} onClick={() => dispatch({ type: "sheet", sheet: "orders" })}><ReceiptIcon /></button>}
+        {account && <button id="accountBtn" className={`icon-btn guest-toggle ${account.signedIn ? "on" : ""}`} aria-label={g(state.language, "account")} onClick={() => dispatch({ type: "sheet", sheet: "account" })}><PersonIcon /></button>}
       </div>
     </header>
     <div id="searchBox" className={`search-box ${state.searchOpen ? "open" : ""}`}>

@@ -118,5 +118,6 @@ export function StaffCard({ api, notify, failed }: { api: AdminApi; notify: (mes
         <p className="settings-label">{t("otherDevices")}</p>
         <ul className="staff-list">{otherDevices.map(deviceRow)}</ul>
       </>}
+    <p className="settings-hint">{t("staffKitchenHint")}</p>
   </div>;
 }

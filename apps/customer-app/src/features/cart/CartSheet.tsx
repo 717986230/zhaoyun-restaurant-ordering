@@ -63,7 +63,8 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   // A drink offered only while there is none in the cart, and only what can be ordered now.
   const hasDrink = summary.lines.some(({ product }) => product.kind === "drink");
   const productById = new Map(products.map((product) => [product.id, product]));
-  const offered = ordering.open && !hasDrink ? suggestions.flatMap((id) => productById.get(id) ?? []).slice(0, 3) : [];
+  const canSuggest = (p: Product | undefined): p is Product => Boolean(p && p.available !== false && (p.leftToday === null || p.leftToday === undefined || p.leftToday > 0));
+  const offered = ordering.open && !hasDrink ? suggestions.flatMap((id) => { const p = productById.get(id); return canSuggest(p) ? [p] : []; }).slice(0, 3) : [];
   const [note, setNote] = useState(() => readCartMeta().note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -152,11 +153,21 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
       {/* Nothing to drink yet: two or three, one tap each. */}
       {offered.length > 0 && <section className="cart-suggest" id="cartSuggest" aria-labelledby="cartSuggestTitle">
         <h3 id="cartSuggestTitle">{g(language, "suggestDrinks")}</h3>
-        <ul>{offered.map((product) => <li key={product.id}>
-          <span><b>{productName(product, language)}</b><small>{formatPrice(product.priceCents, language)}</small></span>
-          <button type="button" className="secondary" aria-label={`${g(language, "addToCart")}: ${productName(product, language)}`}
-            onClick={() => dispatch({ type: "add-to-cart", productId: product.id, quantity: 1, modifiers: [] })}>＋</button>
-        </li>)}</ul>
+        <ul>{offered.map((product) => {
+          const needsOptions = (product.modifiers ?? []).some((group) => Math.max(0, Math.trunc(Number(group.min) || 0)) > 0);
+          return <li key={product.id}>
+            <span><b>{productName(product, language)}</b><small>{formatPrice(product.priceCents, language)}</small></span>
+            <button type="button" className="secondary" aria-label={`${g(language, "addToCart")}: ${productName(product, language)}`}
+              onClick={() => {
+                if (needsOptions) {
+                  dispatch({ type: "sheet", sheet: null });
+                  dispatch({ type: "open-product", productId: product.id });
+                  return;
+                }
+                dispatch({ type: "add-to-cart", productId: product.id, quantity: 1, modifiers: [] });
+              }}>＋</button>
+          </li>;
+        })}</ul>
       </section>}
 
       {channels.length > 0 && <fieldset className={`cart-channel ${channels.length === 1 ? "single" : ""}`}>

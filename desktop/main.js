@@ -14,6 +14,10 @@ let mainWindow = null;
 let bridgeWindow = null;
 let bridgeProc = null;
 let bridgeState = "stopped";
+let bridgeRestartTimer = null;
+let bridgeCrashCount = 0;
+let bridgeStartedAt = 0;
+let isQuitting = false;
 const bridgeLogs = [];
 
 function pushBridgeLog(line) {
@@ -53,6 +57,10 @@ function resolveBridgeScript() {
 }
 
 function stopPrintBridge() {
+  if (bridgeRestartTimer) {
+    clearTimeout(bridgeRestartTimer);
+    bridgeRestartTimer = null;
+  }
   if (bridgeProc) {
     try { bridgeProc.kill(); } catch { /* ignore */ }
     bridgeProc = null;
@@ -74,6 +82,7 @@ function startPrintBridge() {
     return;
   }
   bridgeState = "running";
+  bridgeStartedAt = Date.now();
   pushBridgeLog(`Starting print bridge (${cfg.url})...`);
   const child = spawn(process.execPath, [script], {
     cwd: app.getPath("userData"),
@@ -97,6 +106,16 @@ function startPrintBridge() {
       bridgeState = code && code !== 0 ? "error" : "stopped";
     }
     pushBridgeLog(`Print bridge exited (code ${code ?? "null"})`);
+    if (!isQuitting && code && code !== 0) {
+      if (Date.now() - bridgeStartedAt > 60_000) bridgeCrashCount = 0;
+      const latest = readBridgeConfig();
+      if (latest.enabled && latest.token && bridgeCrashCount < 5) {
+        const delayMs = Math.min(48_000, 3_000 * (2 ** bridgeCrashCount));
+        bridgeCrashCount += 1;
+        pushBridgeLog(`Restarting print bridge in ${Math.round(delayMs / 1000)}s (attempt ${bridgeCrashCount}/5)...`);
+        bridgeRestartTimer = setTimeout(() => { bridgeRestartTimer = null; startPrintBridge(); }, delayMs);
+      }
+    }
   });
 }
 
@@ -290,6 +309,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
+  isQuitting = true;
   stopPrintBridge();
 });
 

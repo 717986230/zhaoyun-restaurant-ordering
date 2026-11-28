@@ -407,6 +407,7 @@ export class AdminApi {
   }
   receipt(id: string): Promise<{ receipt: ApiReceipt }> { return this.#request(`/api/admin/receipts/${encodeURIComponent(id)}`); }
   reprintReceipt(id: string): Promise<void> { return this.#request(`/api/admin/receipts/${encodeURIComponent(id)}/print`, { method: "POST" }); }
+  stornoReceipt(id: string, reason: string): Promise<{ receipt: ApiReceipt }> { return this.#request(`/api/admin/receipts/${encodeURIComponent(id)}/storno`, { method: "POST", body: JSON.stringify({ reason }) }); }
   /** 营销活动: the restaurant's promotions, newest-effective first. */
   promotions(): Promise<{ promotions: ApiPromotion[] }> { return this.#request("/api/admin/promotions"); }
   createPromotion(input: AdminPromotionInput): Promise<{ promotion: ApiPromotion }> { return this.#request("/api/admin/promotions", { method: "POST", body: JSON.stringify(input) }); }

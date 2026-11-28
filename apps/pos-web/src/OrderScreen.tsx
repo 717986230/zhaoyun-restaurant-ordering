@@ -191,12 +191,16 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
       await loadBill();
     } catch (error) { pos.failed(error); }
   }
-  // 长按菜品 = 弹数量键盘点几份；短按仍是 +1。沽清/限量模式下不触发。
-  const press = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
-  const startPress = (product: Product) => {
+  // 长按菜品 = 弹数量键盘点几份；短按仍是 +1。滑动超过 10px 时取消长按。
+  const press = useRef<{ timer: number; fired: boolean; x: number; y: number }>({ timer: 0, fired: false, x: 0, y: 0 });
+  const startPress = (product: Product, x: number, y: number) => {
     if (soldOutMode || stockMode) return;
-    press.current.fired = false;
+    press.current = { timer: 0, fired: false, x, y };
     press.current.timer = window.setTimeout(() => { press.current.fired = true; setQtyFor(product); }, 500);
+  };
+  const movePress = (x: number, y: number) => {
+    if (!press.current.timer) return;
+    if (Math.hypot(x - press.current.x, y - press.current.y) > 10) endPress();
   };
   const endPress = () => { if (press.current.timer) { window.clearTimeout(press.current.timer); press.current.timer = 0; } };
 
@@ -474,7 +478,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
           return <button key={product.id} type="button" data-sku={product.sku}
             style={{ "--tag": product.tagColor || catColor(product.category) } as CSSProperties}
             className={out ? "soldout" : ""} aria-disabled={out && !soldOutMode && !stockMode}
-            onPointerDown={() => startPress(product)} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}
+            onPointerDown={(event) => startPress(product, event.clientX, event.clientY)} onPointerMove={(event) => movePress(event.clientX, event.clientY)} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}
             onClick={() => { if (press.current.fired) { press.current.fired = false; return; } void (soldOutMode ? toggleSoldOut(product) : stockMode ? setStockFor(product) : pick(product)); }}>
             <small>{product.sku}</small>
             <b>{name(product)}</b>

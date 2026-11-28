@@ -29,6 +29,35 @@ type Reader = Pick<Storage, "getItem">;
 type Writer = Pick<Storage, "setItem">;
 
 export const OUTBOX_KEY = "zy_pos_outbox";
+export const DROPPED_KEY = "zy_pos_dropped";
+
+export interface DroppedOrder {
+  clientRequestId: string;
+  table: string;
+  count: number;
+  reason: string;
+  droppedAt: number;
+}
+
+export function readDropped(store: Reader): DroppedOrder[] {
+  try {
+    const raw: unknown = JSON.parse(store.getItem(DROPPED_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((e): e is DroppedOrder => Boolean(e) && typeof (e as DroppedOrder).clientRequestId === "string") : [];
+  } catch { return []; }
+}
+
+export function recordDropped(store: Reader & Writer, order: QueuedOrder, reason: string): DroppedOrder[] {
+  const list = readDropped(store).filter((entry) => entry.clientRequestId !== order.clientRequestId);
+  list.push({ clientRequestId: order.clientRequestId, table: order.table, count: order.count, reason, droppedAt: Date.now() });
+  try { store.setItem(DROPPED_KEY, JSON.stringify(list.slice(-10))); } catch { /* not kept */ }
+  return list;
+}
+
+export function dismissDropped(store: Reader & Writer, clientRequestId?: string): DroppedOrder[] {
+  const next = clientRequestId ? readDropped(store).filter((entry) => entry.clientRequestId !== clientRequestId) : [];
+  try { store.setItem(DROPPED_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+  return next;
+}
 
 function isQueuedOrder(value: unknown): value is QueuedOrder {
   if (!value || typeof value !== "object") return false;
