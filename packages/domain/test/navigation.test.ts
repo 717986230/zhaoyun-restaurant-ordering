@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drinkTabs, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs } from "../src/index";
+import { defaultCategoryLabel, drinkTabs, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs } from "../src/index";
 
 const tabs = [NAV_FEATURED, NAV_SETS, NAV_ALL, "RAMEN", "SUSHI", "DRINKS"];
 
@@ -36,5 +36,32 @@ describe("the drinks page", () => {
 
   it("can be pinned like any other tab", () => {
     expect(orderNavTabs([NAV_ALL, ...drinkTabs(["RAMEN", "BEER"], drinks)], [NAV_DRINKS])).toEqual([NAV_DRINKS, NAV_ALL, "RAMEN"]);
+  });
+});
+
+describe("a category's default label", () => {
+  it("translates the known codes into Chinese", () => {
+    expect(defaultCategoryLabel("RAMEN", "zh")).toBe("拉面");
+    expect(defaultCategoryLabel("MAIN DISHES", "zh")).toBe("主菜");
+    expect(defaultCategoryLabel("NON-ALCOHOLIC", "zh")).toBe("无酒精饮品");
+  });
+
+  it("translates into German the codes that would otherwise show English", () => {
+    expect(defaultCategoryLabel("MAIN DISHES", "de")).toBe("Hauptgerichte");
+    expect(defaultCategoryLabel("SIDE DISHES", "de")).toBe("Beilagen");
+    expect(defaultCategoryLabel("SPECIALS", "de")).toBe("Spezialitäten");
+  });
+
+  it("leaves international terms as the code, in every language", () => {
+    for (const lang of ["zh", "de", "en"] as const) {
+      // Nigiri, Sashimi and the like read the same everywhere; only zh has a word for them.
+      expect(defaultCategoryLabel("NIGIRI", lang)).toBe(lang === "zh" ? "握寿司" : "NIGIRI");
+    }
+  });
+
+  it("is case- and space-insensitive, and falls back to the raw code", () => {
+    expect(defaultCategoryLabel("  main dishes ", "zh")).toBe("主菜");
+    expect(defaultCategoryLabel("HOUSE SPECIAL XYZ", "zh")).toBe("HOUSE SPECIAL XYZ");
+    expect(defaultCategoryLabel("HOUSE SPECIAL XYZ", "en")).toBe("HOUSE SPECIAL XYZ");
   });
 });
