@@ -402,6 +402,63 @@ test("0112 rebuilds products on a D1 deployed before tag_color and print_printer
 });
 
 /**
+ * The regression that left the live menu imageless. 0112 rebuilds every table
+ * with "copy to X__tenant_new, DROP TABLE X, recreate X, copy back", opening
+ * with `PRAGMA foreign_keys = OFF;` so the DROPs do not cascade. But that
+ * pragma is a no-op inside a transaction, and D1 runs each migration in one,
+ * so on D1 foreign keys stay ON: `DROP TABLE products` does an implicit DELETE
+ * that cascades into product_media (product_id REFERENCES products ON DELETE
+ * CASCADE), wiping every dish-photo link while the bytes sit untouched in
+ * media_files. node:sqlite leaves foreign keys OFF by default, which is why
+ * the other 0112 tests never saw this; here we force them ON and wrap 0112 in
+ * a transaction to stand in for D1, then prove 0113 puts the links back.
+ */
+test("0113 restores the dish-photo links 0112 cascades away on D1", () => {
+  const sql = committed();
+  const result = inTempDatabase((file) => {
+    const db = new DatabaseSync(file);
+    db.exec(sql.schema);
+    db.exec(sql.catalog);
+    // A deployed D1's seeded photos: media_files holds the bytes, product_media
+    // the dish -> image links.
+    for (const part of sql.photos) db.exec(part.sql);
+    for (const part of sql.refresh) db.exec(part.sql);
+    const seeded = db.prepare("SELECT (SELECT COUNT(*) AS n FROM media_files) AS mf, (SELECT COUNT(*) AS n FROM product_media) AS pm").get();
+    // Run 0112 the way D1 does: foreign keys enforced, the whole file in one
+    // transaction so its own `PRAGMA foreign_keys = OFF` cannot take hold.
+    db.exec("PRAGMA foreign_keys = ON");
+    db.exec("BEGIN;\n" + readFileSync(path.join(migrationsDir, "0112_multi_tenancy.sql"), "utf8") + "\nCOMMIT;");
+    const afterTenancy = db.prepare("SELECT (SELECT COUNT(*) AS n FROM media_files) AS mf, (SELECT COUNT(*) AS n FROM product_media) AS pm").get();
+    // 0113 rebuilds the links from the surviving media_files.
+    db.exec(readFileSync(path.join(migrationsDir, "0113_restore_product_media.sql"), "utf8"));
+    const restored = db.prepare(
+      "SELECT (SELECT COUNT(*) FROM product_media) AS pm," +
+      " (SELECT COUNT(*) FROM product_media m JOIN media_files f ON f.id = replace(m.url, '/media/', '')) AS linked," +
+      " (SELECT COUNT(*) FROM product_media m LEFT JOIN products p ON p.id = m.product_id WHERE p.id IS NULL) AS orphans," +
+      " (SELECT COUNT(*) FROM product_media WHERE id NOT LIKE 'seed-%') AS nonseed"
+    ).get();
+    // Idempotent: applying it again changes nothing.
+    db.exec(readFileSync(path.join(migrationsDir, "0113_restore_product_media.sql"), "utf8"));
+    const again = db.prepare("SELECT COUNT(*) AS n FROM product_media").get().n;
+    db.close();
+    return { seeded: { ...seeded }, afterTenancy: { ...afterTenancy }, restored: { ...restored }, again };
+  });
+  // There were links to begin with, over bytes that outlive the migration.
+  assert.ok(result.seeded.pm > 0, "the fixture should seed some dish-photo links");
+  assert.equal(result.seeded.mf, result.seeded.pm);
+  // 0112 keeps the bytes but cascades the links away — the imageless menu.
+  assert.equal(result.afterTenancy.mf, result.seeded.mf, "the photo bytes survive 0112");
+  assert.equal(result.afterTenancy.pm, 0, "0112 cascades every product_media link away on D1");
+  // 0113 puts one seeded link back for every surviving photo, each resolving
+  // to real bytes and a real dish, with nothing left dangling.
+  assert.equal(result.restored.pm, result.seeded.pm, "0113 restores a link for every surviving photo");
+  assert.equal(result.restored.linked, result.restored.pm, "every restored link points at surviving bytes");
+  assert.equal(result.restored.orphans, 0, "no restored link points at a missing dish");
+  assert.equal(result.restored.nonseed, 0, "every restored link is a seed- row");
+  assert.equal(result.again, result.restored.pm, "re-applying 0113 is a no-op");
+});
+
+/**
  * 0111 renames the two tidied categories, nothing else.
  */
 test("0111 renames the two tidied categories, nothing else", () => {
