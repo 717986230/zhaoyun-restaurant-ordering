@@ -67,10 +67,30 @@ const DEFAULT_CATEGORY_ZH: Record<string, string> = {
   SET: "套餐"
 };
 
+/**
+ * German names for the same categories, so a German guest does not see an
+ * English code either. Only the codes whose German name differs are listed;
+ * the ones that are already international menu terms (Ramen, Nigiri, Maki,
+ * Sashimi, Bao, Dessert) read the same in German and fall through to the code.
+ */
+const DEFAULT_CATEGORY_DE: Record<string, string> = {
+  SPECIALS: "Spezialitäten",
+  "URAMAKI ROLLS": "Uramaki",
+  "MAIN DISHES": "Hauptgerichte",
+  STARTER: "Vorspeisen",
+  "FRIED UDON": "Gebratene Udon",
+  "SIDE DISHES": "Beilagen",
+  "NON-ALCOHOLIC": "Alkoholfrei",
+  BEER: "Bier",
+  "WINE APERITIF": "Wein & Aperitif",
+  COFFEE: "Kaffee",
+  SET: "Menü"
+};
+
 /** Default display label for a menu category when no custom navLabel is set. */
 export function defaultCategoryLabel(category: string, language: MenuLanguage): string {
-  if (language === "zh") {
-    return DEFAULT_CATEGORY_ZH[category.trim().toUpperCase()] ?? category;
-  }
+  const key = category.trim().toUpperCase();
+  if (language === "zh") return DEFAULT_CATEGORY_ZH[key] ?? category;
+  if (language === "de") return DEFAULT_CATEGORY_DE[key] ?? category;
   return category;
 }
