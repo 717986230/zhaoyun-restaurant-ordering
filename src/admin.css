@@ -56,6 +56,10 @@
   --a-danger-wash-soft: #fdf7f7;
   --a-warn-solid: #865f25;
   --a-shadow-1: rgba(20, 39, 29, 0.14);
+  /* A dialog's backdrop. The old modals reused --a-shadow-1 (14% — barely
+     visible), so a centred sheet read as an inline box floating over the list;
+     this dims enough to say "everything behind is on hold". */
+  --a-scrim: rgba(18, 34, 27, 0.52);
 
   /* The printed table card is paper, and paper is warm. */
   --paper: #f6f3ef;
@@ -1686,7 +1690,7 @@ em.voided {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: var(--a-shadow-1);
+  background: var(--a-scrim);
 }
 
 .bill-sheet {
@@ -5511,7 +5515,7 @@ button.report-tile-link:hover {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: var(--a-shadow-1);
+  background: var(--a-scrim);
 }
 
 .res-print,
