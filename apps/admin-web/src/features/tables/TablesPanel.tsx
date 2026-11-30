@@ -124,8 +124,14 @@ function nextNumber(tables: TableOverview[]) {
  */
 export function TablesPanel(props: Props) {
   const { t, language } = useI18n();
-  const seated = props.tables.filter((table) => table.state !== "free");
-  const takings = props.tables.reduce((sum, table) => sum + table.total, 0);
+  // A paid-out online pickup (总额 0 的自取单) has nothing left to collect, so it
+  // drops off the floor — left on, it read as a phantom table nobody could
+  // clear, and its empty 「结账」 would not close. Every count and list below
+  // works off this cleaned view so the badges match what is actually shown.
+  const settledPickup = (table: TableOverview) => table.table.startsWith("TA-") && table.total <= 0;
+  const floor = props.tables.filter((table) => !settledPickup(table));
+  const seated = floor.filter((table) => table.state !== "free");
+  const takings = floor.reduce((sum, table) => sum + table.total, 0);
   const manager = props.role === "manager";
   const [editing, setEditing] = useState(false);
   // The table whose number and label are being changed, in its own card.
@@ -158,7 +164,7 @@ export function TablesPanel(props: Props) {
   }
   // A registered table's code: the overview carries no token, the registry does.
   const registeredOf = (table: string) => props.registeredTables.find((entry) => entry.table === table);
-  const visible = props.tables.filter((table) => filter === "all" || table.state === filter);
+  const visible = floor.filter((table) => filter === "all" || table.state === filter);
   const room = props.tables.filter((table) => !table.table.startsWith("TA-"));
 
   async function startEditing() {
@@ -202,7 +208,7 @@ export function TablesPanel(props: Props) {
 
     <div className="filter-tabs" role="group" aria-label={t("tablesTitle")}>
       {(["all", "free", "seated", "locked"] as const).map((value) => {
-        const count = value === "all" ? props.tables.length : props.tables.filter((table) => table.state === value).length;
+        const count = value === "all" ? floor.length : floor.filter((table) => table.state === value).length;
         return <button key={value} className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === "all" ? t("filterAll") : t(STATE_KEYS[value])} · {count}</button>;
       })}
       <button type="button" className={`tables-compact-btn ${compact ? "active" : ""}`} aria-pressed={compact} onClick={() => setCompact((on) => !on)}>{t("tablesCompact")}</button>
@@ -257,6 +263,11 @@ export function TablesPanel(props: Props) {
     // rode in the same grid as the real tables and read as a phantom table
     // nobody could clear; give it its own section so the floor list is only
     // the floor. Both lists honour the state filter above.
+    //
+    // Only a pickup with money still to collect belongs on the floor: a paid
+    // one (total 0) has nothing to settle, so its 「结账」 opened an empty bill
+    // the user could not clear. `visible` already drops those (via `floor`);
+    // the explicit guard here keeps the takeaway list honest on its own.
     const callTables = new Set((props.requests ?? []).filter((req) => req.status === "open").map((req) => req.table.toUpperCase()));
     const bookedTables = new Set((props.bookings ?? []).filter((b) => b.table && b.status !== "seated").map((b) => b.table!.toUpperCase()));
     const priorityOf = (table: TableOverview) => {
@@ -268,7 +279,7 @@ export function TablesPanel(props: Props) {
       return 4;
     };
     const dineIn = visible.filter((table) => !table.table.startsWith("TA-")).sort((a, b) => priorityOf(a) - priorityOf(b));
-    const takeaway = visible.filter((table) => table.table.startsWith("TA-"));
+    const takeaway = visible.filter((table) => table.table.startsWith("TA-") && table.total > 0);
     const renderTile = (table: TableOverview) => {
       const takeawayTile = table.table.startsWith("TA-");
       // Open on a POS: that device's table. The console looks, and touches nothing.
@@ -297,8 +308,8 @@ export function TablesPanel(props: Props) {
         }}
       >
       <div className="table-tile-head">
-        <b>{t("table", { table: table.table })}</b>
-        <span className={`status ${table.state}`}>{t(STATE_KEYS[table.state])}</span>
+        <b>{takeawayTile ? t("pickupShort", { no: table.table.replace(/^TA-/, "") }) : t("table", { table: table.table })}</b>
+        <span className={`status ${table.state}`}>{takeawayTile ? t("channelPickup") : t(STATE_KEYS[table.state])}</span>
       </div>
       {nextBooking && <p className="table-booking-badge">📅 {t("tableBookingBadge", { time: nextBooking.time, name: nextBooking.name, n: nextBooking.party })}</p>}
       {openCalls.length > 0 && <ul className="table-calls">{openCalls.map((req) => <li key={req.id}>
@@ -311,7 +322,9 @@ export function TablesPanel(props: Props) {
         const meta = [
           table.label,
           table.since ? t("tableSince", { time: formatTime(table.since, language) }) : "",
-          table.registered ? "" : t("tableUnregistered"),
+          // 「未登记」 only means something for a real table nobody registered; a
+          // pickup is never a registered seat, so the note would just confuse.
+          table.registered || takeawayTile ? "" : t("tableUnregistered"),
           table.enabled ? "" : t("tableDisabled")
         ].filter(Boolean).join(" · ");
         return meta ? <small className="table-tile-meta">{meta}</small> : null;
@@ -469,7 +482,7 @@ export function TablesPanel(props: Props) {
 
     {props.bill && <div className="bill-overlay" onClick={(event) => { if (event.target === event.currentTarget) props.onCloseBill(); }}>
       <div className="bill-sheet" role="dialog" aria-modal="true" aria-label={t("billDialog")}>
-      <div className="board-card-head"><b>{t("billTitle", { table: props.bill.table })}</b><button className="ghost-action" onClick={props.onCloseBill}>{t("close")}</button></div>
+      <div className="board-card-head"><b>{props.bill.table.startsWith("TA-") ? t("billTitleTakeaway", { no: props.bill.table.replace(/^TA-/, "") }) : t("billTitle", { table: props.bill.table })}</b><button className="ghost-action" onClick={props.onCloseBill}>{t("close")}</button></div>
       {props.bill.items.length ? <>
         <ul className="bill-items">{props.bill.items.map((item, index) => <li key={`${item.orderNo}-${index}`}><span>{item.qty} × {item.name}</span><span>{item.lineTotal.toFixed(2)} · {item.vatSplit ? item.vatSplit.map((part) => `${part.percent}%`).join("/") : `${item.vatPercent}%`}</span></li>)}</ul>
         <div className="bill-total"><span>{t("billTotal")}</span><b>{formatMoney(euro(props.bill.total), language)}</b></div>
