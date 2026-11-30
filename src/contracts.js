@@ -324,6 +324,11 @@ export const CheckoutBody = Type.Object({
   // 满减: a whole-bill fixed cut in cents, off the dishes only (never vouchers),
   // capped to the dish subtotal. No reason needed, like discountPercent.
   discountCents: Type.Optional(Type.Integer({ minimum: 0, maximum: 100000 })),
+  // 分品类折扣: a percentage off every dish in a category, from a category promo.
+  categoryDiscounts: Type.Optional(Type.Array(Type.Object({
+    category: Type.String({ minLength: 1, maxLength: 80 }),
+    percent: Type.Integer({ minimum: 1, maximum: 100 })
+  }), { maxItems: 20 })),
   // Why a line was reduced (per-dish discount or a comp) — or a whole-bill
   // discount; required when any dish is discounted or comped, kept in the
   // journal for the audit (like a void's reason).
@@ -435,7 +440,7 @@ export const PromotionBody = Type.Object({
   // 满减: a fixed cut and its threshold, in cents (0–1000 euros).
   amountCents: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
   minSpendCents: Type.Optional(Type.Integer({ minimum: 0, maximum: 100000 })),
-  scope: Type.Optional(Type.Literal("order")),
+  scope: Type.Optional(Type.Union([Type.Literal("order"), Type.Literal("category")])),
   category: Type.Optional(Type.Union([Category, Type.Null()])),
   activeFrom: Type.Optional(PromotionDay),
   activeTo: Type.Optional(PromotionDay),

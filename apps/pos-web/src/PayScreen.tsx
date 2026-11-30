@@ -64,6 +64,9 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const [amountDiscount, setAmountDiscount] = useState(0);
   const [amountPromo, setAmountPromo] = useState<{ name: { zh: string; de: string; en: string }; amountCents: number; minSpendCents: number } | null>(null);
   const amountTouched = useRef(false);
+  // 分品类折扣: the live category promotions — each a percentage off one dish
+  // category. The till applies every one whose category is on this bill.
+  const [catPromos, setCatPromos] = useState<Array<{ name: { zh: string; de: string; en: string }; category: string; percent: number }>>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [busy, setBusy] = useState(false);
   const [sepa, setSepa] = useState<ApiSepaPayment | null>(null);
@@ -98,10 +101,12 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
     }).catch(() => undefined);
     // Offer the best live promotion as the whole-bill discount, never below a
     // bigger one already set (a takeaway's, or one the waiter keyed in).
-    api.activePromotion().then(({ promotion, amountPromotion }) => {
+    api.activePromotion().then(({ promotion, amountPromotion, categoryPromotions }) => {
       if (promotion) { setPromo({ name: promotion.name, percent: promotion.percent }); setDiscount((current) => Math.max(current, promotion.percent)); }
       // 满减 is applied once the running bill reaches its threshold (effect below).
       if (amountPromotion) setAmountPromo({ name: amountPromotion.name, amountCents: amountPromotion.amountCents, minSpendCents: amountPromotion.minSpendCents });
+      // 分品类折扣: applied to matching dishes in the bill math below.
+      setCatPromos((categoryPromotions ?? []).map((promotion) => ({ name: promotion.name, category: promotion.category, percent: promotion.percent })));
     }).catch(() => undefined);
     void api.claim(table).catch(pos.failed);
     const hold = window.setInterval(() => { api.claim(table).catch(pos.failed); }, HOLD_MS);
@@ -128,7 +133,17 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   // that net is the base the whole-bill discount then comes off, exactly as the
   // server works it out (shared/register.mjs): the dish's own price and discount
   // first, the whole-bill discount on the rest.
+  // 分品类折扣: percent by normalised category, for the matching-dish discount.
+  const catPercentByKey = new Map<string, { percent: number; category: string }>();
+  for (const promotion of catPromos) {
+    const key = promotion.category.trim().toUpperCase();
+    const current = catPercentByKey.get(key);
+    if (!current || current.percent < promotion.percent) catPercentByKey.set(key, { percent: promotion.percent, category: promotion.category });
+  }
   const byRate = new Map<number, number>();
+  // 分品类折扣 is summed per category and VAT rate, then rounded once — exactly
+  // as the server does it (shared/register.mjs) — so the totals line up.
+  const catRateSums = new Map<string, Map<number, number>>();
   let itemsCents = 0;
   let itemOffCents = 0;
   for (const item of lines) {
@@ -149,12 +164,31 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
       itemOffCents += off;
       byRate.set(part.percent, (byRate.get(part.percent) ?? 0) + part.cents - off);
     }
+    // A category discount only touches a line with no comp and no hand discount.
+    const catKey = (item.category ?? "").trim().toUpperCase();
+    if (!isComp && pct === 0 && catKey && catPercentByKey.has(catKey)) {
+      const perRate = catRateSums.get(catKey) ?? new Map<number, number>();
+      for (const part of parts) perRate.set(part.percent, (perRate.get(part.percent) ?? 0) + part.cents);
+      catRateSums.set(catKey, perRate);
+    }
+  }
+  // Take each category discount off the per-rate net (one rounding per rate).
+  let catOffCents = 0;
+  const categoryDiscounts: Array<{ category: string; percent: number }> = [];
+  for (const [key, perRate] of catRateSums) {
+    const info = catPercentByKey.get(key)!;
+    let any = 0;
+    for (const [rate, cents] of perRate) {
+      const off = Math.round((cents * info.percent) / 100);
+      if (off) { catOffCents += off; byRate.set(rate, (byRate.get(rate) ?? 0) - off); any += off; }
+    }
+    if (any) categoryDiscounts.push({ category: info.category, percent: info.percent });
   }
   const offCents = [...byRate.values()].reduce((sum, cents) => sum + Math.round((cents * discount) / 100), 0);
-  // The dishes net of per-item and whole-bill percentage discounts: the base the
-  // 满减 fixed cut then comes off, capped so the bill never goes below zero —
-  // exactly as the server works it out (shared/register.mjs).
-  const netCents = itemsCents - itemOffCents - offCents;
+  // The dishes net of per-item, category and whole-bill percentage discounts:
+  // the base the 满减 fixed cut then comes off, capped so the bill never goes
+  // below zero — exactly as the server works it out (shared/register.mjs).
+  const netCents = itemsCents - itemOffCents - catOffCents - offCents;
   const amountOffCents = Math.min(Math.max(0, amountDiscount), Math.max(0, netCents));
   const totalCents = netCents - amountOffCents;
   const paidCents = payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
@@ -275,6 +309,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         }),
         ...(discount ? { discountPercent: discount } : {}),
         ...(amountOffCents > 0 ? { discountCents: amountOffCents } : {}),
+        ...(categoryDiscounts.length ? { categoryDiscounts } : {}),
         ...(reduced ? { discountReason: discountReason.trim() } : {}),
         payments: payments.map((payment) => ({
           type: payment.type,
@@ -346,6 +381,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
     <div className="pos-pay-panel">
       {promo && <div className="pos-promo">{t("posPromoActive", { name: promo.name[language] || promo.name.zh || promo.name.en || promo.name.de, percent: String(promo.percent) })}</div>}
       {amountPromo && <div className="pos-promo">{t("posAmountPromoActive", { name: amountPromo.name[language] || amountPromo.name.zh || amountPromo.name.en || amountPromo.name.de, cut: money(amountPromo.amountCents), min: money(amountPromo.minSpendCents) })}</div>}
+      {catOffCents > 0 && categoryDiscounts.map((entry) => <div key={entry.category} className="pos-promo">{t("posCategoryPromoActive", { category: entry.category, percent: String(entry.percent) })}</div>)}
       <label className="pos-discount"><span>{t("discount")}</span><input type="number" min={0} max={100} step={1} inputMode="numeric" value={discount} onChange={(event) => setDiscount(Math.max(0, Math.min(100, Math.round(Number(event.target.value) || 0))))} /></label>
       <label className="pos-discount"><span>{t("amountDiscount")}</span><input type="number" min={0} max={1000} step="0.01" inputMode="decimal" value={amountDiscount ? (amountDiscount / 100).toFixed(2) : ""} placeholder="0" onChange={(event) => { amountTouched.current = true; const cents = Math.round((Number(event.target.value) || 0) * 100); setAmountDiscount(Math.max(0, Math.min(100000, cents))); }} /></label>
       {reduced && <label className="pos-discount-reason"><span>{t("discountReason")}</span><input value={discountReason} maxLength={200} placeholder={t("discountReasonHint")} onChange={(event) => setDiscountReason(event.target.value)} /></label>}

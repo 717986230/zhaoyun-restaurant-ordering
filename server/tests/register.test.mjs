@@ -343,3 +343,76 @@ test("a 满减 out of range is refused", () => {
     payments: []
   }, common), /0 to 1000 euros/);
 });
+
+/**
+ * 分品类折扣 (category discount): a percentage off every dish in a category,
+ * summed per category and VAT rate and rounded once, as one discount line.
+ */
+test("a category discount hits only its category, as one line, exact to the cent", () => {
+  const itemRows = [
+    { id: "i1", product_id: "p1", product_category: "GETRÄNKE", table_no: "05", status: "served", billed_at: null, quantity: 2, paid_quantity: 0, voided_quantity: 0, unit_price_cents: 500, vat_percent: 20, product_name: "Bier", modifiers_json: "[]" },
+    { id: "i2", product_id: "p2", product_category: "SPEISEN", table_no: "05", status: "served", billed_at: null, quantity: 1, paid_quantity: 0, voided_quantity: 0, unit_price_cents: 2000, vat_percent: 10, product_name: "Suppe", modifiers_json: "[]" }
+  ];
+  const settings = { cashRegisterId: "K1" };
+  const common = { itemRows, voucherRows: [], receiptNo: 1, settings, role: "staff" };
+
+  // 10% off Getränke: 2×5.00 = 10.00 at 20%, less 1.00 → 9.00. Speisen untouched.
+  const { receipt } = planCheckout({
+    categoryDiscounts: [{ category: "getränke", percent: 10 }],
+    items: [{ orderItemId: "i1", quantity: 2 }, { orderItemId: "i2", quantity: 1 }],
+    payments: [{ type: "cash", amount: 29 }]
+  }, common);
+  assert.equal(receipt.totalCents, 2900); // 9.00 + 20.00
+  const discounts = receipt.lines.filter((line) => line.kind === "discount");
+  assert.equal(discounts.length, 1);
+  assert.equal(discounts[0].category, "getränke");
+  assert.equal(discounts[0].percent, 10);
+  assert.equal(discounts[0].totalCents, -100);
+  assert.deepEqual(discounts[0].vatSplit, [{ percent: 20, cents: -100 }]);
+  // Only the 20% Getränke rate moved; the 10% Speisen rate is whole.
+  assert.deepEqual(receipt.vat, [
+    { percent: 10, grossCents: 2000, netCents: 1818, vatCents: 182 },
+    { percent: 20, grossCents: 900, netCents: 750, vatCents: 150 }
+  ]);
+});
+
+test("a category discount leaves a hand-discounted or comped line alone", () => {
+  const itemRows = [
+    { id: "i1", product_id: "p1", product_category: "BAR", table_no: "05", status: "served", billed_at: null, quantity: 1, paid_quantity: 0, voided_quantity: 0, unit_price_cents: 1000, vat_percent: 20, product_name: "Wein", modifiers_json: "[]" },
+    { id: "i2", product_id: "p2", product_category: "BAR", table_no: "05", status: "served", billed_at: null, quantity: 1, paid_quantity: 0, voided_quantity: 0, unit_price_cents: 1000, vat_percent: 20, product_name: "Bier", modifiers_json: "[]" }
+  ];
+  const settings = { cashRegisterId: "K1" };
+  const common = { itemRows, voucherRows: [], receiptNo: 1, settings, role: "staff" };
+
+  // i1 gets a hand 50% off (manual wins); the category 10% only touches i2.
+  const { receipt } = planCheckout({
+    discountReason: "Stammgast",
+    categoryDiscounts: [{ category: "BAR", percent: 10 }],
+    items: [{ orderItemId: "i1", quantity: 1, discountPercent: 50 }, { orderItemId: "i2", quantity: 1 }],
+    payments: [{ type: "cash", amount: 14 }]
+  }, common);
+  // 10.00 wine −5.00 (hand) = 5.00; 10.00 beer −1.00 (category) = 9.00 → 14.00.
+  assert.equal(receipt.totalCents, 1400);
+  const hand = receipt.lines.find((line) => line.kind === "discount" && line.orderItemId === "i1");
+  const cat = receipt.lines.find((line) => line.kind === "discount" && line.category === "BAR");
+  assert.equal(hand.totalCents, -500);
+  assert.equal(cat.totalCents, -100);
+});
+
+test("a category discount stacks under the whole-bill percentage", () => {
+  const itemRows = [
+    { id: "i1", product_id: "p1", product_category: "DRINKS", table_no: "05", status: "served", billed_at: null, quantity: 1, paid_quantity: 0, voided_quantity: 0, unit_price_cents: 10000, vat_percent: 20, product_name: "Flasche", modifiers_json: "[]" }
+  ];
+  const settings = { cashRegisterId: "K1" };
+  const common = { itemRows, voucherRows: [], receiptNo: 1, settings, role: "staff" };
+
+  // 100.00 drinks −10% category = 90.00, then −10% whole bill = 81.00.
+  const { receipt } = planCheckout({
+    categoryDiscounts: [{ category: "drinks", percent: 10 }],
+    discountPercent: 10,
+    items: [{ orderItemId: "i1", quantity: 1 }],
+    payments: [{ type: "cash", amount: 81 }]
+  }, common);
+  assert.equal(receipt.totalCents, 8100);
+  assert.deepEqual(receipt.vat, [{ percent: 20, grossCents: 8100, netCents: 6750, vatCents: 1350 }]);
+});

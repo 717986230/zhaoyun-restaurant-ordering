@@ -35,6 +35,32 @@ export const MAX_TIP_CENTS = 50_000;
 export const MAX_OVERRIDE_CENTS = 100_000;
 /** 满减: a whole-bill fixed cut is at most this much — a guard against a slip. */
 export const MAX_AMOUNT_DISCOUNT_CENTS = 100_000;
+/** 分品类折扣: at most this many category discounts ride on one checkout. */
+export const MAX_CATEGORY_DISCOUNTS = 20;
+
+/** A category compared without case or stray space, so "Bar " matches "bar". */
+function categoryKey(value) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+/**
+ * 分品类折扣 (shared/promotions.mjs, scope "category"): the category discounts
+ * the till applies, as a map from a normalised category to its percent and the
+ * name to print. Bounded and de-duplicated; a bad percent is refused.
+ */
+function normalizeCategoryDiscounts(input) {
+  const list = Array.isArray(input) ? input : [];
+  const map = new Map();
+  for (const entry of list.slice(0, MAX_CATEGORY_DISCOUNTS)) {
+    const key = categoryKey(entry?.category);
+    if (!key) continue;
+    const percent = Number(entry?.percent ?? 0);
+    if (!Number.isInteger(percent) || percent < 1 || percent > 100) throw new Error("A discount is 0 to 100 percent");
+    // The biggest wins if a category is named twice.
+    if (!map.has(key) || map.get(key).percent < percent) map.set(key, { percent, display: String(entry.category).trim() });
+  }
+  return map;
+}
 
 /**
  * How much of an order line receipts have paid for. A receipt cancelled by
@@ -49,11 +75,12 @@ const VOIDED_QUANTITY = `(SELECT COALESCE(SUM(order_item_voids.quantity), 0) FRO
     WHERE order_item_voids.order_item_id = order_items.id)`;
 
 /** An order's lines, with their VAT split and how much of each is paid, and voided. */
-export const ORDER_ITEMS_SQL = `SELECT order_items.*, order_item_vat_splits.split_json AS vat_split_json, order_item_notes.note AS item_note, order_item_holds.held_at AS held_at, ${PAID_QUANTITY} AS paid_quantity,
+export const ORDER_ITEMS_SQL = `SELECT order_items.*, order_item_vat_splits.split_json AS vat_split_json, order_item_notes.note AS item_note, order_item_holds.held_at AS held_at, products.category AS product_category, ${PAID_QUANTITY} AS paid_quantity,
   ${VOIDED_QUANTITY} AS voided_quantity
 FROM order_items LEFT JOIN order_item_vat_splits ON order_item_vat_splits.order_item_id = order_items.id
 LEFT JOIN order_item_notes ON order_item_notes.order_item_id = order_items.id
 LEFT JOIN order_item_holds ON order_item_holds.order_item_id = order_items.id
+LEFT JOIN products ON products.id = order_items.product_id
 WHERE order_items.order_id = ?`;
 
 /**
@@ -353,6 +380,12 @@ export function planCheckout(input, { itemRows, voucherRows, memberRows = [], re
   if (requested.some((request) => Number(request.discountPercent) > 0 || request.comp === true || given(request.overridePriceCents)) && !discountReason) {
     throw new Error("A dish discount, comp or price change says why");
   }
+  // 分品类折扣: a percentage off every dish in a category (营销活动 scope
+  // "category"). It is accumulated per category and VAT rate as the lines are
+  // read, then taken off as one discount line per category below — but only on
+  // lines the cashier has not comped or discounted by hand (those win).
+  const categoryDiscounts = normalizeCategoryDiscounts(input.categoryDiscounts);
+  const catAccum = new Map();
   const seen = new Set();
   for (const request of requested) {
     const id = String(request.orderItemId ?? "");
@@ -445,6 +478,35 @@ export function planCheckout(input, { itemRows, voucherRows, memberRows = [], re
           quantity: 1, unitPriceCents: off, totalCents: off, vatSplit: itemSplit
         });
       }
+      continue;
+    }
+
+    // 分品类折扣: this dish has no hand discount and is not comped, so a
+    // category discount may apply. Accumulate its full split under its category.
+    const catKey = categoryKey(row.product_category);
+    if (categoryDiscounts.has(catKey)) {
+      const perRate = catAccum.get(catKey) ?? new Map();
+      for (const part of split) perRate.set(part.percent, (perRate.get(part.percent) || 0) + part.cents);
+      catAccum.set(catKey, perRate);
+    }
+  }
+
+  // 分品类折扣: one discount line per category, across the rates it touched, so
+  // the receipt reads "Rabatt 10% · Getränke" and the tax split stays exact.
+  for (const [key, perRate] of catAccum) {
+    const { percent: catPercent, display } = categoryDiscounts.get(key);
+    const split = [...perRate].sort(([left], [right]) => left - right)
+      .map(([rate, cents]) => ({ percent: rate, cents: -Math.round((cents * catPercent) / 100) }))
+      .filter((part) => part.cents !== 0);
+    const off = split.reduce((sum, part) => sum + part.cents, 0);
+    if (off) {
+      vatParts.push(...split);
+      lines.push({
+        kind: "discount", percent: catPercent, category: display,
+        name: `Rabatt ${catPercent}% · ${display}`,
+        names: { zh: `折扣 ${catPercent}% · ${display}`, de: `Rabatt ${catPercent}% · ${display}`, en: `Discount ${catPercent}% · ${display}` },
+        quantity: 1, unitPriceCents: off, totalCents: off, vatSplit: split
+      });
     }
   }
 
