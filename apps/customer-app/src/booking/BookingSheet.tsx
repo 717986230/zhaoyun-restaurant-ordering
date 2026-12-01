@@ -1,4 +1,4 @@
-import { BookingPage } from "./BookingPage";
+import { BookingPage, prefetchBookingInfo } from "./BookingPage";
 import type { BookingLanguage } from "./booking-i18n";
 import "./booking.css";
 
@@ -9,3 +9,5 @@ import "./booking.css";
 export default function BookingSheet({ language, onClose }: { language: BookingLanguage; onClose: () => void }) {
   return <BookingPage language={language} onClose={onClose} />;
 }
+
+export { prefetchBookingInfo };

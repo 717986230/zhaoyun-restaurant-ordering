@@ -27,7 +27,8 @@ unlockAudioOnFirstGesture();
 import { CartSheet } from "../features/cart/CartSheet";
 
 // Booking a table opens over the menu; its code and styles load on the first tap.
-const BookingSheet = lazy(() => import("../booking/BookingSheet"));
+const loadBookingSheet = () => import("../booking/BookingSheet");
+const BookingSheet = lazy(loadBookingSheet);
 import { OrdersSheet } from "../features/orders/OrdersSheet";
 import { ReviewPrompt } from "../features/orders/ReviewPrompt";
 import { ServiceSheet } from "../features/service/ServiceSheet";
@@ -74,6 +75,13 @@ export function App() {
   const languages = catalog.languages?.length ? catalog.languages : DEFAULT_MENU_LANGUAGES;
   const language = resolveMenuLanguage(state.languageChosen ? state.language : null, languages, navigator.languages ?? []);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
+  // Warm the booking sheet (code, styles, settings) once the menu is up, so the tap opens it with no gap or flash.
+  const reservationsOn = catalog.menu?.reservations ?? false;
+  useEffect(() => {
+    if (!reservationsOn) return;
+    const timer = window.setTimeout(() => { void loadBookingSheet().then((module) => module.prefetchBookingInfo()).catch(() => {}); }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [reservationsOn]);
   // The phone's own word, or the menu failing to reach the server at all (a
   // TypeError from fetch, not a refusal): phones on a dead Wi-Fi often still say online.
   const online = useOnline() && !(catalogError instanceof TypeError);
