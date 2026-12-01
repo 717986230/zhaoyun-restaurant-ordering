@@ -56,12 +56,18 @@ async function confirmOptions(page) {
 
 async function pairAndSignIn(page, device, name, pin) {
   await page.goto("/pos.html");
-  await page.getByLabel(/设备名称/).fill(device);
   await page.getByLabel("账户名").fill(LOGIN);
   await page.getByLabel("账户密码").fill(PASSWORD);
+  if (device) {
+    await page.getByText("可选设置").click();
+    await page.getByLabel(/设备名称/).fill(device);
+  }
   await page.getByRole("button", { name: "配对" }).click();
-  await page.getByRole("button", { name, exact: true }).click();
-  for (const digit of pin) await page.locator(".pos-keypad").getByRole("button", { name: digit, exact: true }).click();
+  await page.getByLabel("用户名").fill(name);
+  const pinInput = page.locator('input[name="pin"]');
+  if (await pinInput.isVisible()) {
+    await pinInput.fill(String(pin ?? ""));
+  }
   await page.getByRole("button", { name: "OK" }).click();
   await expect(page.locator(".pos-who")).toContainText(name);
 }
@@ -329,8 +335,10 @@ test("等叫：点菜时把一道菜标成等叫", async ({ page, request }, tes
 
 test("a table open on one device is locked to it; the manager may take it over", async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== PROJECT, "one server, one project");
-  const counter = await browser.newPage({ locale: "zh-CN" });
-  const phone = await browser.newPage({ locale: "zh-CN" });
+  const counterCtx = await browser.newContext({ locale: "zh-CN" });
+  const phoneCtx = await browser.newContext({ locale: "zh-CN" });
+  const counter = await counterCtx.newPage();
+  const phone = await phoneCtx.newPage();
   await pairAndSignIn(counter, "Tablet A", "Li", "1234");
   await pairAndSignIn(phone, "Phone B", "Wang", "9876");
 
@@ -348,36 +356,39 @@ test("a table open on one device is locked to it; the manager may take it over",
   phone.once("dialog", (dialog) => dialog.accept());
   await phone.getByRole("button", { name: "打开", exact: true }).click();
   await expect(phone.locator(".pos-ticket h1")).toHaveText("桌 8");
-  await counter.close();
-  await phone.close();
+  await counterCtx.close();
+  await phoneCtx.close();
 });
 
-test("the same waiter on a second device sees the table locked there, with whose it is", async ({ browser }, testInfo) => {
+test("a waiter signing in on a second device replaces the old session and releases their table lock", async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== PROJECT, "one server, one project");
-  const tablet = await browser.newPage({ locale: "zh-CN" });
-  const phone = await browser.newPage({ locale: "zh-CN" });
+  const tabletCtx = await browser.newContext({ locale: "zh-CN" });
+  const phoneCtx = await browser.newContext({ locale: "zh-CN" });
+  const tablet = await tabletCtx.newPage();
+  const phone = await phoneCtx.newPage();
   await pairAndSignIn(tablet, "Tablet L", "Li", "1234");
-  await pairAndSignIn(phone, "Phone L", "Li", "1234");
-
   await tablet.getByLabel("打开桌号").fill("5");
   await tablet.getByRole("button", { name: "打开", exact: true }).click();
   await expect(tablet.locator(".pos-ticket h1")).toHaveText("桌 5");
 
-  // Locked on the phone, even for the same waiter: the tablet has it open.
+  // Li signs in on the phone: the old tablet session is kicked and table 5 is freed for the phone.
+  await pairAndSignIn(phone, "Phone L", "Li", "1234");
   const five = phone.locator(".pos-table[data-table='5']");
-  await expect(five).toHaveClass(/claimed/);
-  await expect(five.locator(".pos-lock")).toHaveText("🔒");
-  await expect(five).toContainText("Li 正在操作");
+  await expect(five).not.toHaveClass(/claimed/);
   await five.click();
-  await expect(phone.locator(".pos-toast")).toContainText("桌 5 正在 Li 的设备上操作");
+  await expect(phone.locator(".pos-ticket h1")).toHaveText("桌 5");
+  // The displaced tablet gets 401 either in the background or on its next action and returns to sign-in.
+  if (!(await tablet.locator(".pos-signin").isVisible())) {
+    await Promise.race([
+      tablet.getByRole("button", { name: "← 返回" }).click().catch(() => {}),
+      tablet.locator(".pos-signin").waitFor({ state: "visible" }),
+    ]);
+  }
+  await expect(tablet.locator(".pos-signin")).toBeVisible({ timeout: 10_000 });
+  await phone.getByRole("button", { name: "← 返回" }).click();
   await expect(phone.locator(".pos-floor")).toBeVisible();
-  // Li leaves the table on the tablet: free on the phone again.
-  await tablet.getByRole("button", { name: "← 返回" }).click();
-  await expect(tablet.locator(".pos-floor")).toBeVisible();
-  await phone.reload();
-  await expect(phone.locator(".pos-table[data-table='5']")).not.toHaveClass(/claimed/);
-  await tablet.close();
-  await phone.close();
+  await tabletCtx.close();
+  await phoneCtx.close();
 });
 
 test("a guest's call is on the waiter's floor at once, and gone once they deal with it", async ({ page, request }, testInfo) => {

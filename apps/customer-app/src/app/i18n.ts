@@ -8,7 +8,7 @@ const copy = {
   zh: {
     start: "开始点餐", orders: "订单状态", service: "呼叫服务员", staff: "员工看板",
     menu: "菜单", cart: "购物车", search: "搜索菜品", clear: "清除", empty: "没有找到商品", noResults: "没有找到「{query}」", noResultsHint: "换个词试试，或者看看全部菜品", showAll: "查看全部", unavailable: "菜单暂时不可用，请呼叫服务员",
-    add: "加入购物车", customize: "口味与加料", bundleIncludes: "套餐包含", close: "关闭详情", flip: "点击卡片翻转查看详情", back: "返回正面",
+    add: "加入购物车", customize: "口味与加料", bundleIncludes: "套餐包含", close: "关闭详情", flip: "点击卡片翻转查看详情", flipHint: "轻触翻看食材拆解与说明", back: "返回正面",
     ingredients: "主要食材", allergens: "过敏原", time: "制作时间", portion: "份量 / 难度",
     submit: "确认下单", total: "合计", note: "订单备注", emptyCart: "购物车还是空的",
     backMenu: "返回菜单", noOrders: "还没有已提交订单", order: "订单", serviceSent: "请求已发送",
@@ -42,12 +42,14 @@ const copy = {
     allCategories: "全部", searchPlaceholder: "搜索菜名或编号", tableLabel: "桌 {table}",
     nextPage: "下一页", prevPage: "上一页", releaseToTurn: "松手翻页", pullForNext: "上拉或轻点翻页", endOfMenu: "菜单到底了", photo: "照片", featuredDefault: "精选推荐", featuredEyebrow: "主厨精选", featuredView: "查看详情", setsPage: "套餐", drinksPage: "酒水", setsEyebrow: "精心搭配", backToTop: "回到顶部",
     installTitle: "把菜单装到桌面", installText: "下次一点就打开，不用再扫码或输入网址", installAction: "安装", installLater: "以后再说", installStepsIos: "点底部的分享按钮 ⎋，再选「添加到主屏幕」", installStepsSafari: "在菜单栏选「文件」→「添加到程序坞」",
-    announceTitle: "公告", announceOk: "我知道了", announceClose: "关闭"
+    announceTitle: "公告", announceOk: "我知道了", announceClose: "关闭",
+    elderMode: "长辈大字版", standardMode: "退出长辈版", elderShowDetails: "查看配料与过敏原",
+    appUpdateReady: "菜单已更新，轻触刷新获取最新版本", soldOutToday: "今日售罄"
   },
   de: {
     start: "Bestellen", orders: "Bestellstatus", service: "Service rufen", staff: "Mitarbeiter",
     menu: "Speisekarte", cart: "Warenkorb", search: "Gericht suchen", clear: "Löschen", empty: "Keine Gerichte gefunden", noResults: "Nichts gefunden für „{query}“", noResultsHint: "Ein anderes Wort versuchen oder die ganze Karte ansehen", showAll: "Ganze Karte", unavailable: "Speisekarte nicht verfügbar, bitte Service rufen",
-    add: "In den Warenkorb", customize: "Geschmack & Extras", bundleIncludes: "Im Set enthalten", close: "Details schließen", flip: "Karte für Details antippen", back: "Vorderseite",
+    add: "In den Warenkorb", customize: "Geschmack & Extras", bundleIncludes: "Im Set enthalten", close: "Details schließen", flip: "Karte für Details antippen", flipHint: "Karte für Rezept & Hinweise drehen", back: "Vorderseite",
     ingredients: "Zutaten", allergens: "Allergene", time: "Zubereitungszeit", portion: "Portion / Schärfe",
     submit: "Bestellung bestätigen", total: "Gesamt", note: "Bestellnotiz", emptyCart: "Der Warenkorb ist leer",
     backMenu: "Zur Speisekarte", noOrders: "Noch keine Bestellung", order: "Bestellung", serviceSent: "Anfrage gesendet",
@@ -81,12 +83,14 @@ const copy = {
     allCategories: "Alle", searchPlaceholder: "Gericht oder Nummer suchen", tableLabel: "Tisch {table}",
     nextPage: "Weiter", prevPage: "Zurück", releaseToTurn: "Loslassen zum Blättern", pullForNext: "Hochziehen oder tippen", endOfMenu: "Ende der Karte", photo: "Foto", featuredDefault: "Empfehlungen", featuredEyebrow: "Vom Küchenchef", featuredView: "Details", setsPage: "Menüs", drinksPage: "Getränke", setsEyebrow: "Zusammengestellt", backToTop: "Nach oben",
     installTitle: "Karte auf den Startbildschirm", installText: "Beim nächsten Mal mit einem Tipp offen, ohne Scannen", installAction: "Installieren", installLater: "Später", installStepsIos: "Teilen-Taste ⎋ unten tippen, dann „Zum Home-Bildschirm“", installStepsSafari: "In der Menüleiste Ablage → „Zum Dock hinzufügen“",
-    announceTitle: "Hinweis", announceOk: "Verstanden", announceClose: "Schließen"
+    announceTitle: "Hinweis", announceOk: "Verstanden", announceClose: "Schließen",
+    elderMode: "Senioren-Ansicht", standardMode: "Standard-Ansicht", elderShowDetails: "Zutaten & Allergene ansehen",
+    appUpdateReady: "Neue Version verfügbar — zum Aktualisieren tippen", soldOutToday: "Heute ausverkauft"
   },
   en: {
     start: "Start order", orders: "Order status", service: "Call service", staff: "Staff board",
     menu: "Menu", cart: "Cart", search: "Search dishes", clear: "Clear", empty: "No dishes found", noResults: "Nothing found for “{query}”", noResultsHint: "Try another word, or browse the whole menu", showAll: "Whole menu", unavailable: "Menu unavailable, please call service",
-    add: "Add to cart", customize: "Flavors & extras", bundleIncludes: "Included in this set", close: "Close details", flip: "Tap card to see details", back: "Front side",
+    add: "Add to cart", customize: "Flavors & extras", bundleIncludes: "Included in this set", close: "Close details", flip: "Tap card to see details", flipHint: "Tap card for breakdown & info", back: "Front side",
     ingredients: "Ingredients", allergens: "Allergens", time: "Preparation time", portion: "Portion / level",
     submit: "Place order", total: "Total", note: "Order note", emptyCart: "Your cart is empty",
     backMenu: "Back to menu", noOrders: "No orders yet", order: "Order", serviceSent: "Request sent",
@@ -120,7 +124,9 @@ const copy = {
     allCategories: "All", searchPlaceholder: "Search dish or number", tableLabel: "Table {table}",
     nextPage: "Next", prevPage: "Previous", releaseToTurn: "Release to turn the page", pullForNext: "Pull up or tap", endOfMenu: "End of the menu", photo: "Photo", featuredDefault: "Signature", featuredEyebrow: "Chef's selection", featuredView: "View", setsPage: "Set menus", drinksPage: "Drinks", setsEyebrow: "Put together", backToTop: "Back to top",
     installTitle: "Put the menu on your home screen", installText: "One tap to open it next time, no scanning", installAction: "Install", installLater: "Not now", installStepsIos: "Tap the Share button ⎋ below, then “Add to Home Screen”", installStepsSafari: "In the menu bar, File → “Add to Dock”",
-    announceTitle: "Notice", announceOk: "Got it", announceClose: "Close"
+    announceTitle: "Notice", announceOk: "Got it", announceClose: "Close",
+    elderMode: "Simple large view", standardMode: "Standard view", elderShowDetails: "Ingredients & allergens",
+    appUpdateReady: "Menu updated — tap to refresh", soldOutToday: "Sold out today"
   }
 } as const;
 

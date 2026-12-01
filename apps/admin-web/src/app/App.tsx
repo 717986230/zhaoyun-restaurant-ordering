@@ -14,20 +14,17 @@ import { TablesPanel } from "../features/tables/TablesPanel";
 import { CatalogPanel } from "../features/catalog/CatalogPanel";
 import { PrintersPanel } from "../features/printers/PrintersPanel";
 import { SettingsPanel } from "../features/settings/SettingsPanel";
-import { GuestsPanel } from "../features/guests/GuestsPanel";
 import { MembersPanel } from "../features/members/MembersPanel";
 import { LinksPanel } from "../features/links/LinksPanel";
 import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { OrdersPanel } from "../features/orders/OrdersPanel";
 import { StockPanel } from "../features/stock/StockPanel";
 import { PromotionsPanel } from "../features/promotions/PromotionsPanel";
-import { BroadcastsPanel } from "../features/broadcasts/BroadcastsPanel";
-import { RosterPanel } from "../features/roster/RosterPanel";
 import { TodayPanel } from "../features/reports/TodayPanel";
 import { ReservationsPanel } from "../features/reservations/ReservationsPanel";
-import { WaitlistPanel } from "../features/waitlist/WaitlistPanel";
 import { DeliveryPanel } from "../features/delivery/DeliveryPanel";
 import { BackToTop } from "./BackToTop";
+import { useAppUpdate } from "./update";
 
 const adminApi = new AdminApi();
 
@@ -48,7 +45,7 @@ const initialState: AdminState = {
   gate: { checking: true, registered: false, busy: false, error: null, reachable: true },
   auditEntries: [],
   connected: false, connectionError: null, products: [], printers: [], printBridges: [], printQueue: null, printFound: [],
-  orders: [], requests: [], failedJobs: [], deliveryOrders: [], bill: null, tables: [], tableOverview: [], staffActivity: [], boardBusy: false,
+  orders: [], requests: [], failedJobs: [], deliveryOrders: [], bill: null, tables: [], tableOverview: [], todayBookings: [], staffActivity: [], boardBusy: false,
   discoveredPrinters: [], editingProduct: null, editingPrinter: null, productFilter: "all", settings: null, toast: null
 };
 
@@ -66,14 +63,14 @@ const LIVE_SETTLE_MS = 250;
  */
 function tabsFor(role: StaffRole, showOrdering: boolean): AdminTab[] {
   if (role === "kitchen") return ["board"];
-  if (role === "staff") return ["board", "tables", "reservations", "waitlist", "delivery", "links"];
+  if (role === "staff") return ["board", "tables", "reservations", "delivery", "links"];
   // 报表 (the money view) and 桌位 (table status — who is seated, which bills are
   // open) are what a manager needs every service, whether or not the live orders
   // board and the printer setup are shown. The POS opens tables and writes the
   // receipts both read, so they do not belong behind the guest-ordering-era
   // gate; only the realtime 订单 board and 打印 setup stay behind showOrdering,
   // and the toggle's label now says exactly those two.
-  return showOrdering ? ["today", "catalog", "stock", "board", "tables", "reservations", "waitlist", "delivery", "reports", "orders", "promos", "roster", "printers", "guests", "members", "casts", "system", "links"] : ["today", "reports", "orders", "promos", "roster", "tables", "catalog", "stock", "reservations", "waitlist", "delivery", "guests", "members", "casts", "system", "links"];
+  return showOrdering ? ["today", "catalog", "stock", "board", "tables", "reservations", "delivery", "reports", "orders", "promos", "printers", "members", "system", "links"] : ["today", "reports", "orders", "promos", "tables", "catalog", "stock", "reservations", "delivery", "members", "system", "links"];
 }
 
 const TAB_KEYS: Record<AdminTab, CopyKey> = {
@@ -82,16 +79,12 @@ const TAB_KEYS: Record<AdminTab, CopyKey> = {
   board: "tabBoard",
   tables: "tabTables",
   reservations: "tabReservations",
-  waitlist: "tabWaitlist",
   delivery: "tabDelivery",
   reports: "tabReports",
   orders: "tabOrders",
   promos: "tabPromos",
-  roster: "tabRoster",
   printers: "tabPrinters",
-  guests: "tabGuests",
   members: "tabMembers",
-  casts: "tabCasts",
   system: "tabSettings",
   links: "tabLinks",
   today: "tabToday"
@@ -108,10 +101,10 @@ const ROLE_KEYS: Record<StaffRole, CopyKey> = { manager: "roleManager", staff: "
  * does not get a tab does not get its group either.
  */
 const TAB_GROUPS: Array<{ label: CopyKey; tabs: AdminTab[] }> = [
-  { label: "navGroupFloor", tabs: ["today", "board", "tables", "reservations", "waitlist", "delivery"] },
+  { label: "navGroupFloor", tabs: ["today", "members", "tables", "reservations", "board", "delivery"] },
   { label: "navGroupMenu", tabs: ["catalog", "stock", "printers"] },
-  { label: "navGroupBusiness", tabs: ["reports", "orders", "promos", "roster", "system"] },
-  { label: "navGroupGuests", tabs: ["guests", "members", "casts", "links"] }
+  { label: "navGroupBusiness", tabs: ["reports", "orders", "promos", "system"] },
+  { label: "navGroupGuests", tabs: ["links"] }
 ];
 
 /**
@@ -131,6 +124,8 @@ export function App() {
   // that callback (and restarting the timer) on every reconnect.
   const roleRef = useRef<StaffRole | null>(null);
   const storage = useMemo(() => adminApi.storage, [state.connected, state.tab]);
+  const checkHealth = useCallback(() => adminApi.health(), []);
+  const updateReady = useAppUpdate(checkHealth);
   const restaurantName = state.settings?.restaurantName ?? "";
 
   useEffect(() => {
@@ -158,9 +153,16 @@ export function App() {
       const { role, account = null } = await adminApi.session();
       roleRef.current = role;
       const manager = role === "manager";
-      const [catalog, printerList, settings] = manager
-        ? await Promise.all([adminApi.products(), adminApi.printers(), adminApi.settings()])
-        : [{ products: [] }, { printers: [] }, null];
+      const [catalog, printerList, settings, ordersList, requestsList, tablesList] = manager
+        ? await Promise.all([
+          adminApi.products(),
+          adminApi.printers(),
+          adminApi.settings(),
+          adminApi.orders().catch(() => ({ orders: [] })),
+          adminApi.serviceRequests().catch(() => ({ requests: [] })),
+          adminApi.tables().catch(() => ({ tables: [] }))
+        ])
+        : [{ products: [] }, { printers: [] }, null, { orders: [] }, { requests: [] }, { tables: [] }];
       setState((current) => {
         const tabs = tabsFor(role, settings?.showOrdering ?? false);
         return {
@@ -175,6 +177,9 @@ export function App() {
           printQueue: "queue" in printerList ? printerList.queue ?? null : null,
           printFound: "discovered" in printerList ? printerList.discovered ?? [] : [],
           settings: settings ?? current.settings,
+          orders: manager ? ordersList.orders : current.orders,
+          requests: manager ? requestsList.requests : current.requests,
+          tables: manager ? tablesList.tables : current.tables,
           tab: tabs.includes(current.tab) ? current.tab : tabs[0] ?? "board"
         };
       });
@@ -194,13 +199,14 @@ export function App() {
       const deliveryOrders = await adminApi.deliveryKitchen().then(({ orders: cooking }) => cooking, () => []);
       // The kitchen screen may only read orders; asking for the rest would 403.
       const floor = roleRef.current === "kitchen"
-        ? { requests: [], jobs: [], tables: [], staff: [] }
+        ? { requests: [], jobs: [], tables: [], staff: [], bookings: [] }
         : await Promise.all([
           adminApi.serviceRequests(), adminApi.printJobs("failed"), adminApi.tableOverview(),
           // Who is on the floor and their shift: the manager's to see.
-          roleRef.current === "manager" ? adminApi.staffActivity() : Promise.resolve({ staff: [] })
-        ]).then(([a, b, c, d]) => ({ requests: a.requests, jobs: b.jobs, tables: c.tables, staff: d.staff }));
-      setState((current) => ({ ...current, orders, deliveryOrders, requests: floor.requests, failedJobs: floor.jobs, tableOverview: floor.tables, staffActivity: floor.staff }));
+          roleRef.current === "manager" ? adminApi.staffActivity() : Promise.resolve({ staff: [] }),
+          roleRef.current === "manager" ? adminApi.today().then(({ today }) => today.bookings, () => []) : Promise.resolve([])
+        ]).then(([a, b, c, d, e]) => ({ requests: a.requests, jobs: b.jobs, tables: c.tables, staff: d.staff, bookings: e }));
+      setState((current) => ({ ...current, orders, deliveryOrders, requests: floor.requests, failedJobs: floor.jobs, tableOverview: floor.tables, todayBookings: floor.bookings, staffActivity: floor.staff }));
     } catch (error) {
       if (!silent) failed(error, "boardLoadFailed");
     }
@@ -310,10 +316,10 @@ export function App() {
     return () => { window.clearTimeout(pending); stop(); setLive(false); };
   }, [state.role, floorTab, loadBoard]);
 
-  // The bookings follow the floor live too: a guest's booking online shows at once.
+  // The bookings, delivery and today overview follow the floor live too.
   const [reservationTick, setReservationTick] = useState(0);
   useEffect(() => {
-    if (!state.role || (state.tab !== "reservations" && state.tab !== "delivery")) return undefined;
+    if (!state.role || (state.tab !== "reservations" && state.tab !== "delivery" && state.tab !== "today")) return undefined;
     let pending: number | undefined;
     const stop = adminApi.live((event) => {
       if (event.type !== "floor.changed") return;
@@ -427,15 +433,17 @@ export function App() {
   /** Applies one change (price / 上架 / 有货) to several dishes at once, each a
    *  full PUT built from the dish as it is, so nothing else is touched. One
    *  refresh and one toast at the end, however many dishes. */
-  async function bulkSaveProducts(updates: Array<{ id: string; input: AdminProductInput }>): Promise<void> {
-    if (!updates.length) return;
+  async function bulkSaveProducts(updates: Array<{ id: string; input: AdminProductInput }>): Promise<boolean> {
+    if (!updates.length) return true;
     try {
       for (const update of updates) await adminApi.updateProduct(update.id, update.input);
       await connect();
       notify(t("bulkSaved", { n: updates.length }));
+      return true;
     } catch (error) {
       failed(error, "saveFailed");
       await connect();
+      return false;
     }
   }
 
@@ -477,13 +485,14 @@ export function App() {
     void saveSettings({ featuredProductIds: next }, on ? "featuredAdded" : "featuredRemoved");
   }
 
-  async function deleteProduct(id: string) {
+  async function deleteProduct(id: string): Promise<boolean> {
     try {
       await adminApi.deleteProduct(id);
       setState((current) => ({ ...current, editingProduct: null }));
       await connect();
       notify(t("productDeleted"));
-    } catch (error) { failed(error, "deleteFailed"); }
+      return true;
+    } catch (error) { failed(error, "deleteFailed"); return false; }
   }
 
   async function discoverPrinters() {
@@ -523,7 +532,7 @@ export function App() {
     try {
       await adminApi.deletePrinter(profile.id);
       setState((current) => ({ ...current, editingPrinter: null }));
-      await loadPrinters();
+      await connect();
       notify(t("printerDeleted"));
     } catch (error) { failed(error, "deleteFailed"); }
   }
@@ -716,15 +725,22 @@ export function App() {
       </div>
     </header>
     <nav className="admin-tabs" aria-label={t("modules")}>
-      {TAB_GROUPS.flatMap((group) => group.tabs).filter((tab) => tabs.includes(tab)).map((tab) => <button
-        key={tab}
-        ref={state.tab === tab ? activeTabRef : undefined}
-        className={state.tab === tab ? "active" : ""}
-        aria-current={state.tab === tab ? "page" : undefined}
-        onClick={() => setTab(tab)}
-      >{t(TAB_KEYS[tab])}</button>)}
+      {TAB_GROUPS.map((group) => {
+        const visibleTabs = group.tabs.filter((tab) => tabs.includes(tab));
+        if (!visibleTabs.length) return null;
+        return <div className="admin-tab-group" key={group.label} title={t(group.label)} data-group={group.label}>
+          {visibleTabs.map((tab) => <button
+            key={tab}
+            ref={state.tab === tab ? activeTabRef : undefined}
+            className={state.tab === tab ? "active" : ""}
+            aria-current={state.tab === tab ? "page" : undefined}
+            onClick={() => setTab(tab)}
+          >{t(TAB_KEYS[tab])}</button>)}
+        </div>;
+      })}
     </nav>
     {!state.connected && state.connectionError && <p className="admin-banner" role="alert">{t("offline")} · {state.connectionError}</p>}
+    {updateReady && <button type="button" className="admin-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
     </div>
     <main ref={mainRef}>
       {state.tab === "catalog" && <CatalogPanel products={state.products} printers={state.printers} editing={state.editingProduct} filter={state.productFilter} mediaUrl={(path) => adminApi.mediaUrl(path)} onFilter={(productFilter: ProductFilter) => setState((current) => ({ ...current, productFilter }))} onEdit={(editingProduct) => setState((current) => ({ ...current, editingProduct }))} onSave={saveProduct} onBulkSave={bulkSaveProducts} onDelete={deleteProduct} onDuplicate={duplicateProduct} featuredIds={state.settings?.featuredProductIds ?? []} onToggleFeatured={toggleFeatured} onRefresh={async () => { await connect(); }} />}
@@ -744,6 +760,9 @@ export function App() {
       {state.tab === "tables" && <TablesPanel
         tables={state.tableOverview}
         staff={state.staffActivity}
+        requests={state.requests}
+        bookings={state.todayBookings}
+        onRequestStatus={(id: string, status: ApiServiceRequest["status"]) => runBoardAction(() => adminApi.updateServiceRequestStatus(id, status), t("callHandled"))}
         bill={state.bill}
         role={state.role}
         busy={state.boardBusy}
@@ -755,6 +774,7 @@ export function App() {
         onRefresh={() => loadBoard()}
         onLock={lockTable}
         onOpenBill={openBill}
+        onCancelOrders={(orderIds: string[]) => runBoardAction(async () => { for (const id of orderIds) await adminApi.updateOrderStatus(id, "cancelled"); }, t("orderUpdated"))}
         onCloseBill={() => setState((current) => ({ ...current, bill: null }))}
         onPrintBill={printBill}
         onOrdering={(table: string, open: boolean) => runBoardAction(() => adminApi.setTableOrdering(table, open), t(open ? "openForOrdering" : "closeForOrdering"))}
@@ -770,17 +790,25 @@ export function App() {
       {state.tab === "printers" && <PrintersPanel printers={state.printers} bridges={state.printBridges} queue={state.printQueue} found={state.printFound} dishesPerStation={dishesPerStation} apiBase={adminApi.storage.baseUrl} onDelete={deletePrinter} onTestRemote={testPrinterRemote} onPairBridge={pairPrintBridge} discovered={state.discoveredPrinters} editing={state.editingPrinter} native={nativePrinter.isNative()} onEdit={(editingPrinter) => setState((current) => ({ ...current, editingPrinter }))} onDiscover={discoverPrinters} onSave={savePrinter} onTest={testPrinter} />}
       {state.tab === "delivery" && <DeliveryPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
       {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
-      {state.tab === "waitlist" && <WaitlistPanel api={adminApi} notify={notify} failed={reportFailed} liveTick={reservationTick} />}
-      {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} />}
+      {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "orders" && state.settings && <OrdersPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "stock" && <StockPanel api={adminApi} products={state.products} onRefresh={async () => { await connect(); }} notify={notify} failed={reportFailed} />}
       {state.tab === "promos" && state.settings && <PromotionsPanel api={adminApi} timeZone={state.settings.timeZone} notify={notify} failed={reportFailed} />}
-      {state.tab === "roster" && <RosterPanel api={adminApi} notify={notify} failed={reportFailed} />}
-      {state.tab === "today" && <TodayPanel api={adminApi} failed={reportFailed} liveTick={reservationTick + state.orders.length} />}
+      {state.tab === "today" && <TodayPanel
+        api={adminApi}
+        failed={reportFailed}
+        liveTick={reservationTick + state.orders.length}
+        onNavigate={setTab}
+        failedPrintsCount={state.failedJobs.length}
+        openCallsCount={state.requests.filter((request) => request.status !== "completed" && request.status !== "cancelled").length}
+        orders={state.orders}
+        settings={state.settings}
+        productsCount={state.products.filter((product) => product.published && product.available).length}
+        tablesCount={state.tables.length}
+        printersReady={state.printers.length > 0 || state.printBridges.length > 0}
+      />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
-      {state.tab === "guests" && <GuestsPanel api={adminApi} settings={state.settings} products={state.products} notify={notify} failed={(error) => failed(error, "saveFailed")} onSaveSettings={saveSettings} />}
       {state.tab === "members" && <MembersPanel api={adminApi} settings={state.settings} notify={notify} failed={(error) => failed(error, "saveFailed")} onSaveSettings={saveSettings} />}
-      {state.tab === "casts" && state.settings && <BroadcastsPanel api={adminApi} tierNames={(state.settings.memberTiers?.tiers ?? []).map((tier) => tier.name)} notify={notify} failed={reportFailed} />}
       {state.tab === "system" && <SettingsPanel
         api={adminApi}
         notify={notify}
@@ -798,5 +826,5 @@ export function App() {
         onRecoverAccount={recoverAccount}
       />}
     </main>
-  </div><BackToTop key={state.tab} label={t("backToTop")} /><div id="adminToast" className={`admin-toast ${state.toast ? "show" : ""} ${state.toast?.kind ?? ""}`} role="status">{state.toast?.message ?? ""}</div></>;
+  </div><BackToTop key={state.tab} label={t("backToTop")} /><div id="adminToast" data-tone={state.toast?.kind ?? "ok"} className={`admin-toast ${state.toast ? "show" : ""} ${state.toast?.kind ?? ""}`} role="status">{state.toast?.message ?? ""}</div></>;
 }

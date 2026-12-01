@@ -1467,9 +1467,21 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const kinds = (await call("GET", `/api/admin/journal?from=${today}&to=${tomorrow}`, { admin: true })).json.entries.map((entry) => entry.kind);
       for (const kind of ["table.moved", "staff.settled", "drawer.opened", "drawer.out", "drawer.in", "drawer.closed"]) assert.ok(kinds.includes(kind), kind);
 
+      // Waiters with short or spaced names ("y", "y y") sign in by username cleanly, and can be deleted.
+      const yStaff = (await hire({ name: "y  y", pin: "1122" })).json.staff;
+      const asY = await call("POST", "/api/pos/sign-in", { deviceToken: deviceA, body: { name: "  y   y " } });
+      assert.equal(asY.status, 200);
+      assert.equal(asY.json.staff.name, "y y");
+      assert.equal((await call("DELETE", `/api/admin/staff/${yStaff.id}`, { admin: true })).status, 204);
+
       // A waiter switched off is signed out at once.
       assert.equal((await call("PUT", `/api/admin/staff/${li.id}`, { admin: true, body: { active: false } })).status, 200);
       assert.equal((await call("GET", "/api/pos/floor", asLi)).status, 401);
+
+      // A waiter can also be deleted (and a second delete returns 404).
+      assert.equal((await call("DELETE", `/api/admin/staff/${li.id}`, { admin: true })).status, 204);
+      assert.equal((await call("DELETE", `/api/admin/staff/${li.id}`, { admin: true })).status, 404);
+      assert.equal((await call("GET", "/api/admin/staff", { admin: true })).json.staff.some((entry) => entry.id === li.id), false);
 
       // Leave the room as it was found.
       for (const table of ["P1", "P2", "P3", "P4", takeaway.json.table, second.table]) await call("DELETE", `/api/pos/tables/${table}/claim?force=1`, asWang);
@@ -1946,19 +1958,20 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const tablet = (await call("POST", "/api/admin/pos-devices", { admin: true, body: { name: "Tablet R" } })).json.token;
       const phone = (await call("POST", "/api/admin/pos-devices", { admin: true, body: { name: "Phone R" } })).json.token;
       const sun = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Sun", pin: "2468" } })).json.staff;
+      const other = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Li2", pin: "2469" } })).json.staff;
       const asSun = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: tablet, body: { staffId: sun.id, pin: "2468" } })).json.token };
-      const asSunElsewhere = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: phone, body: { staffId: sun.id, pin: "2468" } })).json.token };
+      const asOtherDevice = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: phone, body: { staffId: other.id, pin: "2469" } })).json.token };
       assert.equal((await call("POST", "/api/pos/tables/R3/claim", asSun)).status, 200);
       const tabletFloor = (await call("GET", "/api/pos/floor", asSun)).json;
       const holder = tabletFloor.claims.find((claim) => claim.table === "R3");
       assert.equal(holder.deviceId, tabletFloor.deviceId, "the floor says which tables are this device's own");
-      assert.notEqual((await call("GET", "/api/pos/floor", asSunElsewhere)).json.deviceId, holder.deviceId);
+      assert.notEqual((await call("GET", "/api/pos/floor", asOtherDevice)).json.deviceId, holder.deviceId);
       assert.equal((await call("GET", "/api/admin/tables/overview", { role: "staff" })).json.tables.find((table) => table.table === "R3").openOn.staffName, "Sun");
-      assert.equal((await call("POST", "/api/pos/tables/R3/claim", asSunElsewhere)).status, 409, "the same waiter on another device too");
+      assert.equal((await call("POST", "/api/pos/tables/R3/claim", asOtherDevice)).status, 409, "another device cannot claim it");
       const locked = await call("POST", "/api/admin/tables/R3/lock", { role: "staff", body: { locked: true } });
       assert.deepEqual([locked.status, locked.json.code], [409, "TABLE_CLAIMED"], "the console may not touch it");
       assert.equal((await call("POST", "/api/admin/tables/R3/ordering", { role: "staff", body: { open: true } })).status, 409);
-      assert.equal((await call("POST", "/api/admin/tables/R3/ordering", { ...asSunElsewhere, body: { open: true } })).status, 409);
+      assert.equal((await call("POST", "/api/admin/tables/R3/ordering", { ...asOtherDevice, body: { open: true } })).status, 409);
       assert.equal((await call("PATCH", "/api/admin/tables/R3", { admin: true, body: { table: "R5" } })).status, 409);
       assert.equal((await call("DELETE", "/api/admin/tables/R3", { admin: true })).status, 409);
       assert.equal((await call("POST", "/api/admin/tables/R3/ordering", { ...asSun, body: { open: true } })).status, 200, "the device that has it may");
@@ -1969,6 +1982,7 @@ export function contractChecks(call, assert, { liveBase } = {}) {
 
       for (const table of ["R2", "R3"]) assert.equal((await call("DELETE", `/api/admin/tables/${table}`, { admin: true })).status, 204);
       await call("PUT", `/api/admin/staff/${sun.id}`, { admin: true, body: { active: false } });
+      await call("PUT", `/api/admin/staff/${other.id}`, { admin: true, body: { active: false } });
       for (const device of (await call("GET", "/api/admin/pos-devices", { admin: true })).json.devices) await call("DELETE", `/api/admin/pos-devices/${device.id}`, { admin: true });
     }],
 
@@ -2528,6 +2542,35 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(signedIn.status, 200, "signs in however the number is written");
       // No email to send a code to: none is asked for, and none can be.
       assert.equal((await call("POST", "/api/customer/email-code", { customerToken: signedIn.json.token, body: {} })).json.code, "NO_EMAIL");
+    }],
+
+    ["separated phone and email: either one required on register/sign-in/update, independent validation", async () => {
+      const stamp = Date.now().toString().slice(-6);
+      const phone = `0660 8${stamp}`;
+      const e164 = `+436608${stamp}`;
+      const email = `split-${stamp}@example.com`;
+      const neither = await call("POST", "/api/customer/register", { body: { phone: "", email: "", password: "secret123" } });
+      assert.deepEqual([neither.status, neither.json.code], [400, "CONTACT_REQUIRED"]);
+      const badEmail = await call("POST", "/api/customer/register", { body: { phone, email: "0660123456", password: "secret123" } });
+      assert.deepEqual([badEmail.status, badEmail.json.code], [400, "BAD_EMAIL"], "email field strictly checks email when phone field exists");
+      const badPhone = await call("POST", "/api/customer/register", { body: { phone: "01 5877777", email, password: "secret123" } });
+      assert.deepEqual([badPhone.status, badPhone.json.code], [400, "NOT_MOBILE"], "phone field strictly checks mobile");
+      const both = await call("POST", "/api/customer/register", { body: { phone, email, name: "Split", password: "secret123" } });
+      assert.equal(both.status, 201, JSON.stringify(both.json));
+      assert.equal(both.json.customer.email, email);
+      assert.equal(both.json.customer.phone, e164);
+      const byPhone = await call("POST", "/api/customer/sign-in", { body: { phone: `+43 660 8${stamp}`, password: "secret123" } });
+      assert.equal(byPhone.status, 200);
+      const byEmail = await call("POST", "/api/customer/sign-in", { body: { email, password: "secret123" } });
+      assert.equal(byEmail.status, 200);
+      const dupPhone = await call("POST", "/api/customer/register", { body: { phone, password: "secret123" } });
+      assert.deepEqual([dupPhone.status, dupPhone.json.code], [409, "EMAIL_TAKEN"]);
+      const updated = await call("PUT", "/api/customer", { customerToken: both.json.token, body: { currentPassword: "secret123", phone: `0699 8${stamp}`, email: "" } });
+      assert.equal(updated.status, 200, JSON.stringify(updated.json));
+      assert.equal(updated.json.customer.phone, `+436998${stamp}`);
+      assert.equal(updated.json.customer.email, `+436998${stamp}`);
+      const clearBoth = await call("PUT", "/api/customer", { customerToken: both.json.token, body: { currentPassword: "secret123", phone: "", email: "" } });
+      assert.deepEqual([clearBoth.status, clearBoth.json.code], [400, "CONTACT_REQUIRED"]);
     }],
 
     ["a new account brings 20 points, once; each booking costs 5, back when it is cancelled or declined", async () => {

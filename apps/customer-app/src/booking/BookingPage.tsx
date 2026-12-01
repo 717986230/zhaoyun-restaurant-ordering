@@ -9,7 +9,9 @@ import { Sheet } from "../components/Sheet";
 import { CalendarIcon, PersonIcon, QrIcon, RefreshIcon } from "../components/LineIcons";
 import { b, bookingError, formatDay, formatMonth, initialLanguage, weekdayInitials } from "./booking-i18n";
 import type { BookingErrorKey, BookingLanguage } from "./booking-i18n";
-import { checkMobile } from "../../../../shared/phone.mjs";
+import { COUNTRY_DIAL_CODES, validateEmailOrPhone } from "../app/contactInput";
+import { useElderMode } from "../app/useElderMode";
+import { broadcastCustomerChange, CUSTOMER_SYNC_EVENT } from "../features/account/useCustomer";
 
 // The guest's session is the menu's own (the same account, the same phone); the table this phone scanned, if any, for the sign-up bonus.
 const api = new RestaurantApi({ baseUrl: apiBaseUrl, headers: () => ({ "x-customer-token": customerToken() }) });
@@ -94,18 +96,24 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   }, []);
 
   useEffect(() => {
-    if (!customerToken()) return;
-    api.customer().then(({ customer: signedIn }) => {
-      setCustomer(signedIn);
-      void loadMine();
-    }).catch((error: unknown) => {
-      // An expired session is no session.
-      if (error instanceof ApiError && error.status === 401) setCustomer(null);
-    });
+    const loadAccount = () => {
+      if (!customerToken()) { setCustomer(null); setMine([]); return; }
+      api.customer().then(({ customer: signedIn }) => {
+        setCustomer(signedIn);
+        void loadMine();
+      }).catch((error: unknown) => {
+        // An expired session is no session.
+        if (error instanceof ApiError && error.status === 401) setCustomer(null);
+      });
+    };
+    loadAccount();
+    window.addEventListener(CUSTOMER_SYNC_EVENT, loadAccount);
+    return () => window.removeEventListener(CUSTOMER_SYNC_EVENT, loadAccount);
   }, [loadMine]);
 
   // A booking costs points and a cancel brings them back: the balance shown follows.
   const refreshCustomer = () => {
+    broadcastCustomerChange();
     if (!customerToken()) return;
     api.customer().then(({ customer: fresh }) => setCustomer(fresh)).catch(() => { /* What is on screen stays. */ });
   };
@@ -114,12 +122,14 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
     setCustomerToken(session.token);
     setCustomer(session.customer);
     void loadMine();
+    broadcastCustomerChange();
   };
   const signOut = async () => {
     try { await api.signOutCustomer(); } catch { /* Gone from this phone either way. */ }
     setCustomerToken(null);
     setCustomer(null);
     setMine([]);
+    broadcastCustomerChange();
   };
 
   const load = useCallback(async () => {
@@ -171,6 +181,8 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   };
 
   const startOver = () => {
+    remember(null);
+    setHeld(null);
     setBooking(null);
     setNotFound(false);
     if (standalone) history.replaceState(null, "", location.pathname);
@@ -187,8 +199,15 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   const latest = mine.find((entry) => entry.phone);
   const recent = useMemo(() => (latest ? { name: latest.name, phone: latest.phone } : null), [latest?.name, latest?.phone]);
 
+  const [elder, toggleElder] = useElderMode();
   return <Sheet id="bookingModal" className="bk-modal" title={booking ? b(language, "myBooking") : b(language, "title")} closeLabel={b(language, "close")} onClose={onClose}>
   <div className="bk-page">
+    <div className="sheet-mode-row">
+      {standalone && languages.length > 1 && <div className="bk-languages" role="group" aria-label="Language">{languages.map((code) => <button key={code} type="button" className={language === code ? "active" : ""} onClick={() => setLanguage(code)}>{code.toUpperCase()}</button>)}</div>}
+      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
+        {elder ? `Aa · ${b(language, "standardMode")}` : `Aa · ${b(language, "elderMode")}`}
+      </button>
+    </div>
     {notFound && !booking ? <section className="bk-card bk-message" id="bookingNotFound">
       <p>{b(language, "notFound")}</p>
       <button type="button" className="bk-secondary" onClick={startOver}>{b(language, "another")}</button>
@@ -248,9 +267,17 @@ function AccountPanel({ language, info, customer, onRefreshed, onSignOut }: {
     api.customer().then(({ customer: fresh }) => onRefreshed(fresh)).catch(() => { /* What is on screen stays. */ });
   }, []);
   return <div className="bk-account-panel" id="bookingAccount">
-    <p className="bk-account-email">{customer.email}</p>
-    <p className="bk-account-points"><b id="bookingPoints">{b(language, "pointsBalance", { points: customer.points })}</b></p>
-    {info && pointsRules(language, info) ? <p className="bk-muted" id="bookingMemberRule">{pointsRules(language, info)}</p> : null}
+    <div className="bk-account-hero">
+      <div className="bk-account-head">
+        <div>
+          {customer.name ? <strong className="bk-account-name">{customer.name}</strong> : null}
+          <p className="bk-account-email">{customer.email}</p>
+        </div>
+        {customer.membership?.tier ? <span className="bk-account-tier">{customer.membership.tier}</span> : null}
+      </div>
+      <p className="bk-account-points"><b id="bookingPoints">{b(language, "pointsBalance", { points: customer.points })}</b></p>
+      {info && pointsRules(language, info) ? <p className="bk-muted" id="bookingMemberRule">{pointsRules(language, info)}</p> : null}
+    </div>
     <MemberCode language={language} customer={customer} id="accountMemberQr" />
     <button type="button" className="bk-text-button bk-sign-out" id="bookingSignOut" onClick={onSignOut}>{b(language, "signOut")}</button>
   </div>;
@@ -413,6 +440,7 @@ function pointsRules(language: BookingLanguage, info: ApiBookingInfo): string {
 
 function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage; info: ApiBookingInfo; onSignedIn: (session: { token: string; customer: ApiCustomer }) => void }) {
   const [mode, setMode] = useState<"signIn" | "register">("signIn");
+  const [dialCode, setDialCode] = useState("43");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -422,17 +450,18 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
     event.preventDefault();
     event.stopPropagation();
     // Registering: an email or a mobile number that could be real, said before the guest waits for the server.
-    const problem = mode === "register" ? loginProblem(language, email) : "";
-    if (problem) {
-      setError(problem);
+    const check = validateEmailOrPhone(email, dialCode);
+    if (mode === "register" && !check.ok) {
+      setError(check.reason === "EMAIL_FORMAT" ? b(language, "emailInvalid") : check.reason === "NOT_MOBILE" ? b(language, "phoneNotMobile") : b(language, "loginInvalid"));
       return;
     }
+    const resolved = check.ok ? check.value : email.trim();
     setBusy(true);
     setError("");
     try {
       onSignedIn(mode === "signIn"
-        ? await api.signInCustomer(email, password)
-        : await api.registerCustomer({ email, password }));
+        ? await api.signInCustomer(resolved, password)
+        : await api.registerCustomer({ email: resolved, password }));
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) setError(b(language, "wrongLogin"));
       else if (failure instanceof ApiError && failure.code === "EMAIL_TAKEN") setError(b(language, "emailTaken"));
@@ -451,7 +480,14 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
       {(["signIn", "register"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={mode === key} className={mode === key ? "active" : ""} onClick={() => { setMode(key); setError(""); }}>{b(language, key)}</button>)}
     </div>
     <form className="bk-signin" onSubmit={(event) => void submit(event)}>
-      <label className="bk-field"><span>{b(language, "loginEmail")}</span><input id="bookingEmailLogin" type="text" required maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={b(language, "contactHint")} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+      <label className="bk-field"><span>{b(language, "loginEmail")}</span>
+        <div className="phone-input-group">
+          <select className="dial-code-select" aria-label={b(language, "dialCode")} value={dialCode} onChange={(event) => { setDialCode(event.target.value); setError(""); }}>
+            {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
+          </select>
+          <input id="bookingEmailLogin" type="text" required maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={b(language, "contactHint")} value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} />
+        </div>
+      </label>
       <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required minLength={mode === "register" ? 6 : 1} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
       {mode === "signIn" ? <p className="bk-privacy">{b(language, "forgot")}</p> : null}
       {error ? <p className="bk-error" role="alert">{error}</p> : null}
@@ -462,9 +498,6 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
 
 /** Party sizes offered as one tap each; a list holds the rest, where there are more. */
 const PARTY_CHIPS = 8;
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** The hour that splits lunch from dinner: a time before it is 午市, at or after it 晚市. */
 const DINNER_FROM_HOUR = 16;
 
 /** The day's times split into lunch and dinner, each group kept only when it has times. */
@@ -477,24 +510,17 @@ function groupSlots(slots: ApiReservationSlot[]): Array<{ key: "lunch" | "dinner
   ];
 }
 
-/** What is wrong with the email or mobile number a guest signs up with, or "": no code is sent, the number is checked to be one that could be real. */
-function loginProblem(language: BookingLanguage, value: string): string {
-  const clean = value.trim();
-  if (clean.includes("@")) return EMAIL_SHAPE.test(clean) ? "" : b(language, "emailInvalid");
-  const mobile = checkMobile(clean);
-  return mobile.ok ? "" : b(language, mobile.reason === "NOT_MOBILE" ? "phoneNotMobile" : "loginInvalid");
-}
-
 /**
  * What is wrong with how the guest left to be reached, or "": an email (it
  * has an @) or a mobile number (the server's own check, shared/phone.mjs).
  */
-function contactProblem(language: BookingLanguage, value: string): string {
-  const clean = value.trim();
-  if (!clean) return b(language, "contactMissing");
-  if (clean.includes("@")) return EMAIL_SHAPE.test(clean) ? "" : b(language, "emailInvalid");
-  const mobile = checkMobile(clean);
-  return mobile.ok ? "" : b(language, mobile.reason === "NOT_MOBILE" ? "phoneNotMobile" : "phoneInvalid");
+function contactProblem(language: BookingLanguage, value: string, dialCode = "43"): string {
+  const check = validateEmailOrPhone(value, dialCode);
+  if (check.ok) return "";
+  if (check.reason === "EMPTY") return b(language, "contactMissing");
+  if (check.reason === "EMAIL_FORMAT") return b(language, "emailInvalid");
+  if (check.reason === "NOT_MOBILE") return b(language, "phoneNotMobile");
+  return b(language, "phoneInvalid");
 }
 
 /** The name and mobile number (or email) a guest booked with last, kept on this phone only. */
@@ -633,6 +659,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   const [tables, setTables] = useState<ApiTableChoice[] | null>(null);
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
+  const [dialCode, setDialCode] = useState("43");
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState("");
   // Where mail goes out, a guest proves their email before booking (shared/email-verify.mjs).
@@ -650,7 +677,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   useEffect(() => {
     const kept = rememberedContact();
     setName((current) => current || recent?.name || kept.name || customer?.name || "");
-    setPhone((current) => current || recent?.phone || kept.phone || customer?.email || "");
+    setPhone((current) => current || recent?.phone || kept.phone || customer?.phone || customer?.email || "");
   }, [customer, recent]);
 
   useEffect(() => {
@@ -710,13 +737,14 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       return;
     }
     // The same check the server makes, before the guest waits for it.
-    const problem = contactProblem(language, phone);
+    const problem = contactProblem(language, phone, dialCode);
     if (problem) {
       setPhoneError(problem);
       document.getElementById("bookingContact")?.focus();
       return;
     }
-    const contact = phone.trim();
+    const checked = validateEmailOrPhone(phone, dialCode);
+    const contact = checked.ok ? checked.value : phone.trim();
     const byEmail = contact.includes("@");
     setBusy(true);
     setError("");
@@ -743,15 +771,29 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   return <div className="bk-form">
     {/* How many, which day, what time: a count, a calendar, then the times. */}
     <section className="bk-card bk-pick" id="bookingTimes">
-      <label className="bk-field bk-party-field"><span>{b(language, "party")}</span>
-        <input id="bookingParty" type="number" inputMode="numeric" min={1} max={info.maxParty} step={1} value={partyText}
-          onChange={(event) => {
-            setPartyText(event.target.value);
-            const count = Number(event.target.value);
-            if (Number.isInteger(count) && count >= 1 && count <= info.maxParty) setParty(count);
-          }}
-          onBlur={() => setPartyText(String(party))} />
-      </label>
+      <div className="bk-party-bar">
+        <label className="bk-party-label" htmlFor="bookingParty">
+          <span>{b(language, "party")}</span>
+          <small>{b(language, "partyOf", { n: party })}</small>
+        </label>
+        <div className="bk-party-stepper">
+          <button type="button" className="bk-party-btn" aria-label="-" disabled={party <= 1}
+            onClick={() => { const next = Math.max(1, party - 1); setParty(next); setPartyText(String(next)); }}>−</button>
+          <input id="bookingParty" type="number" inputMode="numeric" min={1} max={info.maxParty} step={1} value={partyText}
+            onChange={(event) => {
+              setPartyText(event.target.value);
+              const count = Number(event.target.value);
+              if (Number.isInteger(count) && count >= 1 && count <= info.maxParty) setParty(count);
+            }}
+            onBlur={() => setPartyText(String(party))} />
+          <button type="button" className="bk-party-btn" aria-label="+" disabled={party >= info.maxParty}
+            onClick={() => { const next = Math.min(info.maxParty, party + 1); setParty(next); setPartyText(String(next)); }}>+</button>
+        </div>
+      </div>
+      {[2, 4, 6, 8].filter((n) => n <= info.maxParty).length > 0 && <div className="bk-party-presets" role="group" aria-label={b(language, "party")}>
+        {[2, 4, 6, 8].filter((n) => n <= info.maxParty).map((n) => <button key={n} type="button" className={party === n ? "active" : ""} aria-pressed={party === n}
+          onClick={() => { setParty(n); setPartyText(String(n)); }}>{b(language, "partyOf", { n })}</button>)}
+      </div>}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
       <div className="bk-times">
         <p className="bk-times-label">{b(language, "time")}</p>
@@ -801,17 +843,23 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
         <h2>{b(language, "details")}</h2>
         <label className="bk-field"><span>{b(language, "name")}</span><input id="bookingName" required maxLength={80} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label className="bk-field"><span>{b(language, "contact")}</span>
-          <input id="bookingContact" required maxLength={254} autoComplete="tel email" placeholder={b(language, "contactHint")} aria-invalid={phoneError ? true : undefined} value={phone}
-            onChange={(event) => { setPhone(event.target.value); setPhoneError(""); }}
-            onBlur={() => setPhoneError(phone.trim() ? contactProblem(language, phone) : "")} />
+          <div className="phone-input-group">
+            <select className="dial-code-select" aria-label={b(language, "dialCode")} value={dialCode} onChange={(event) => { setDialCode(event.target.value); setPhoneError(""); }}>
+              {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
+            </select>
+            <input id="bookingContact" required maxLength={254} autoComplete="tel email" placeholder={b(language, "contactHint")} aria-invalid={phoneError ? true : undefined} value={phone}
+              onChange={(event) => { setPhone(event.target.value); setPhoneError(""); }}
+              onBlur={() => setPhoneError(phone.trim() ? contactProblem(language, phone, dialCode) : "")} />
+          </div>
           {phoneError ? <small className="bk-field-error" id="bookingContactError" role="alert">{phoneError}</small> : null}
         </label>
         <label className="bk-field"><span>{b(language, "notes")}</span><textarea id="bookingNotes" maxLength={500} rows={2} placeholder={b(language, "notesHint")} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
         {info.note ? <p className="bk-note">{info.note}</p> : null}
         {error ? <p className="bk-error" role="alert" id="bookingError">{error}</p> : null}
+        {!short && time ? <p className="bk-submit-summary" id="bookingSummaryLine">{`${formatDay(language, date)} · ${time} · ${b(language, "partyOf", { n: party })}${table ? ` · ${b(language, "tableName", { table })}` : ""}${info.bookingPoints ? ` · ${b(language, "bookingCost", { n: info.bookingPoints })}` : ""}`}</p> : null}
         {/* Short of the points it takes, the button stays, greyed, and says how many are missing (the card above says how to get them). */}
         <button type="submit" className="bk-primary" id="bookingSubmit" disabled={busy || short}>
-          {short ? b(language, "needPoints", { missing: Math.max(0, (info.minPoints ?? 0) - (customer?.points ?? 0)) }) : busy ? b(language, "submitting") : time ? `${b(language, "submit")} · ${formatDay(language, date)} ${time} · ${b(language, "partyOf", { n: party })}${table ? ` · ${b(language, "tableName", { table })}` : ""}${info.bookingPoints ? ` · ${b(language, "bookingCost", { n: info.bookingPoints })}` : ""}` : b(language, "submit")}
+          {short ? b(language, "needPoints", { missing: Math.max(0, (info.minPoints ?? 0) - (customer?.points ?? 0)) }) : busy ? b(language, "submitting") : b(language, "submit")}
         </button>
       </form> : null}
     </div>
@@ -995,16 +1043,10 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
       {/* What the booking cost, and what is left; a cancel says the points came back. */}
       {info?.bookingPoints && customer && (active || booking.status === "cancelled") ? <div><dt>{b(language, "pointsLabel")}</dt><dd id="bookingPointsLeft">{b(language, active ? "pointsSpent" : "pointsBack", { n: info.bookingPoints, points: customer.points })}</dd></div> : null}
     </dl>
-    {active ? <div className="bk-link">
-      <p>{b(language, "keepLink")}</p>
-      <div className="bk-link-row">
-        <input readOnly value={link} id="bookingLink" onFocus={(event) => event.target.select()} />
-        <button type="button" className="bk-secondary" onClick={() => void copy()}>{copied ? b(language, "copied") : b(language, "copy")}</button>
-      </div>
-    </div> : null}
     {error ? <p className="bk-error" role="alert">{error}</p> : null}
     <div className="bk-actions">
       {active ? <button type="button" className="bk-secondary bk-add-cal" id="bookingAddCalendar" onClick={addToCalendar}><CalendarIcon />{b(language, "addToCalendar")}</button> : null}
+      {active ? <button type="button" className="bk-secondary" id="bookingCopyLink" onClick={() => void copy()}>{copied ? b(language, "copied") : b(language, "copy")}</button> : null}
       {active && booking.cancellable !== false ? <button type="button" className="bk-danger" id="bookingCancel" disabled={busy} onClick={() => void cancel()}>{b(language, "cancel")}</button> : null}
       {active && booking.cancellable === false ? <p className="bk-muted">{b(language, "cannotCancel")}</p> : null}
       {info?.enabled ? <button type="button" className="bk-secondary" id="bookingAnother" onClick={onAnother}>{b(language, "another")}</button> : null}

@@ -45,6 +45,9 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
   const [filter, setFilter] = useState<Filter>({ from: initialFrom, to: initialTo, table: "", payment: "", type: "", q: "" });
   const [receipts, setReceipts] = useState<ApiReceipt[]>([]);
   const [open, setOpen] = useState<ApiReceipt | null>(null);
+  const [stornoOpen, setStornoOpen] = useState(false);
+  const [stornoReason, setStornoReason] = useState("");
+  const [stornoBusy, setStornoBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reprinting, setReprinting] = useState<string | null>(null);
 
@@ -79,6 +82,22 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
       await api.reprintReceipt(receipt.id);
       notify(t("ordersReprinted", { no: receipt.receiptNo }));
     } catch (error) { failed(error); } finally { setReprinting(null); }
+  }
+
+  async function runStorno(receipt: ApiReceipt) {
+    const reason = stornoReason.trim();
+    if (!reason || stornoBusy) return;
+    if (!window.confirm(t("ordersStornoConfirm", { no: receipt.receiptNo }))) return;
+    setStornoBusy(true);
+    try {
+      await api.stornoReceipt(receipt.id, reason);
+      setStornoOpen(false);
+      setStornoReason("");
+      setOpen(null);
+      notify(t("ordersStornoDone", { no: receipt.receiptNo }));
+      last.current = "";
+      await load(filter);
+    } catch (error) { failed(error); } finally { setStornoBusy(false); }
   }
 
   const payLabel = (type: PaymentType) => t(PAY_KEY[type] ?? "reportCash");
@@ -122,7 +141,7 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
         <td>{paySummary(receipt)}</td>
         <td>{receipt.staffName ?? t("reportConsole")}</td>
         <td className="orders-row-actions">
-          <button type="button" className="ghost-action" onClick={() => setOpen(receipt)}>{t("ordersDetail")}</button>
+          <button type="button" className="ghost-action" onClick={() => { setOpen(receipt); setStornoOpen(false); setStornoReason(""); }}>{t("ordersDetail")}</button>
           <button type="button" className="ghost-action" disabled={reprinting === receipt.id} onClick={() => void reprint(receipt)}>{t("ordersReprint")}</button>
         </td>
       </tr>)}</tbody>
@@ -145,9 +164,17 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
           <div className="orders-detail-total"><dt>{t("ordersTotal")}</dt><dd>{money(open.totalCents)}</dd></div>
           {open.payments.map((payment, index) => <div key={index}><dt>{payLabel(payment.type)}</dt><dd>{money(payment.amountCents)}{payment.tipCents ? ` (+${money(payment.tipCents)} ${t("reportTips")})` : ""}{payment.changeCents ? ` · ${t("ordersChange")} ${money(payment.changeCents)}` : ""}</dd></div>)}
         </dl>
+        {stornoOpen && open.type === "sale" && !open.cancelledBy && <form className="member-adjust-form res-no-print" onSubmit={(event) => { event.preventDefault(); void runStorno(open); }}>
+          <label><span>{t("ordersStorno")}</span><input type="text" maxLength={120} required value={stornoReason} onChange={(event) => setStornoReason(event.target.value)} placeholder={t("ordersStornoReason")} autoFocus /></label>
+          <div className="member-adjust-actions">
+            <button type="button" className="ghost-action" disabled={stornoBusy} onClick={() => { setStornoOpen(false); setStornoReason(""); }}>{t("cancel")}</button>
+            <button type="submit" className="danger-action" disabled={stornoBusy || !stornoReason.trim()}>{t("ordersStorno")}</button>
+          </div>
+        </form>}
         <div className="res-actions res-no-print">
           <button type="button" className="primary-action" disabled={reprinting === open.id} onClick={() => void reprint(open)}>{t("ordersReprint")}</button>
-          <button type="button" className="ghost-action" onClick={() => setOpen(null)}>{t("ordersClose")}</button>
+          {open.type === "sale" && !open.cancelledBy && !stornoOpen && <button type="button" className="danger-action" onClick={() => setStornoOpen(true)}>{t("ordersStorno")}</button>}
+          <button type="button" className="ghost-action" onClick={() => { setOpen(null); setStornoOpen(false); }}>{t("ordersClose")}</button>
         </div>
       </article>
     </div>}

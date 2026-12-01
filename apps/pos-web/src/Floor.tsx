@@ -9,6 +9,7 @@ import type { PosKey } from "./i18n";
 import { DeliveryOrders } from "./Delivery";
 import { BookingScanner } from "./BookingScanner";
 import type { Scanned } from "./BookingScanner";
+import { useFloorAlerts } from "./sound";
 
 const TAKEAWAY = /^TA-/i;
 /** The poll under the live channel: quick while it is down, slow while it is up. */
@@ -111,19 +112,44 @@ const CALL_KEYS: Record<string, PosKey> = { waiter: "callWaiter", pay: "callPay"
 function ServiceCalls({ pos, requests, onDone }: { pos: Pos; requests: ApiServiceRequest[]; onDone: () => void }) {
   const { t } = pos;
   if (!requests.length) return null;
-  async function done(request: ApiServiceRequest) {
+  async function claim(items: ApiServiceRequest[]) {
     try {
-      await api.finishServiceRequest(request.id);
+      await Promise.all(items.filter((req) => req.status === "open").map((req) => api.acknowledgeServiceRequest(req.id)));
+      onDone();
+    } catch (error) { pos.failed(error); }
+  }
+  async function done(items: ApiServiceRequest[]) {
+    try {
+      await Promise.all(items.map((req) => api.finishServiceRequest(req.id)));
       onDone();
     } catch (error) { pos.failed(error); }
   }
   const minutes = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  const byTable = new Map<string, ApiServiceRequest[]>();
+  for (const req of requests) {
+    const key = req.table.toUpperCase();
+    byTable.set(key, [...(byTable.get(key) ?? []), req]);
+  }
+  const groups = [...byTable.values()].map((items) => {
+    const oldest = items.reduce((min, req) => (Date.parse(req.createdAt) < Date.parse(min.createdAt) ? req : min), items[0]!);
+    const wait = minutes(oldest.createdAt);
+    const urgent = wait >= 2 || items.some((req) => req.type === "bill");
+    const claimed = items.every((req) => req.status === "acknowledged");
+    return { table: items[0]!.table, items, oldest, wait, urgent, claimed };
+  }).sort((a, b) => Number(b.urgent) - Number(a.urgent) || Date.parse(a.oldest.createdAt) - Date.parse(b.oldest.createdAt));
+
   return <section className="pos-calls" role="alert" aria-label={t("calls")}>
     <h2>🔔 {t("calls")}</h2>
-    <ul>{requests.map((request) => <li key={request.id} data-call={request.id}>
-      <span><b>{t("table", { table: request.table })}</b> · {CALL_KEYS[request.type] ? t(CALL_KEYS[request.type]!) : request.type}<small>{t("minutesAgo", { n: minutes(request.createdAt) })}</small></span>
-      <button type="button" onClick={() => void done(request)}>{t("callDone")}</button>
-    </li>)}</ul>
+    <ul>{groups.map((group) => {
+      const labels = [...new Set(group.items.map((req) => (CALL_KEYS[req.type] ? t(CALL_KEYS[req.type]!) : req.type)))].join("、");
+      return <li key={group.table} data-call={group.oldest.id} className={group.urgent ? "urgent" : ""}>
+        <span><b>{t("table", { table: group.table })}</b> · {labels}<small>{t("minutesAgo", { n: group.wait })}{group.claimed ? ` · ${t("callClaimed")}` : ""}</small></span>
+        <div className="pos-calls-actions">
+          {!group.claimed && <button type="button" className="secondary" onClick={() => void claim(group.items)}>{t("callClaim")}</button>}
+          <button type="button" onClick={() => void done(group.items)}>{t("callDone")}</button>
+        </div>
+      </li>;
+    })}</ul>
   </section>;
 }
 
@@ -248,6 +274,8 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [scanning, setScanning] = useState(false);
   // A booking being seated: the free-table picker is open for it.
   const [seating, setSeating] = useState<ApiReservation | null>(null);
+  const [tableFilter, setTableFilter] = useState<"all" | "seated" | "attention">("all");
+  const [zoneFilter, setZoneFilter] = useState<string>("all");
   // This device: the tables it has open are its own, every other device's are locked to it.
   const [deviceId, setDeviceId] = useState("");
 
@@ -270,6 +298,7 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     return () => window.clearInterval(timer);
   }, [load, pos.live]);
   useLiveReload(pos, (event) => event.type !== "catalog.changed" && event.type !== "print.queued", () => void load());
+  useFloorAlerts(requests, tables, pos.language);
 
   const claimOf = (table: string) => claims.find((claim) => claim.table === table.toUpperCase());
   const calling = new Set(requests.map((request) => request.table.toUpperCase()));
@@ -284,6 +313,24 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   for (const entry of held) heldAt.set(entry.table.toUpperCase(), entry.time);
   const room = tables.filter((table) => !TAKEAWAY.test(table.table));
   const takeaways = tables.filter((table) => TAKEAWAY.test(table.table) && table.state !== "free");
+  const zoneOf = (name: string) => {
+    const trimmed = name.trim().toUpperCase();
+    const match = /^([A-Z]+)\d/.exec(trimmed);
+    if (match) return match[1]!;
+    if (/^\d+$/.test(trimmed)) return "#";
+    return trimmed.slice(0, 1) || "#";
+  };
+  const zones = [...new Set(room.map((table) => zoneOf(table.table)))].sort((a, b) => (a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b)));
+  const activeZone = zoneFilter !== "all" && zones.includes(zoneFilter) ? zoneFilter : "all";
+  const isAttention = (table: TableOverview) => {
+    const code = table.table.toUpperCase();
+    return calling.has(code) || table.state === "locked" || heldAt.has(code) || bookedAt.has(code);
+  };
+  const seatedRoom = room.filter((table) => table.state !== "free");
+  const seatedTotalCents = seatedRoom.reduce((sum, table) => sum + Math.round(table.total * 100), 0);
+  const attentionRoom = room.filter(isAttention);
+  const stateRoom = tableFilter === "seated" ? seatedRoom : tableFilter === "attention" ? attentionRoom : room;
+  const shownRoom = activeZone === "all" ? stateRoom : stateRoom.filter((table) => zoneOf(table.table) === activeZone);
 
   async function newTakeaway() {
     try {
@@ -346,12 +393,31 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       </form>
       <button type="button" className="pos-scan-open" id="posScanBooking" onClick={() => setScanning(true)}>{t("scanBooking")}</button>
       <button type="button" className="pos-topup-open" onClick={() => go({ name: "topup" })}>{t("topUp")}</button>
+      {pos.lastReceipt && <button type="button" onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
       <button type="button" className="pos-primary" onClick={() => void newTakeaway()}>{t("newTakeaway")}</button>
     </div>
     {scanning && <BookingScanner pos={pos} bookings={bookings} onFound={(code) => { setScanning(false); void scanned(pos, code, bookings, () => void load(), setSeating); }} onClose={() => setScanning(false)} />}
     {seating && <SeatDialog pos={pos} booking={seating} tables={tables} onCancel={() => setSeating(null)} onSeat={(table) => void doSeat(seating, table)} />}
-    <h2>{t("tables")}</h2>
-    <div className="pos-table-grid">{room.map(tile)}</div>
+    <div className="pos-floor-head">
+      <h2>{t("tables")}{seatedRoom.length > 0 && <small className="pos-floor-summary">{t("floorSeatedSum", { count: seatedRoom.length, amount: money(seatedTotalCents) })}</small>}</h2>
+      <div className="pos-floor-filters" role="group" aria-label={t("tables")}>
+        <button type="button" className={tableFilter === "all" ? "on" : ""} aria-pressed={tableFilter === "all"} onClick={() => setTableFilter("all")}>{t("filterAll")} ({room.length})</button>
+        <button type="button" className={tableFilter === "seated" ? "on" : ""} aria-pressed={tableFilter === "seated"} onClick={() => setTableFilter("seated")}>{t("filterSeated")} ({seatedRoom.length})</button>
+        <button type="button" className={tableFilter === "attention" ? "on" : ""} aria-pressed={tableFilter === "attention"} onClick={() => setTableFilter("attention")}>{t("filterAttention")} ({attentionRoom.length})</button>
+      </div>
+    </div>
+    {zones.length > 1 && <div className="pos-floor-zones" role="group" aria-label={t("tables")}>
+      <button type="button" className={activeZone === "all" ? "on" : ""} aria-pressed={activeZone === "all"} onClick={() => setZoneFilter("all")}>{t("filterAll")} ({stateRoom.length})</button>
+      {zones.map((zone) => {
+        const count = stateRoom.filter((table) => zoneOf(table.table) === zone).length;
+        if (!count) return null;
+        const label = zone === "#"
+          ? (pos.language === "zh" ? "数字区" : pos.language === "de" ? "Nummern" : "Numbers")
+          : (pos.language === "zh" ? `${zone}区` : pos.language === "de" ? `Bereich ${zone}` : `Zone ${zone}`);
+        return <button key={zone} type="button" className={activeZone === zone ? "on" : ""} aria-pressed={activeZone === zone} onClick={() => setZoneFilter(zone)}>{label} ({count})</button>;
+      })}
+    </div>}
+    <div className="pos-table-grid">{shownRoom.map(tile)}</div>
     {takeaways.length > 0 && <>
       <h2>{t("takeaways")}</h2>
       <div className="pos-table-grid">{takeaways.map(tile)}</div>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AdminApi } from "@zhaoyun/api-client";
-import type { ApiToday } from "@zhaoyun/contracts";
+import type { ApiOrder, ApiSettings, ApiToday } from "@zhaoyun/contracts";
 import { formatMoney, useI18n } from "../../app/i18n";
 import type { CopyKey } from "../../app/i18n";
+import type { AdminTab } from "../../app/types";
 
 const STATUS_KEYS: Record<string, CopyKey> = { pending: "todayPending", confirmed: "todayConfirmed", seated: "todaySeated" };
 
@@ -12,7 +13,22 @@ const STATUS_KEYS: Record<string, CopyKey> = { pending: "todayPending", confirme
  * what they still owe, and the day's bookings by time. Refreshed every half
  * minute and whenever the live channel says something changed.
  */
-export function TodayPanel({ api, failed, liveTick }: { api: AdminApi; failed: (error: unknown) => void; liveTick: number }) {
+export function TodayPanel({
+  api, failed, liveTick, onNavigate, failedPrintsCount = 0, openCallsCount = 0, orders = [],
+  settings = null, productsCount, tablesCount, printersReady
+}: {
+  api: AdminApi;
+  failed: (error: unknown) => void;
+  liveTick: number;
+  onNavigate?: (tab: AdminTab) => void;
+  failedPrintsCount?: number;
+  openCallsCount?: number;
+  orders?: ApiOrder[];
+  settings?: ApiSettings | null;
+  productsCount?: number;
+  tablesCount?: number;
+  printersReady?: boolean;
+}) {
   const { t, language } = useI18n();
   const [today, setToday] = useState<ApiToday | null>(null);
   const money = (cents: number) => formatMoney(cents, language);
@@ -32,14 +48,38 @@ export function TodayPanel({ api, failed, liveTick }: { api: AdminApi; failed: (
 
   if (!today) return <section id="todayPanel" className="admin-panel active"><div className="settings-page"><p className="admin-empty">…</p></div></section>;
   const dateLabel = new Date(`${today.date}T12:00:00Z`).toLocaleDateString(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const timeZone = settings?.timeZone || "Europe/Vienna";
+  const localDayOf = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+    } catch {
+      return iso.slice(0, 10);
+    }
+  };
+  const voidedToday = orders
+    .filter((order) => localDayOf(order.createdAt) === today.date)
+    .reduce((sum, order) => sum + order.items.reduce((itemSum, item) => itemSum + (item.voided ?? 0), 0), 0);
+  const checks = settings ? [
+    { key: "company", label: t("goLiveCompany"), ok: Boolean(settings.companyName.trim() && settings.companyUid.trim()), tab: "system" as AdminTab },
+    { key: "tables", label: t("goLiveTables"), ok: (tablesCount ?? 0) > 0 || settings.floorTables > 0, tab: "tables" as AdminTab },
+    { key: "catalog", label: t("goLiveCatalog"), ok: (productsCount ?? 0) > 0, tab: "catalog" as AdminTab },
+    ...(settings.showOrdering ? [{ key: "printers", label: t("goLivePrinters"), ok: Boolean(printersReady), tab: "printers" as AdminTab }] : [])
+  ] : [];
+  const doneCount = checks.filter((item) => item.ok).length;
+  const allReady = checks.length > 0 && doneCount === checks.length;
   return <section id="todayPanel" className="admin-panel active"><div className="settings-page">
     <h1 className="settings-title">{t("todayTitle")} <small className="today-date">{dateLabel}</small></h1>
+    {(failedPrintsCount > 0 || openCallsCount > 0 || voidedToday > 0) && <div className="today-alerts">
+      {failedPrintsCount > 0 && <button type="button" className="today-alert danger" onClick={() => onNavigate?.("board")}>⚠ {t("todayFailedPrints", { count: failedPrintsCount })}</button>}
+      {openCallsCount > 0 && <button type="button" className="today-alert warn" onClick={() => onNavigate?.("board")}>🔔 {t("todayOpenCalls", { count: openCallsCount })}</button>}
+      {voidedToday > 0 && <button type="button" className="today-alert info" onClick={() => onNavigate?.("orders")}>↺ {t("todayVoidLabel", { count: voidedToday })}</button>}
+    </div>}
     <div className="report-tiles" id="todayTiles">
-      <div className="report-tile"><small>{t("todayTakings")}</small><b id="todayGross">{money(today.grossCents)}</b></div>
-      <div className="report-tile"><small>{t("todayReceipts")}</small><b>{today.receipts}</b></div>
-      <div className="report-tile"><small>{t("todayAverage")}</small><b>{money(today.averageCents)}</b></div>
-      <div className="report-tile"><small>{t("todaySeatedNow")}</small><b id="todaySeatedNow">{today.seatedTables}</b><small>{today.openCents ? t("todayOpen", { amount: money(today.openCents) }) : t("todayNothingOpen")}</small></div>
-      <div className="report-tile"><small>{t("todayBooked")}</small><b>{today.bookings.length}</b><small>{t("todayGuests", { n: today.bookedGuests })}</small></div>
+      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("reports")}><small>{t("todayTakings")}</small><b id="todayGross">{money(today.grossCents)}</b></button>
+      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("orders")}><small>{t("todayReceipts")}</small><b>{today.receipts}</b></button>
+      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("reports")}><small>{t("todayAverage")}</small><b>{money(today.averageCents)}</b></button>
+      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("tables")}><small>{t("todaySeatedNow")}</small><b id="todaySeatedNow">{today.seatedTables}</b><small>{today.openCents ? t("todayOpen", { amount: money(today.openCents) }) : t("todayNothingOpen")}</small></button>
+      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("reservations")}><small>{t("todayBooked")}</small><b>{today.bookings.length}</b><small>{t("todayGuests", { n: today.bookedGuests })}</small></button>
     </div>
     <div className="report-grid">
       <section className="report-card" id="todayTop">
@@ -60,5 +100,17 @@ export function TodayPanel({ api, failed, liveTick }: { api: AdminApi; failed: (
         </li>)}</ul> : <p className="settings-hint">{t("todayNoBookings")}</p>}
       </section>
     </div>
+    {checks.length > 0 && <details className={`go-live-card ${allReady ? "ready" : ""}`} open={!allReady}>
+      <summary>
+        <span>{allReady ? `✓ ${t("goLiveReady")}` : t("goLiveTitle")}</span>
+        <small>{t("goLiveProgress", { done: doneCount, total: checks.length })}</small>
+      </summary>
+      <div className="go-live-list">
+        {checks.map((item) => <button key={item.key} type="button" className={`go-live-item ${item.ok ? "ok" : "pending"}`} onClick={() => onNavigate?.(item.tab)}>
+          <span>{item.ok ? "✓" : "!"} {item.label}</span>
+          <em>→</em>
+        </button>)}
+      </div>
+    </details>}
   </div></section>;
 }

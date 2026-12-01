@@ -158,6 +158,12 @@ CREATE TABLE staff (
       updated_at TEXT NOT NULL,
       UNIQUE (tenant_id, name)
     );
+CREATE TABLE staff_pins (
+      staff_id TEXT PRIMARY KEY REFERENCES staff(id) ON DELETE CASCADE,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      pin_code TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
 CREATE TABLE pos_sessions (
       token_hash TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL DEFAULT 't_default' REFERENCES tenants(id),
@@ -603,6 +609,13 @@ CREATE TABLE email_codes (
       used_at TEXT,
       created_at TEXT NOT NULL
     );
+CREATE TABLE customer_contacts (
+      customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      phone TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
 CREATE TABLE customer_verified_emails (
       customer_id TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL DEFAULT 't_default' REFERENCES tenants(id),
@@ -722,3 +735,6 @@ CREATE INDEX idx_print_jobs_order ON print_jobs(order_id);
 CREATE INDEX idx_printer_status_bridge ON printer_status(bridge_id);
 CREATE INDEX idx_email_codes_email ON email_codes(tenant_id, email);
 CREATE INDEX idx_tenant_tokens_tenant ON tenant_tokens(tenant_id, role);
+CREATE INDEX idx_service_requests_status ON service_requests(tenant_id, status, created_at);
+CREATE INDEX idx_orders_open ON orders(tenant_id, billed_at, table_no, created_at);
+CREATE INDEX idx_product_media_tenant_product ON product_media(tenant_id, product_id, sort_order);

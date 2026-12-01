@@ -1228,13 +1228,13 @@ html.bk-root body {
    no room of their own (the negative margin), so the page does not grow. */
 .bk-dock {
   position: sticky;
-  bottom: 28px;
+  bottom: 24px;
   z-index: 2;
   display: grid;
   justify-items: end;
   gap: 12px;
   width: max-content;
-  margin: -132px 0 0 auto;
+  margin: 14px 0 0 auto;
   pointer-events: none;
 }
 
@@ -1420,13 +1420,98 @@ html.bk-root body {
    lays these out in a column with its own gap.
    ------------------------------------------------------------------------ */
 
-/* The party sits on its own short line above the calendar, not full width. */
-.bk-party-field {
-  max-width: 150px;
+/* The party sits in a prominent full-width bar above the calendar with − / + steppers. */
+.bk-party-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
 }
-.bk-party-field input#bookingParty {
+.bk-party-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+.bk-party-label span {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bk-party-label small {
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.bk-party-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-party-btn {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.bk-party-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.bk-party-stepper input#bookingParty {
+  width: 56px;
+  height: 38px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+.bk-party-stepper input#bookingParty::-webkit-outer-spin-button,
+.bk-party-stepper input#bookingParty::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.bk-party-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bk-party-presets button {
+  flex: 1 1 0;
+  min-width: 64px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bk-party-presets button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
 }
 
 /* The calendar. */
@@ -1586,5 +1671,134 @@ html.bk-root body {
   .bk-cal-day.active,
   .bk-slot.active {
     transform: none;
+  }
+}
+
+.bk-submit-summary {
+  margin: 2px 0 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--wash);
+  color: var(--ink-2);
+  font-size: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-account-hero {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(150deg, var(--accent-wash), transparent 60%), var(--panel-2);
+}
+
+.bk-account-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bk-account-name {
+  display: block;
+  font-size: 17px;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.bk-account-tier {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── Elder / Senior Booking Mode ────────────────────────────────────────── */
+html[data-elder="true"] .bk-card {
+  padding: 18px;
+  gap: 14px;
+}
+
+html[data-elder="true"] .bk-card h2,
+html[data-elder="true"] .bk-party-label span {
+  font-size: 20px;
+}
+
+html[data-elder="true"] .bk-party-btn,
+html[data-elder="true"] .bk-primary,
+html[data-elder="true"] .bk-secondary,
+html[data-elder="true"] .bk-danger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 56px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+html[data-elder="true"] .bk-party-presets button,
+html[data-elder="true"] .bk-cal-day,
+html[data-elder="true"] .bk-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 48px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+html[data-elder="true"] .bk-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 10px;
+}
+
+html[data-elder="true"] .bk-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 56px;
+  font-size: 18px;
+}
+
+html[data-elder="true"] .bk-note,
+html[data-elder="true"] .bk-privacy,
+html[data-elder="true"] #bookingForm .bk-field:has(#bookingNotes) {
+  display: none;
+}
+
+html[data-elder="true"] .bk-field input,
+html[data-elder="true"] .bk-field textarea {
+  min-height: 54px;
+  font-size: 18px;
+}
+
+html[data-elder="true"] .bk-error,
+html[data-elder="true"] .bk-field-error {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+@media (max-width: 390px) {
+  .bk-page {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .bk-card {
+    padding: 12px;
   }
 }

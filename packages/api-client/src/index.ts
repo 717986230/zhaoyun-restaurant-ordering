@@ -376,7 +376,7 @@ export class AdminApi {
   }
 
   mediaUrl(path: string): string { return `${this.storage.baseUrl}${path}`; }
-  health(): Promise<{ ok: boolean }> { return this.#request("/api/health"); }
+  health(): Promise<{ ok: boolean; version?: string }> { return this.#request("/api/health"); }
   /** Whether the guests' email codes go out, and a test email to the owner (shared/mail.mjs). */
   mailStatus(): Promise<ApiMailStatus> { return this.#request("/api/admin/mail"); }
   sendTestMail(to: string, language?: string): Promise<{ sent: boolean }> { return this.#request("/api/admin/mail/test", { method: "POST", body: JSON.stringify({ to, ...(language ? { language } : {}) }) }); }
@@ -407,6 +407,7 @@ export class AdminApi {
   }
   receipt(id: string): Promise<{ receipt: ApiReceipt }> { return this.#request(`/api/admin/receipts/${encodeURIComponent(id)}`); }
   reprintReceipt(id: string): Promise<void> { return this.#request(`/api/admin/receipts/${encodeURIComponent(id)}/print`, { method: "POST" }); }
+  stornoReceipt(id: string, reason: string): Promise<{ receipt: ApiReceipt }> { return this.#request(`/api/admin/receipts/${encodeURIComponent(id)}/storno`, { method: "POST", body: JSON.stringify({ reason }) }); }
   /** 营销活动: the restaurant's promotions, newest-effective first. */
   promotions(): Promise<{ promotions: ApiPromotion[] }> { return this.#request("/api/admin/promotions"); }
   createPromotion(input: AdminPromotionInput): Promise<{ promotion: ApiPromotion }> { return this.#request("/api/admin/promotions", { method: "POST", body: JSON.stringify(input) }); }
@@ -433,6 +434,7 @@ export class AdminApi {
   saveStaff(input: { name?: string; role?: PosStaff["role"]; pin?: string; active?: boolean }, id?: string): Promise<{ staff: PosStaff }> {
     return this.#request(id ? `/api/admin/staff/${encodeURIComponent(id)}` : "/api/admin/staff", { method: id ? "PUT" : "POST", body: JSON.stringify(input) });
   }
+  deleteStaff(id: string): Promise<void> { return this.#request(`/api/admin/staff/${encodeURIComponent(id)}`, { method: "DELETE" }); }
   /** Each waiter now: signed in where, which tables open, the shift so far. */
   staffActivity(): Promise<{ staff: PosStaffActivity[] }> { return this.#request("/api/admin/staff/activity"); }
   posDevices(): Promise<{ devices: PosDevice[] }> { return this.#request("/api/admin/pos-devices"); }
@@ -497,6 +499,9 @@ export class AdminApi {
   memberReport(from: string, to: string): Promise<{ report: ApiMemberReport }> {
     return this.#request(`/api/admin/reports/members?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   }
+  /** Current open shift Z-Report preview and day closing (manager). */
+  closingPreview(): Promise<{ totals: ApiClosingTotals }> { return this.#request("/api/admin/day-closings/preview"); }
+  closeDay(): Promise<{ closing: ApiClosing }> { return this.#request("/api/admin/day-closings", { method: "POST" }); }
   /** A guest's data, for a request that reached the restaurant by e-mail or at the counter. */
   exportCustomer(id: string): Promise<CustomerDataExport> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}/export`); }
   // Table bookings: the floor's list, one taken by phone, a change, an erasure.
@@ -610,8 +615,11 @@ export class PosApi {
   }
 
   staff(): Promise<{ staff: PosStaff[] }> { return this.#request("/api/pos/staff", {}, ""); }
-  async signIn(staffId: string, pin: string): Promise<PosStaff> {
-    const { token, staff } = await this.#request<{ token: string; staff: PosStaff }>("/api/pos/sign-in", { method: "POST", body: JSON.stringify({ staffId, pin }) }, "");
+  async signIn(target: string | { staffId?: string; name?: string }, pin?: string): Promise<PosStaff> {
+    const payload = typeof target === "string"
+      ? { staffId: target, ...(pin ? { pin } : {}) }
+      : { ...target, ...(pin ? { pin } : {}) };
+    const { token, staff } = await this.#request<{ token: string; staff: PosStaff }>("/api/pos/sign-in", { method: "POST", body: JSON.stringify(payload) }, "");
     localStorage.setItem("zy_pos_session", JSON.stringify({ token, staff }));
     return staff;
   }
@@ -656,6 +664,11 @@ export class PosApi {
     return this.#request(`/api/admin/members/${encodeURIComponent(customerId)}/visit`, { method: "POST", body: "{}" });
   }
   /** The tickets the print bridge gave up on, for the waiter to see and send again. */
+  health(): Promise<{ ok: boolean; version?: string }> { return this.#request("/api/health"); }
+  /** A guest's call claimed by a waiter: other phones see it is being handled. */
+  acknowledgeServiceRequest(id: string): Promise<{ request: ApiServiceRequest }> {
+    return this.#request(`/api/service-requests/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status: "acknowledged" }) });
+  }
   /** A guest's call dealt with: off every waiter's floor. */
   finishServiceRequest(id: string): Promise<{ request: ApiServiceRequest }> {
     return this.#request(`/api/service-requests/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status: "completed" }) });
@@ -723,6 +736,10 @@ export class RestaurantApi {
     return `${this.#baseUrl()}${path}`;
   }
 
+  health(): Promise<{ ok: boolean; version?: string }> {
+    return this.#request("/api/health");
+  }
+
   catalog(): Promise<{ products: ApiCatalogProduct[]; theme?: MenuThemeId; languages?: MenuLanguage[]; menu?: ApiMenuSettings }> {
     return this.#request("/api/catalog");
   }
@@ -755,8 +772,9 @@ export class RestaurantApi {
   registerCustomer(command: CustomerRegisterCommand): Promise<CustomerSession> {
     return this.#request("/api/customer/register", { method: "POST", body: JSON.stringify(command) });
   }
-  signInCustomer(email: string, password: string): Promise<CustomerSession> {
-    return this.#request("/api/customer/sign-in", { method: "POST", body: JSON.stringify({ email, password }) });
+  signInCustomer(login: string | { email?: string; phone?: string }, password: string): Promise<CustomerSession> {
+    const payload = typeof login === "string" ? { email: login, password } : { ...login, password };
+    return this.#request("/api/customer/sign-in", { method: "POST", body: JSON.stringify(payload) });
   }
   signOutCustomer(): Promise<void> { return this.#request("/api/customer/sign-out", { method: "POST" }); }
   customer(): Promise<{ customer: ApiCustomer; favorites: string[] }> { return this.#request("/api/customer"); }

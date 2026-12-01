@@ -48,7 +48,7 @@ export function MemberEntrance({ customer, language }: { customer: ApiCustomer |
   }, [customer?.id, visual?.theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open || !customer || !visual) return null;
-  const name = customer.name || customer.email.split("@")[0] || customer.email;
+  const name = customer.name || (customer.email ? customer.email.split("@")[0] : customer.phone) || customer.phone || "";
   return (
     <div
       className={`member-entrance tier-skin-${visual.skin ?? "plain"}${leaving ? " is-leaving" : ""}`}

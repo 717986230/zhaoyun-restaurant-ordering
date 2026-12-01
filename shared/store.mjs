@@ -60,7 +60,9 @@ import {
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
-  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
+  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
+  normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
+  refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
   reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, topUpPointsStatements, welcomePointsStatements
 } from "./customer.mjs";
 import { createCustomerStore } from "./customer-store.mjs";
@@ -1072,10 +1074,47 @@ export function createStore(driver, options = {}) {
    * email is unknown, or when it belongs to members of more than one tenant
    * (then only the table or the slug can tell them apart).
    */
-  async function tenantForCustomerEmail(emailInput) {
-    const email = String(emailInput ?? "").trim().toLowerCase();
-    if (!email) return null;
-    const rows = await all("SELECT DISTINCT tenant_id FROM customers WHERE email = ?", email);
+  async function tenantForCustomerEmail(loginInput) {
+    const raw =
+      loginInput && typeof loginInput === "object"
+        ? loginInput
+        : { email: loginInput };
+    const keys = new Set();
+    const rawEmail = String(raw.email ?? "").trim();
+    const rawPhone = String(raw.phone ?? "").trim();
+    if (rawEmail) {
+      keys.add(rawEmail.toLowerCase());
+      try {
+        keys.add(
+          raw.phone !== undefined
+            ? normalizeCustomerEmail(rawEmail)
+            : normalizeCustomerLogin(rawEmail),
+        );
+      } catch {
+        /* Keep lowercase fallback above */
+      }
+    }
+    if (rawPhone) {
+      keys.add(rawPhone);
+      try {
+        keys.add(normalizeCustomerPhone(rawPhone));
+      } catch {
+        /* Keep raw fallback above */
+      }
+    }
+    const list = [...keys].filter(Boolean);
+    if (!list.length) return null;
+    const placeholders = list.map(() => "?").join(", ");
+    const rows = await all(
+      `SELECT DISTINCT tenant_id FROM (
+        SELECT tenant_id FROM customers WHERE email IN (${placeholders})
+        UNION
+        SELECT tenant_id FROM customer_contacts WHERE phone IN (${placeholders}) OR email IN (${placeholders})
+      )`,
+      ...list,
+      ...list,
+      ...list,
+    );
     return rows.length === 1 ? rows[0].tenant_id : null;
   }
 
@@ -1106,7 +1145,10 @@ export function createStore(driver, options = {}) {
         const pin = staff.pin ? await hashPassword(staff.pin) : null;
         await batch([
           sql("UPDATE staff SET name = ?, role = ?, active = ?, updated_at = ? WHERE tenant_id = ? AND id = ?", staff.name, staff.role, staff.active ? 1 : 0, at, tenantId, current.id),
-          ...(pin ? [sql("UPDATE staff SET pin_hash = ?, pin_salt = ?, pin_iterations = ?, updated_at = ? WHERE tenant_id = ? AND id = ?", pin.hash, pin.salt, pin.iterations, at, tenantId, current.id)] : []),
+          ...(pin ? [
+            sql("UPDATE staff SET pin_hash = ?, pin_salt = ?, pin_iterations = ?, updated_at = ? WHERE tenant_id = ? AND id = ?", pin.hash, pin.salt, pin.iterations, at, tenantId, current.id),
+            sql("INSERT INTO staff_pins (staff_id, tenant_id, pin_code, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(staff_id) DO UPDATE SET pin_code = excluded.pin_code, updated_at = excluded.updated_at", current.id, tenantId, staff.pin, at)
+          ] : []),
           // A waiter switched off, or given a new PIN, is signed out everywhere.
           ...(!staff.active || pin ? [sql("DELETE FROM pos_sessions WHERE tenant_id = ? AND staff_id = ?", tenantId, current.id)] : [])
         ]);
@@ -1114,8 +1156,12 @@ export function createStore(driver, options = {}) {
       }
       const { hash, salt, iterations } = await hashPassword(staff.pin);
       const newId = uuid();
-      await run("INSERT INTO staff (tenant_id, id, name, role, pin_hash, pin_salt, pin_iterations, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        tenantId, newId, staff.name, staff.role, hash, salt, iterations, staff.active ? 1 : 0, at, at);
+      await batch([
+        sql("INSERT INTO staff (tenant_id, id, name, role, pin_hash, pin_salt, pin_iterations, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          tenantId, newId, staff.name, staff.role, hash, salt, iterations, staff.active ? 1 : 0, at, at),
+        sql("INSERT INTO staff_pins (staff_id, tenant_id, pin_code, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(staff_id) DO UPDATE SET pin_code = excluded.pin_code, updated_at = excluded.updated_at",
+          newId, tenantId, staff.pin, at)
+      ]);
       return staffView(await first("SELECT * FROM staff WHERE tenant_id = ? AND id = ?", tenantId, newId));
     } catch (error) {
       if (/UNIQUE constraint failed: staff\.(tenant_id, staff\.)?name/.test(String(error?.message))) throw new Error("There is already a waiter of that name", { cause: error });
@@ -1123,12 +1169,44 @@ export function createStore(driver, options = {}) {
     }
   }
 
-  async function posSignIn(device, staffId, pin) {
-    const row = await first("SELECT * FROM staff WHERE tenant_id = ? AND id = ?", tenantId, String(staffId ?? ""));
-    const stored = row ? { hash: row.pin_hash, salt: row.pin_salt, iterations: row.pin_iterations } : { hash: "", salt: ABSENT_PASSWORD_SALT, iterations: PASSWORD_ITERATIONS };
-    const correct = await verifyPassword(String(pin ?? ""), stored);
-    if (!row || !row.active || !correct) return null;
+  async function deleteStaff(id) {
+    const staffId = String(id ?? "").trim();
+    if (!staffId) return false;
+    const row = await first("SELECT id FROM staff WHERE tenant_id = ? AND id = ?", tenantId, staffId);
+    if (!row) return false;
+    await batch([
+      sql("DELETE FROM pos_sessions WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
+      sql("DELETE FROM table_claims WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
+      sql("DELETE FROM staff_pins WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
+      sql("DELETE FROM roster_shifts WHERE tenant_id = ? AND staff_id = ?", tenantId, staffId),
+      sql("DELETE FROM staff WHERE tenant_id = ? AND id = ?", tenantId, staffId)
+    ]);
+    return true;
+  }
+
+  async function posSignIn(device, target, pin) {
+    const staffId = typeof target === "string" ? target : target?.staffId;
+    const name = typeof target === "object" && target ? String(target.name ?? "").trim().replace(/\s+/g, " ") : "";
+    const row = staffId
+      ? await first("SELECT * FROM staff WHERE tenant_id = ? AND id = ?", tenantId, String(staffId))
+      : name
+        ? await first("SELECT * FROM staff WHERE tenant_id = ? AND LOWER(TRIM(name)) = LOWER(?)", tenantId, name)
+        : null;
+    if (!row || !row.active) return null;
+    const hasPin = pin !== undefined && String(pin) !== "";
+    if (row.role === "manager" && !hasPin) {
+      const error = new Error("Manager PIN is required");
+      error.code = "PIN_REQUIRED";
+      error.status = 403;
+      throw error;
+    }
+    const stored = { hash: row.pin_hash, salt: row.pin_salt, iterations: row.pin_iterations };
+    const correct = hasPin ? await verifyPassword(String(pin), stored) : true;
+    if (!correct) return null;
     const token = newSessionToken();
+    // 单设备登录（顶号）：同一员工在新设备登录时，踢出旧设备会话并释放其遗留桌台锁，避免切设备后自己锁自己。
+    await run("DELETE FROM pos_sessions WHERE tenant_id = ? AND staff_id = ?", tenantId, row.id);
+    await run("DELETE FROM table_claims WHERE tenant_id = ? AND staff_id = ? AND device_id <> ?", tenantId, row.id, device.id);
     await run("INSERT INTO pos_sessions (tenant_id, token_hash, staff_id, device_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       tenantId, await hashSessionToken(token), row.id, device.id, new Date(Date.now() + POS_SESSION_TTL_MS).toISOString(), now());
     return { token, staff: staffView(row), expiresInMs: POS_SESSION_TTL_MS };
@@ -1525,7 +1603,7 @@ export function createStore(driver, options = {}) {
     "journal", "mail_outbox", "media_files", "print_bridges", "reservation_reminders",
     "reservations", "restaurant_settings", "restaurant_tables", "service_requests",
     "promotions", "member_consent", "broadcasts", "broadcast_sends", "roster_shifts",
-    "staff_settlements", "table_claim_meta", "table_claims", "table_sessions",
+    "customer_contacts", "staff_pins", "staff_settlements", "table_claim_meta", "table_claims", "table_sessions",
     "tenant_tokens", "waitlist",
     "order_items", "receipts", "customers", "accounts", "staff", "pos_devices",
     "printer_profiles", "products", "drawer_sessions",
@@ -1776,13 +1854,14 @@ export function createStore(driver, options = {}) {
   /**
    * Retention: what is past its life goes — expired sessions, spent auth
    * throttles, used or expired one-time links, expired email codes, the mail
-   * outbox past 30 days and the audit log past 24 months. Counts per
-   * category. Wiring (Worker cron, Node timer) is the caller's job.
+   * outbox past 30 days and the audit log past 84 months (BAO § 132, 7 years).
+   * Counts per category. Wiring (Worker cron, Node timer) is the caller's job.
    */
   async function purgeExpired() {
     const at = now();
-    const twoYearsAgo = new Date();
-    twoYearsAgo.setMonth(twoYearsAgo.getMonth() - 24);
+    // BAO § 132: Austrian tax & audit records must be retained for 7 years (84 months).
+    const sevenYearsAgo = new Date();
+    sevenYearsAgo.setMonth(sevenYearsAgo.getMonth() - 84);
     return {
       accountSessions: await run(DELETE_EXPIRED_ACCOUNT_SESSIONS_TENANT_SQL, tenantId, at),
       posSessions: await run("DELETE FROM pos_sessions WHERE tenant_id = ? AND expires_at <= ?", tenantId, at),
@@ -1792,7 +1871,7 @@ export function createStore(driver, options = {}) {
       accountTokens: await run("DELETE FROM account_tokens WHERE tenant_id = ? AND (used_at IS NOT NULL OR expires_at <= ?)", tenantId, at),
       emailCodes: await run("DELETE FROM email_codes WHERE tenant_id = ? AND expires_at <= ?", tenantId, at),
       mailOutbox: await run("DELETE FROM mail_outbox WHERE tenant_id = ? AND created_at < ?", tenantId, new Date(Date.now() - 30 * 86_400_000).toISOString()),
-      auditLog: await run("DELETE FROM audit_log WHERE tenant_id = ? AND at < ?", tenantId, twoYearsAgo.toISOString()),
+      auditLog: await run("DELETE FROM audit_log WHERE tenant_id = ? AND at < ?", tenantId, sevenYearsAgo.toISOString()),
     };
   }
 
@@ -2026,9 +2105,24 @@ export function createStore(driver, options = {}) {
     listDevices: async () => (await all("SELECT * FROM pos_devices WHERE tenant_id = ? ORDER BY created_at", tenantId)).map(deviceView),
     deleteDevice: async (id) => (await run("DELETE FROM pos_devices WHERE tenant_id = ? AND id = ?", tenantId, String(id))) > 0,
     listStaff: async (activeOnly = false) => (await all("SELECT * FROM staff WHERE tenant_id = ? ORDER BY active DESC, name", tenantId)).filter((row) => !activeOnly || row.active).map(staffView),
+    listStaffWithPins: async () => {
+      const rows = await all(
+        "SELECT s.*, p.pin_code FROM staff s LEFT JOIN staff_pins p ON p.staff_id = s.id WHERE s.tenant_id = ? ORDER BY s.active DESC, s.name",
+        tenantId
+      );
+      return rows.map((row) => ({ ...staffView(row), ...(row.pin_code ? { pin: row.pin_code } : {}) }));
+    },
     saveStaff,
+    deleteStaff,
     posSignIn,
-    posSignOut: async (token) => (token ? (await run("DELETE FROM pos_sessions WHERE tenant_id = ? AND token_hash = ?", tenantId, await hashSessionToken(token))) > 0 : false),
+    posSignOut: async (token) => {
+      if (!token) return false;
+      const hash = await hashSessionToken(token);
+      const row = await first("SELECT staff_id, device_id FROM pos_sessions WHERE tenant_id = ? AND token_hash = ?", tenantId, hash);
+      const changes = await run("DELETE FROM pos_sessions WHERE tenant_id = ? AND token_hash = ?", tenantId, hash);
+      if (row) await run("DELETE FROM table_claims WHERE tenant_id = ? AND staff_id = ? AND device_id = ?", tenantId, row.staff_id, row.device_id);
+      return changes > 0;
+    },
     claimTable,
     holdsTable,
     voidItem,

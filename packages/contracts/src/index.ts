@@ -67,9 +67,9 @@ export interface ApiMembershipStatus { growthCents: number; tier: string | null;
 /** `signupBonus`: signed up from a table's code, and the points for it given. */
 export interface CustomerSession { token: string; expiresInMs: number; customer: ApiCustomer; signupBonus?: boolean }
 /** `table`: the table whose code the guest scanned (its token rides in x-table-token): the sign-up bonus. */
-export interface CustomerRegisterCommand { email: string; name?: string; password: string; table?: string }
+export interface CustomerRegisterCommand { email?: string; phone?: string; name?: string; password: string; table?: string }
 /** Every change is made against the password in force. */
-export interface CustomerUpdateCommand { currentPassword: string; name?: string; password?: string }
+export interface CustomerUpdateCommand { currentPassword: string; name?: string; email?: string; phone?: string; password?: string }
 export type PointsReason = "earn" | "reverse" | "redeem" | "refund" | "adjust";
 /**
  * The booking membership's own lines among the adjustments: the first visit's
@@ -211,7 +211,7 @@ export interface ApiOrder {
   status: OrderStatus;
   note: string;
   total: number;
-  items: Array<{ id: string; name?: string; qty: number; /** How much of the line receipts paid for, and was voided. */ paid?: number; voided?: number; unitPrice?: number; vatPercent?: VatPercent; printStation?: PrintStationName; /** 等叫: held, on the bill but not sent to the kitchen yet. */ held?: boolean; modifiers?: Array<{ id: string; name: string; names?: { zh: string; de: string; en: string }; price: number }> }>;
+  items: Array<{ id: string; name?: string; qty: number; /** How much of the line receipts paid for, and was voided. */ paid?: number; voided?: number; unitPrice?: number; vatPercent?: VatPercent; printStation?: PrintStationName; /** 逐菜备注 */ note?: string; /** 等叫: held, on the bill but not sent to the kitchen yet. */ held?: boolean; modifiers?: Array<{ id: string; name: string; names?: { zh: string; de: string; en: string }; price: number }> }>;
   createdAt: string;
   updatedAt?: string;
   billedAt?: string | null;
@@ -476,7 +476,7 @@ export interface RegisterCommand { login: string; name?: string; password: strin
 /** Every change is made against the password in force. */
 export interface AccountUpdateCommand { currentPassword: string; login?: string; name?: string; password?: string }
 
-export interface PosStaff { id: string; name: string; role: "staff" | "manager"; active?: boolean }
+export interface PosStaff { id: string; name: string; role: "staff" | "manager"; active?: boolean; pin?: string }
 export interface PosDevice { id: string; name: string; createdAt: string; lastSeenAt: string | null }
 /**
  * A table open on a device, locked to it until closed or left alone. `epoch` is

@@ -16,13 +16,13 @@ import { Sheet } from "../../components/Sheet";
 export function OrdersSheet({ state, dispatch, products, signedIn }: { state: CustomerState; dispatch: CustomerDispatch; products: Product[]; signedIn: boolean }) {
   const language = state.language;
   const ids = state.placed.map((order) => order.clientRequestId);
-  const { data: orders = [], isLoading } = useQuery({
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["my-orders", signedIn, ids.join(",")],
     refetchInterval: 15_000,
     queryFn: async () => {
       const [tracked, mine] = await Promise.all([
         ids.length ? restaurantApi.trackOrders(ids).then((result) => result.orders) : Promise.resolve([] as ApiOrder[]),
-        signedIn ? restaurantApi.customerOrders().then((result) => result.orders).catch(() => [] as ApiOrder[]) : Promise.resolve([] as ApiOrder[])
+        signedIn ? restaurantApi.customerOrders().then((result) => result.orders) : Promise.resolve([] as ApiOrder[])
       ]);
       const byId = new Map([...tracked, ...mine].map((order) => [order.id, order]));
       return [...byId.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -31,7 +31,10 @@ export function OrdersSheet({ state, dispatch, products, signedIn }: { state: Cu
   const byId = new Map(products.map((product) => [product.id, product]));
 
   return <Sheet id="ordersSheet" title={g(language, "myOrders")} closeLabel={t(language, "close")} onClose={() => dispatch({ type: "sheet", sheet: null })}>
-    {!orders.length ? <p className="sheet-empty">{isLoading ? "…" : g(language, "noOrders")}</p>
+    {isError && !orders.length ? <div className="sheet-empty">
+      <p className="cart-error" role="alert">{g(language, "offline")}</p>
+      <button type="button" className="secondary" onClick={() => void refetch()}>↻ {t(language, "showAll")}</button>
+    </div> : !orders.length ? <p className="sheet-empty">{isLoading ? "…" : g(language, "noOrders")}</p>
       : <ul className="my-orders">{orders.map((order) => <li key={order.id} className={`my-order status-${order.status}`} data-order={order.id}>
         <div className="my-order-head">
           {order.pickupNo ? <span className="pickup-no"><small>{g(language, "pickupNo")}</small><b>{order.pickupNo}</b></span>

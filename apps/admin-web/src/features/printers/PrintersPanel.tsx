@@ -44,16 +44,21 @@ export function PrintersPanel(props: Props) {
   const { t } = useI18n();
   const [pairing, setPairing] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [transport, setTransport] = useState<PrinterProfile["transport"]>(() => props.editing?.transport ?? "lan");
   const form = useRef<HTMLFormElement>(null);
-  // On a phone the form is below the list: a printer picked there is brought into view.
+  // On a phone the form is below the list: a printer picked (or + Add) is brought into view.
   const picked = props.editing ? `${props.editing.id}|${props.editing.address}` : null;
+  const scrollToForm = () => {
+    if (window.matchMedia("(max-width: 800px)").matches) form.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const first = useRef(true);
   useEffect(() => {
+    setTransport(props.editing?.transport ?? "lan");
     if (first.current) {
       first.current = false;
       return;
     }
-    if (window.matchMedia("(max-width: 800px)").matches) form.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToForm();
   }, [picked]);
 
   const ago = (iso: string) => {
@@ -70,12 +75,13 @@ export function PrintersPanel(props: Props) {
     const data = new FormData(event.currentTarget);
     const second = String(data.get("secondLanguage") || "");
     const backup = String(data.get("backupPrinterId") || "");
+    const selectedTransport = String(data.get("transport") || "lan") as PrinterProfile["transport"];
     await props.onSave({
       name: String(data.get("name") || ""),
-      transport: String(data.get("transport") || "lan") as PrinterProfile["transport"],
+      transport: selectedTransport,
       role: String(data.get("role")) as PrinterProfile["role"],
       address: String(data.get("address") || ""),
-      port: Number(data.get("port")) || null,
+      port: selectedTransport === "lan" ? (Number(data.get("port")) || null) : null,
       enabled: data.get("enabled") === "on",
       capabilities: {
         // Whatever the device reported about itself stays.
@@ -100,12 +106,30 @@ export function PrintersPanel(props: Props) {
   }
 
   const bridgeFile = new URL("print-bridge.mjs", window.location.href).href;
-  const command = pairing ? `node print-bridge.mjs --url=${props.apiBase} --token=${pairing}` : "";
+  const apiBase = props.apiBase || window.location.origin;
+  const command = pairing ? `node print-bridge.mjs --url=${apiBase} --token=${pairing}` : "";
   async function copy() {
+    let ok = false;
     try {
       await navigator.clipboard.writeText(command);
+      ok = true;
+    } catch {
+      try {
+        const input = document.createElement("textarea");
+        input.value = command;
+        input.setAttribute("readonly", "");
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(input);
+      } catch { /* fallback unsuccessful */ }
+    }
+    if (ok) {
       setCopied(true);
-    } catch { /* The command stays selectable. */ }
+      window.setTimeout(() => setCopied(false), 3000);
+    }
   }
   /** Windows: a file to double-click next to the bridge, and to put in the startup folder. */
   function downloadStarter() {
@@ -117,8 +141,8 @@ export function PrintersPanel(props: Props) {
     window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  const bridge = props.bridges[0] ?? null;
-  const bridgeLive = fresh(bridge?.lastSeenAt);
+  const bridge = props.bridges.find((b) => fresh(b.lastSeenAt)) ?? props.bridges[0] ?? null;
+  const bridgeLive = props.bridges.some((b) => fresh(b.lastSeenAt));
   const printer = props.editing;
   const options = printer?.capabilities ?? {};
   const others = props.printers.filter((entry) => entry.id !== printer?.id);
@@ -161,7 +185,7 @@ export function PrintersPanel(props: Props) {
       <div><h1>{t("printersTitle")}</h1></div>
       <div className="printer-toolbar-actions">
         {props.native && <button className="ghost-action" onClick={() => void props.onDiscover()}>⌕ {t("printersDiscover")}</button>}
-        <button className="primary-action" onClick={() => props.onEdit(null)}>＋ {t("printerAdd")}</button>
+        <button className="primary-action" onClick={() => { props.onEdit(null); window.setTimeout(scrollToForm, 20); }}>＋ {t("printerAdd")}</button>
       </div>
     </div>
 
@@ -250,8 +274,8 @@ export function PrintersPanel(props: Props) {
           </div>
           <label className="checkline"><input type="checkbox" name="beep" defaultChecked={options.beep ?? false} /><span>{t("printerBeep")}</span></label>
           <div className="field-grid">
-            <label><span>{t("printerTransport")}</span><select name="transport" defaultValue={printer?.transport ?? "lan"}><option value="lan">{t("transportLan")}</option><option value="bluetooth">{t("transportBluetooth")}</option><option value="usb">{t("transportUsb")}</option></select></label>
-            <label><span>{t("printerPort")}</span><input name="port" type="number" defaultValue={printer?.port ?? 9100} /></label>
+            <label><span>{t("printerTransport")}</span><select name="transport" value={transport} onChange={(event) => setTransport(event.target.value as PrinterProfile["transport"])}><option value="lan">{t("transportLan")}</option><option value="bluetooth">{t("transportBluetooth")}</option><option value="usb">{t("transportUsb")}</option></select></label>
+            {transport === "lan" && <label><span>{t("printerPort")}</span><input name="port" type="number" defaultValue={printer?.port ?? 9100} /></label>}
           </div>
         </details>
 

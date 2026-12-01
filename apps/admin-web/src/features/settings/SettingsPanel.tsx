@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { AdminApi, AdminStorage, AuditEntry, StaffRole } from "@zhaoyun/api-client";
 import type { AccountUpdateCommand, ApiAccount, ApiSettings, ColorScheme, MenuLanguage, NavLabels, VatPercent } from "@zhaoyun/contracts";
 import type { Product } from "@zhaoyun/domain";
-import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME, drinkTabs, FEATURED_TEMPLATES, festiveThemeInSeason, LANGUAGE_INFO, MENU_LANGUAGES, MENU_THEMES, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs, themeGarland, themeOutOfSeason, themePattern } from "@zhaoyun/domain";
+import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME, defaultCategoryLabel, drinkTabs, FEATURED_TEMPLATES, festiveThemeInSeason, LANGUAGE_INFO, MENU_LANGUAGES, MENU_THEMES, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs, themeGarland, themeOutOfSeason, themePattern } from "@zhaoyun/domain";
 import { translate, useI18n } from "../../app/i18n";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
 import { StaffCard } from "./StaffCard";
@@ -134,7 +134,7 @@ function NavOrder({ settings, products, onSave }: { settings: ApiSettings; produ
   const drinks = new Set(dishes.filter((product) => product.kind === "drink").map((product) => product.category));
   const categories = drinkTabs([...new Set(dishes.map((product) => product.category))], drinks);
   // In the menu's usual order, which is also the order the rest keep.
-  const options = [...(settings.featuredEnabled ? [NAV_FEATURED] : []), ...(hasSets ? [NAV_SETS] : []), NAV_ALL, ...categories];
+  const options = Array.from(new Set([...(settings.featuredEnabled ? [NAV_FEATURED] : []), ...(hasSets ? [NAV_SETS] : []), NAV_ALL, ...categories]));
   // A choice whose tab has since gone (an emptied category, a page switched
   // off) is shown as unset here, but kept behind the others while there is
   // room: switched back on, the page takes its place again.
@@ -164,12 +164,12 @@ function NavOrder({ settings, products, onSave }: { settings: ApiSettings; produ
  *  the rest by the name they gave it in this language, else the default. */
 function navLabel(settings: ApiSettings, t: ReturnType<typeof useI18n>["t"], language: AdminLanguage) {
   return (tab: string) => tab === NAV_FEATURED ? `✦ ${settings.featuredTitle || t("navFeatured")}`
-    : settings.navLabels[tab]?.[language] || (tab === NAV_SETS ? t("navSets") : tab === NAV_DRINKS ? t("navDrinks") : tab === NAV_ALL ? t("navAll") : tab);
+    : settings.navLabels[tab]?.[language] || (tab === NAV_SETS ? t("navSets") : tab === NAV_DRINKS ? t("navDrinks") : tab === NAV_ALL ? t("navAll") : defaultCategoryLabel(tab, language));
 }
 
 /** The menu's own name for a tab in a language: what an empty field means. */
 function defaultTabName(tab: string, language: MenuLanguage) {
-  return tab === NAV_ALL ? translate(language, "navAll") : tab === NAV_SETS ? translate(language, "navSets") : tab === NAV_DRINKS ? translate(language, "navDrinks") : tab;
+  return tab === NAV_ALL ? translate(language, "navAll") : tab === NAV_SETS ? translate(language, "navSets") : tab === NAV_DRINKS ? translate(language, "navDrinks") : defaultCategoryLabel(tab, language);
 }
 
 /** How the server will write a category name, so a merge is known before it is sent. */
@@ -190,7 +190,7 @@ function TabNames({ settings, products, onSave, onRename }: { settings: ApiSetti
   for (const product of products) counts.set(product.category, (counts.get(product.category) ?? 0) + 1);
   // The drinks page is named here like the other pages; the drinks'
   // own categories keep their rows, to rename or merge them.
-  const tabs = [NAV_ALL, NAV_SETS, ...(products.some((product) => product.kind === "drink") ? [NAV_DRINKS] : []), ...counts.keys()];
+  const tabs = Array.from(new Set([NAV_ALL, NAV_SETS, ...(products.some((product) => product.kind === "drink") ? [NAV_DRINKS] : []), ...counts.keys()]));
   const offered = settings.menuLanguages;
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -346,34 +346,45 @@ function AnnouncementEditor({ settings, onSave }: { settings: ApiSettings; onSav
   const { t, language } = useI18n();
   const announcement = settings.announcement;
   const offered = settings.menuLanguages;
+  const [activeLang, setActiveLang] = useState<MenuLanguage>(() => (offered.includes(language as MenuLanguage) ? (language as MenuLanguage) : offered[0] ?? "zh"));
   const [title, setTitle] = useState<Partial<Record<MenuLanguage, string>>>(announcement.title);
   const [body, setBody] = useState<Partial<Record<MenuLanguage, string>>>(announcement.body);
   // Keyed on the saved text so the fields reset to what the server kept once a
   // save comes back (trimmed), and start from it after a reload.
   const savedKey = JSON.stringify([announcement.title, announcement.body]);
   const dirty = JSON.stringify([title, body]) !== savedKey;
+  const currentLang = offered.includes(activeLang) ? activeLang : (offered[0] ?? "zh");
 
   const clean = (map: Partial<Record<MenuLanguage, string>>): Partial<Record<MenuLanguage, string>> => {
     const out: Partial<Record<MenuLanguage, string>> = {};
     for (const lang of offered) { const value = (map[lang] ?? "").trim(); if (value) out[lang] = value; }
     return out;
   };
-  const pick = (map: Partial<Record<MenuLanguage, string>>): string => map[language] ?? Object.values(map).find((value) => value) ?? "";
+  const pick = (map: Partial<Record<MenuLanguage, string>>): string => map[currentLang] ?? map[language] ?? Object.values(map).find((value) => value) ?? "";
 
   return <div className="announce-settings" key={savedKey}>
     <Toggle checked={announcement.enabled} label={t("announceEnable")} hint={t("announceEnableHint")} onChange={(enabled) => onSave({ ...announcement, enabled })} />
-    <div className="announce-fields">
-      {offered.map((lang) => <div key={lang} className="announce-lang">
-        <div className="announce-lang-head"><img src={LANGUAGE_INFO[lang].flag} alt="" /><span>{LANGUAGE_INFO[lang].name}</span></div>
-        <label><span>{t("announceTitleLabel")}</span>
-          <input maxLength={120} value={title[lang] ?? ""} placeholder={t("announceTitlePlaceholder")}
-            onChange={(event) => setTitle((prev) => ({ ...prev, [lang]: event.target.value }))} />
-        </label>
-        <label><span>{t("announceBodyLabel")}</span>
-          <textarea rows={4} maxLength={2000} value={body[lang] ?? ""} placeholder={t("announceBodyPlaceholder")}
-            onChange={(event) => setBody((prev) => ({ ...prev, [lang]: event.target.value }))} />
-        </label>
-      </div>)}
+    {offered.length > 1 && <div className="announce-lang-tabs" role="tablist">
+      {offered.map((lang) => {
+        const hasText = Boolean((body[lang] ?? "").trim() || (title[lang] ?? "").trim());
+        return <button key={lang} type="button" role="tab" aria-selected={currentLang === lang}
+          className={`announce-lang-tab ${currentLang === lang ? "on" : ""} ${hasText ? "filled" : ""}`}
+          onClick={() => setActiveLang(lang)}>
+          <img src={LANGUAGE_INFO[lang].flag} alt="" />
+          <span>{LANGUAGE_INFO[lang].name}</span>
+        </button>;
+      })}
+    </div>}
+    <div className="announce-lang">
+      <div className="announce-lang-head"><img src={LANGUAGE_INFO[currentLang].flag} alt="" /><span>{LANGUAGE_INFO[currentLang].name}</span></div>
+      <label><span>{t("announceTitleLabel")}</span>
+        <input maxLength={120} value={title[currentLang] ?? ""} placeholder={t("announceTitlePlaceholder")}
+          onChange={(event) => setTitle((prev) => ({ ...prev, [currentLang]: event.target.value }))} />
+      </label>
+      <label><span>{t("announceBodyLabel")}</span>
+        <textarea rows={4} maxLength={2000} value={body[currentLang] ?? ""} placeholder={t("announceBodyPlaceholder")}
+          onChange={(event) => setBody((prev) => ({ ...prev, [currentLang]: event.target.value }))} />
+      </label>
     </div>
     <button type="button" className="primary-action" disabled={!dirty} onClick={() => onSave({ ...announcement, title: clean(title), body: clean(body) })}>
       {dirty ? t("announcePublish") : t("announcePublished")}
@@ -626,7 +637,7 @@ export function SettingsPanel(props: Props) {
           <label><span>{t("companyName")}</span><input name="companyName" maxLength={80} defaultValue={settings.companyName} placeholder={settings.restaurantName} /></label>
           <label><span>{t("companyAddress")}</span><input name="companyAddress" maxLength={160} defaultValue={settings.companyAddress} autoComplete="street-address" /></label>
           <div className="field-grid">
-            <label><span>{t("companyUid")}</span><input name="companyUid" maxLength={16} defaultValue={settings.companyUid} placeholder="ATU12345678" pattern="(ATU|atu)[0-9]{8}" /></label>
+            <label><span>{t("companyUid")}</span><input name="companyUid" maxLength={16} defaultValue={settings.companyUid} placeholder="ATU12345678" pattern="[A-Za-z]{2,3}[A-Za-z0-9.\-]{6,14}" /></label>
             <label><span>{t("cashRegisterId")}</span><input name="cashRegisterId" required maxLength={32} defaultValue={settings.cashRegisterId} /></label>
           </div>
           {/* The room's size: how many numbered tables the floor stands in with before the room is set up under Tables. */}
@@ -636,7 +647,7 @@ export function SettingsPanel(props: Props) {
         </form>
         {/* The ordering switch lives here now: one toggle in the business card
             instead of a card of its own. */}
-        <Toggle checked={settings.showOrdering} label={t("showOrdering")} hint={t("showOrderingHint")} onChange={(showOrdering) => void props.onSaveSettings({ showOrdering }, "appearanceSaved")} />
+        <Toggle checked={settings.showOrdering} label={t("showOrdering")} hint={t("showOrderingHint")} onChange={(showOrdering) => void props.onSaveSettings({ showOrdering }, "showOrderingSaved")} />
       </Section>
       {/* The shop's SEPA account for the POS pay-by-transfer GiroCode. */}
       <Section id="sepa" title={t("sectionSepa")} summary={settings.sepaPayment.enabled ? (settings.sepaPayment.iban || t("sepaNoIban")) : t("foldOff")}>
@@ -689,9 +700,8 @@ export function SettingsPanel(props: Props) {
       </div>) : <div className="admin-empty">{t("auditEmpty")}</div>}</div>
     </details>
 
-    {/* Open by itself only when the console could not reach its backend —
-        then the address is the thing to fix. */}
-    <details className="settings-card settings-section" open={!settings}>
+    {/* Always reachable in advanced settings so switching API host never locks a signed-in manager out; expanded automatically when disconnected. */}
+    <details id="sectionConnection" className="settings-card settings-section" open={!settings}>
       <summary><h2>{t("sectionConnection")}</h2></summary>
       <form id="connectionForm" className="editor-form settings-body" onSubmit={saveConnection}>
         <label><span>{t("apiAddress")}</span><input name="baseUrl" required defaultValue={props.storage.baseUrl} placeholder="https://…" /></label>

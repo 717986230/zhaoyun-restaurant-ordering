@@ -1,6 +1,6 @@
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { deconstruct, drinkTabs, LANGUAGE_INFO, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs } from "@zhaoyun/domain";
+import { deconstruct, defaultCategoryLabel, drinkTabs, LANGUAGE_INFO, matchesTextOrPinyin, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs } from "@zhaoyun/domain";
 import { InstallOffer } from "./InstallOffer";
 import { RollingNumber } from "../../components/RollingNumber";
 import { CalendarIcon, MoonIcon, PersonIcon, SunIcon } from "../../components/LineIcons";
@@ -18,7 +18,9 @@ import { usePageTurn } from "./usePageTurn";
 import type { TurnDirection } from "./usePageTurn";
 import { g } from "../../app/guest-i18n";
 import type { OrderingState } from "../../app/ordering";
+import { cartKey } from "../../app/cart";
 import type { CartSummary } from "../../app/cart";
+import { useElderMode } from "../../app/useElderMode";
 import type { CustomerAccount } from "../account/useCustomer";
 
 interface Props {
@@ -66,10 +68,14 @@ export const DRINKS_PAGE = NAV_DRINKS;
 export const FAVORITES_PAGE = "__favorites__";
 
 /** A set menu is a dish made of other dishes; nothing else marks one. */
-/** 每日限量: a dish with few portions left today says so, before a guest sets their heart on it. */
+/** 每日限量: a dish with few portions left (or sold out today) says so clearly. */
 const FEW_LEFT = 10;
+function isDishSoldOut(product: Product): boolean {
+  return product.available === false || (product.leftToday !== undefined && product.leftToday !== null && product.leftToday <= 0);
+}
 function FewLeft({ product, language }: { product: Product; language: Language }) {
   const left = product.leftToday ?? null;
+  if (isDishSoldOut(product)) return <span className="few-left sold-out" data-left={0}>{t(language, "soldOutToday")}</span>;
   return left !== null && left > 0 && left <= FEW_LEFT ? <span className="few-left" data-left={left}>{g(language, "fewLeft", { n: left })}</span> : null;
 }
 
@@ -83,16 +89,11 @@ export function isSet(product: Product): boolean {
  * every duration goes through `useReducedMotion` below instead.
  */
 const EASE = [0.2, 0.7, 0.2, 1] as const;
-const DURATION = { backdrop: 0.2, card: 0.32, page: 0.46 };
+const DURATION = { backdrop: 0.2, card: 0.28, page: 0.26 };
 // A page's rows arrive in two steps: a screenful with the page, the rest the
 // moment it has finished turning. "All" is 111 dishes, and building every row
 // at once froze a phone for a third of a second in the middle of the turn.
 const FIRST_ROWS = 14;
-/** The card turns like a card: quick off the mark, settling without a wobble. */
-// ② Flip to reveal: 180° about the Y axis in 0.8 s on cubic-bezier(.3,.7,.2,1);
-// the faces swap at 90° (each hides its back). A tap mid-turn reverses from
-// where the card is, as a tween in motion starts from the current angle.
-const FLIP = { duration: 0.8, ease: [0.3, 0.7, 0.2, 1] } as const;
 
 function localized(names: { zh: string; de: string; en: string }, language: CustomerState["language"]): string {
   return names[language] || names.de || names.en;
@@ -105,16 +106,31 @@ function localized(names: { zh: string; de: string; en: string }, language: Cust
  * photo that cannot load — a tablet offline, a file removed — falls back to the
  * dish's generated artwork, so a row is never an empty grey box.
  */
+const decodedMedia = new Set<string>();
+
 function ProductMedia({ product, size = "feature" }: { product: Product; size?: "feature" | "thumb" }) {
   const media = product.media[0];
+  const imgRef = useRef<HTMLImageElement>(null);
   // Remembered per URL, not per row: the menu first draws from the copy the
   // app ships with and then from the server, and a photo that is replaced
   // gets a new URL — neither may inherit the old one's failure.
-  const [loaded, setLoaded] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties} />;
   const source = media ? restaurantApi.mediaUrl(media.url) : null;
+  const [loaded, setLoaded] = useState<string | null>(() => (source && decodedMedia.has(source) ? source : null));
+  const [failed, setFailed] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!source) return;
+    if (decodedMedia.has(source)) {
+      setLoaded(source);
+      return;
+    }
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      decodedMedia.add(source);
+      setLoaded(source);
+    }
+  }, [source]);
   if (!media || !source || failed === source) return art;
   const className = `${size === "thumb" ? "dish-media dish-media-thumb" : "dish-media"} ${loaded === source ? "loaded" : ""}`;
   if (media.type === "video") {
@@ -131,6 +147,7 @@ function ProductMedia({ product, size = "feature" }: { product: Product; size?: 
     return <video className={`${className} loaded`} src={source} poster={poster} playsInline muted loop autoPlay preload="metadata" onError={() => setFailed(source)} />;
   }
   return <img
+    ref={imgRef}
     className={className}
     src={source}
     alt={size === "thumb" ? "" : product.names.zh || product.names.de}
@@ -138,7 +155,7 @@ function ProductMedia({ product, size = "feature" }: { product: Product; size?: 
     height={size === "thumb" ? 48 : 360}
     loading="lazy"
     decoding="async"
-    onLoad={() => setLoaded(source)}
+    onLoad={() => { decodedMedia.add(source); setLoaded(source); }}
     onError={() => setFailed(source)}
   />;
 }
@@ -268,9 +285,9 @@ function Deconstruction({ product, language, reduceMotion, showing }: { product:
     <ol className="dish-parts">{parts.map((part, index) => <m.li className="dish-part" key={`${part.de}-${index}`}
       // The parts come off the dish as the card turns over, not while it
       // is still face up and they cannot be seen.
-      initial={reduceMotion ? false : { opacity: 0, y: 14, rotateX: -24 }}
-      animate={showing || reduceMotion ? { opacity: 1, y: 0, rotateX: 0 } : { opacity: 0, y: 14, rotateX: -24 }}
-      transition={{ delay: reduceMotion || !showing ? 0 : 0.2 + index * 0.045, duration: reduceMotion ? 0 : 0.34, ease: EASE }}>
+      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+      animate={showing || reduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+      transition={{ delay: reduceMotion || !showing ? 0 : 0.14 + index * 0.035, duration: reduceMotion ? 0 : 0.26, ease: EASE }}>
       <span className="part-index">{String(index + 1).padStart(2, "0")}</span>
       <span className="part-name"><b>{name(part)}</b><small>{second(part)}</small></span>
       {part.allergens.length > 0 && <span className="allergen-list part-allergens">{part.allergens.map((code) => <b className="allergen" key={code} title={allergenLabel(code, language)}>{code}</b>)}</span>}
@@ -379,9 +396,11 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
   const optionsCents = state.detailModifiers.reduce((sum, modifier) => sum + modifier.priceCents, 0);
   const lineCents = (product.priceCents + optionsCents) * state.detailQuantity;
   // 必选: an order the server would reject (a required group left unpicked) is stopped here first.
+  const soldOut = isDishSoldOut(product);
   const missing = ordering.open ? unmetGroup(product, state.detailModifiers) : undefined;
   function addToCart(event: React.MouseEvent) {
     event.stopPropagation();
+    if (soldOut) return;
     if (missing) { dispatch({ type: "toast", message: g(state.language, "modComplete", { name: localized(missing.names, state.language) }) }); return; }
     dispatch({ type: "add-to-cart", productId: product.id, quantity: state.detailQuantity, modifiers: state.detailModifiers });
     dispatch({ type: "toast", message: g(state.language, "added", { name: productName(product, state.language) }) });
@@ -406,19 +425,12 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
     }}>
     {/* Rises toward the guest, tilted back a few degrees, and settles flat. */}
     <m.div className="dish-detail-card" data-detail-id={product.id}
-      style={{ transformPerspective: 1400 }}
-      initial={reduceMotion ? false : { opacity: 0, y: 28, scale: 0.94, rotateX: 9 }}
-      animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
-      exit={{ opacity: 0, y: 16, scale: 0.97, rotateX: 4 }}
-      transition={{ duration: seconds(DURATION.card), ease: EASE }}>
+      initial={reduceMotion ? false : { opacity: 0, y: 26, scale: 0.93 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 14, scale: 0.96 }}
+      transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 28, mass: 0.85 }}>
       <button className="detail-close" aria-label={t(state.language, "close")} onClick={() => dispatch({ type: "close-product" })}>×</button>
-      {/* Mid-turn the card dips back a little, the way a card lifted off a
-          table does; the rotation itself is a spring, so a second tap while
-          it is turning reverses it from where it is instead of jumping. */}
-      <m.div className={`detail-flip-inner ${state.productFlipped ? "flipped" : ""}`}
-        initial={false}
-        animate={{ rotateY: state.productFlipped ? 180 : 0, scale: reduceMotion ? 1 : [1, 0.86, 1] }}
-        transition={reduceMotion ? { duration: 0 } : { rotateY: FLIP, scale: { duration: 0.8, times: [0, 0.45, 1], ease: EASE } }}>
+      <div className={`detail-flip-inner ${state.productFlipped ? "flipped" : ""}`}>
         <section className="detail-face detail-front" aria-label={t(state.language, "flip")} onClick={() => dispatch({ type: "toggle-product-flip" })}>
           <div className="detail-heading">
             <span className="number">{product.sku}</span><span className="cat">{categoryName}</span>
@@ -435,16 +447,17 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
               : <DishOptions product={product} language={state.language} />}
             <SetList product={product} byId={byId} language={state.language} />
             {facts(product).length > 0 && <div className="meta">{facts(product).map((fact) => <span key={fact}>{fact}</span>)}</div>}
+            <p className="detail-flip-cue"><span>{t(state.language, "flipHint")}</span> <span aria-hidden="true">↻</span></p>
           </div>
           <div className="detail-buy">
             <div className="buyline"><span className="buy-price"><strong>{formatPrice(ordering.open ? product.priceCents + optionsCents : product.priceCents, state.language)}</strong><FewLeft product={product} language={state.language} /></span>
-              {ordering.open && <div className="qty" role="group" onClick={(event) => event.stopPropagation()}>
+              {ordering.open && !soldOut && <div className="qty" role="group" onClick={(event) => event.stopPropagation()}>
                 <button type="button" aria-label="−" onClick={() => dispatch({ type: "detail-quantity", quantity: state.detailQuantity - 1 })}>−</button>
                 <span>{state.detailQuantity}</span>
-                <button type="button" aria-label="+" onClick={() => dispatch({ type: "detail-quantity", quantity: state.detailQuantity + 1 })}>+</button>
+                <button type="button" aria-label="+" disabled={product.leftToday != null && state.detailQuantity >= product.leftToday} onClick={() => dispatch({ type: "detail-quantity", quantity: state.detailQuantity + 1 })}>+</button>
               </div>}
             </div>
-            {ordering.open && <button type="button" className="primary add-to-cart" aria-disabled={Boolean(missing)} data-blocked={missing ? "true" : undefined} onClick={addToCart}>{missing ? g(state.language, "modComplete", { name: localized(missing.names, state.language) }) : `${g(state.language, "addToCart")} · ${formatPrice(lineCents, state.language)}`}</button>}
+            {ordering.open && <button type="button" className="primary add-to-cart" disabled={soldOut} aria-disabled={soldOut || Boolean(missing)} data-blocked={!soldOut && missing ? "true" : undefined} onClick={addToCart}>{soldOut ? t(state.language, "soldOutToday") : missing ? g(state.language, "modComplete", { name: localized(missing.names, state.language) }) : `${g(state.language, "addToCart")} · ${formatPrice(lineCents, state.language)}`}</button>}
           </div>
         </section>
         <section className="detail-face detail-back" aria-label={t(state.language, "detailRegion")} onClick={() => dispatch({ type: "toggle-product-flip" })}>
@@ -468,7 +481,7 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
             </dl>
           </div>
         </section>
-      </m.div>
+      </div>
     </m.div>
   </m.div>;
 }
@@ -549,8 +562,9 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
   const visible = (query ? products : onFavorites ? favorites : dishes).filter((product) => {
     const categoryMatch = query || onFavorites || state.category === "ALLE" || state.category === FEATURED_PAGE || state.category === SETS_PAGE
       || (state.category === DRINKS_PAGE ? product.kind === "drink" : product.category === state.category);
-    const text = [product.sku, product.names.zh, product.names.de, product.names.en, product.category, ...Object.values(navLabels[product.category] ?? {})].join(" ").toLowerCase();
-    return categoryMatch && (!query || text.includes(query));
+    const candidates = [product.sku, product.names.zh, product.names.de, product.names.en, product.category, defaultCategoryLabel(product.category, state.language), ...Object.values(navLabels[product.category] ?? {})];
+    const text = candidates.join(" ").toLowerCase();
+    return categoryMatch && (!query || text.includes(query) || matchesTextOrPinyin(query, candidates));
   });
   // The owner's three first, the rest in their usual order: the promotions
   // page, the set menus, everything, then the categories.
@@ -568,11 +582,15 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
   const paging = !query && categories.length > 1;
   const nextPage = paging ? categories[pageIndex + 1] : undefined;
   const prevPage = paging && pageIndex > 0 ? categories[pageIndex - 1] : undefined;
+  const featuredHeading = navLabels[FEATURED_PAGE]?.[state.language]
+    || (featured?.title && (state.language === "zh" || (featured.title !== "今日推荐" && featured.title !== "精选推荐"))
+      ? featured.title
+      : t(state.language, "featuredDefault"));
   const pageName = (category: string) => (category === FEATURED_PAGE
-    ? `✦ ${featured?.title || t(state.language, "featuredDefault")}`
+    ? `✦ ${featuredHeading}`
     : category === FAVORITES_PAGE ? g(state.language, "favoritesPage")
     : navLabels[category]?.[state.language]
-      || (category === SETS_PAGE ? t(state.language, "setsPage") : category === DRINKS_PAGE ? t(state.language, "drinksPage") : category === "ALLE" ? t(state.language, "allCategories") : category));
+      || (category === SETS_PAGE ? t(state.language, "setsPage") : category === DRINKS_PAGE ? t(state.language, "drinksPage") : category === "ALLE" ? t(state.language, "allCategories") : defaultCategoryLabel(category, state.language)));
 
   // A guest's first look this visit is the menu's first tab: the one the
   // owner put first, or the promotions page when they chose none and there
@@ -594,6 +612,7 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories.join("|"), state.category, dispatch]);
 
+  const [elder, toggleElder] = useElderMode();
   const stackRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLElement>(null);
@@ -686,9 +705,9 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
   // from below for the next page and from above for the previous one.
   // Not on the first page the menu opens on: fading in the list a guest came
   // (or reloaded) to read left a ghost of every row over the next half second.
-  const enter = firstPage.current ? false : reduceMotion || turn.current.direction === 0
-    ? { opacity: 0 }
-    : { opacity: 0, y: 70 * turn.current.direction, rotateX: -24 * turn.current.direction, scale: 0.94 };
+  const enter = firstPage.current || reduceMotion || turn.current.direction === 0
+    ? false
+    : { opacity: 0.35, y: 22 * turn.current.direction };
 
   return <section id="menu" className={`screen menu active ${activeProduct ? "detail-open" : ""} ${onFeatured || onSets ? "on-featured" : ""} ${state.searchOpen ? "search-open" : ""}`} data-featured-template={onFeatured ? featured?.template : onSets ? "framed" : undefined}>
     <header className="topbar">
@@ -716,10 +735,9 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
         >{scheme === "dark" ? <SunIcon /> : <MoonIcon />}</button>
         {/* Booking a table, for a guest reading the menu away from one: a glass panel over the menu. */}
         {reservations && !table && <button type="button" id="bookBtn" className="icon-btn guest-toggle" aria-label={g(state.language, "bookTable")} title={g(state.language, "bookTable")} onClick={() => dispatch({ type: "sheet", sheet: "booking" })}><CalendarIcon /></button>}
-        {/* The guest's account; without accounts, the orders this phone placed. */}
-        {account
-          ? <button id="accountBtn" className={`icon-btn guest-toggle ${account.signedIn ? "on" : ""}`} aria-label={g(state.language, "account")} onClick={() => dispatch({ type: "sheet", sheet: "account" })}><PersonIcon /></button>
-          : state.placed.length > 0 && <button id="ordersBtn" className="icon-btn guest-toggle" aria-label={g(state.language, "myOrders")} onClick={() => dispatch({ type: "sheet", sheet: "orders" })}><ReceiptIcon /></button>}
+        {/* Keep My Orders reachable whenever this phone placed an order, even with accounts enabled. */}
+        {state.placed.length > 0 && <button id="ordersBtn" className="icon-btn guest-toggle" aria-label={g(state.language, "myOrders")} title={g(state.language, "myOrders")} onClick={() => dispatch({ type: "sheet", sheet: "orders" })}><ReceiptIcon /></button>}
+        {account && <button id="accountBtn" className={`icon-btn guest-toggle ${account.signedIn ? "on" : ""}`} aria-label={g(state.language, "account")} onClick={() => dispatch({ type: "sheet", sheet: "account" })}><PersonIcon /></button>}
       </div>
     </header>
     <div id="searchBox" className={`search-box ${state.searchOpen ? "open" : ""}`}>
@@ -730,43 +748,68 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
       {categories.map((category) => <button key={category} className={`chip ${category === FEATURED_PAGE ? "chip-featured" : ""} ${category === SETS_PAGE ? "chip-sets" : ""} ${state.category === category ? "on" : ""}`} aria-pressed={state.category === category} onClick={() => turnTo(category)}>{pageName(category)}</button>)}
     </nav>
     <div className="festive-garland" aria-hidden="true" />
+    <div className="menu-mode-bar">
+      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
+        {elder ? `Aa · ${t(state.language, "standardMode")}` : `Aa · ${t(state.language, "elderMode")}`}
+      </button>
+    </div>
     {/* Behind an open dish the list only shows through, dimmed: out of reach of taps, the keyboard and screen readers. */}
     <div id="stack" ref={stackRef} className="stack" inert={Boolean(activeProduct)}>
       <div ref={sheetRef} className="page-sheet">
         {prevPage && <p className="page-hint page-hint-prev" aria-hidden="true"><i /><span className="page-hint-idle">↑ {t(state.language, "prevPage")} · {pageName(prevPage)}</span><span className="page-hint-armed">{t(state.language, "releaseToTurn")} · {pageName(prevPage)}</span></p>}
         <m.div key={`${state.category}|${query}`} className={`stack-page ${turn.current.direction ? "turned" : ""}`}
           initial={enter}
-          animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : DURATION.page, ease: EASE }}>
-          {onFeatured && featured ? <FeaturedPage title={featured.title || t(state.language, "featuredDefault")} eyebrow={t(state.language, "featuredEyebrow")} template={featured.template} products={featured.products} byId={byId} language={state.language} onOpen={(productId) => dispatch({ type: "open-product", productId })} />
+          {onFeatured && featured ? <FeaturedPage title={featuredHeading} eyebrow={t(state.language, "featuredEyebrow")} template={featured.template} products={featured.products} byId={byId} language={state.language} onOpen={(productId) => dispatch({ type: "open-product", productId })} />
             : onSets ? <FeaturedPage title={t(state.language, "setsPage")} eyebrow={t(state.language, "setsEyebrow")} template="framed" products={sets} byId={byId} language={state.language} onOpen={(productId) => dispatch({ type: "open-product", productId })} />
-            : visible.length ? visible.slice(0, rowLimit).map((product, index) =>
-              <article key={product.id} className={`dish-card ${product.id === state.activeProductId ? "selected" : ""}`} data-id={product.id} style={index < 12 ? { "--row": index } as React.CSSProperties : undefined} onClick={() => dispatch({ type: "open-product", productId: product.id })}>
-            <div className="summary">
-              <DishPicture product={product} byId={byId} size="thumb" />
-              {/* The code sits on its own small line above the name: drink
-                  codes like BEER-NONALC are far wider than R1, and in a
-                  column of their own they ran into the name. */}
-              <div className="row-text">
-                <span className="number">{product.sku}</span>
-                <h3>{productName(product, state.language)}</h3>
-                {secondaryName(product, state.language) && <p>{secondaryName(product, state.language)}</p>}
-                <FewLeft product={product} language={state.language} />
-              </div>
-              {/* A menu without prices sends a guest into every dish to find one. */}
-              <span className="row-price">{formatPrice(product.priceCents, state.language)}</span>
-              {/* One tap from the list to the cart; options are chosen on the card. */}
-              {ordering.open && <button type="button" className="quick-add" aria-label={`${g(state.language, "addToCart")}: ${productName(product, state.language)}`}
+            : visible.length ? visible.slice(0, rowLimit).map((product, index, shownRows) => {
+              const showDivider = (state.category === "ALLE" || Boolean(query)) && !onFavorites && (index === 0 || shownRows[index - 1]?.category !== product.category);
+              const plainKey = cartKey(product.id, []);
+              const plainCount = state.cart[plainKey]?.quantity ?? 0;
+              const soldOut = isDishSoldOut(product);
+              const atLimit = soldOut || (product.leftToday != null && (inCart.get(product.id) ?? 0) >= product.leftToday);
+              const quickAddButton = ordering.open && !soldOut && <button type="button" className="quick-add" disabled={atLimit} aria-label={`${g(state.language, "addToCart")}: ${productName(product, state.language)}`}
                 onClick={(event) => {
                   event.stopPropagation();
+                  if (atLimit) return;
                   // A 必选 group can't be answered from the list, so open the card to choose.
                   if (unmetGroup(product, [])) { dispatch({ type: "open-product", productId: product.id }); return; }
                   flyToCart(event.currentTarget);
                   dispatch({ type: "add-to-cart", productId: product.id, quantity: 1, modifiers: [] });
                   dispatch({ type: "toast", message: g(state.language, "added", { name: productName(product, state.language) }) });
-                }}>+{inCart.get(product.id) ? <b className="quick-add-count" aria-hidden="true">{inCart.get(product.id)}</b> : null}</button>}
-            </div>
-          </article>) : query && products.length
+                }}>+{inCart.get(product.id) ? <b className="quick-add-count" aria-hidden="true">{inCart.get(product.id)}</b> : null}</button>;
+              const level = product.details.level?.trim();
+              return <Fragment key={product.id}>
+                {showDivider && <div className="cat-divider"><span>{pageName(product.category)}</span></div>}
+                <article className={`dish-card ${product.id === state.activeProductId ? "selected" : ""}`} data-id={product.id} style={index < 12 ? { "--row": index } as React.CSSProperties : undefined} onClick={() => dispatch({ type: "open-product", productId: product.id })}>
+                  <div className="summary">
+                    <DishPicture product={product} byId={byId} size="thumb" />
+                    {/* The code sits on its own small line above the name: drink
+                        codes like BEER-NONALC are far wider than R1, and in a
+                        column of their own they ran into the name. */}
+                    <div className="row-text">
+                      <span className="number">{product.sku}</span>
+                      <h3>{productName(product, state.language)}</h3>
+                      {secondaryName(product, state.language) && <p>{secondaryName(product, state.language)}</p>}
+                      {(level || soldOut || (product.leftToday !== undefined && product.leftToday !== null && product.leftToday > 0 && product.leftToday <= FEW_LEFT)) && <div className="row-tags">
+                        {level && <span className="row-tag">{level}</span>}
+                        <FewLeft product={product} language={state.language} />
+                      </div>}
+                    </div>
+                    {/* A menu without prices sends a guest into every dish to find one. */}
+                    <span className="row-price">{formatPrice(product.priceCents, state.language)}</span>
+                    {/* One tap from the list to the cart; options are chosen on the card. */}
+                    {ordering.open && (plainCount > 0 && !unmetGroup(product, [])
+                      ? <div className="quick-actions" onClick={(event) => event.stopPropagation()}>
+                        {quickAddButton}
+                        <button type="button" className="quick-sub" aria-label="−" onClick={() => dispatch({ type: "cart-quantity", key: plainKey, quantity: plainCount - 1 })}>−</button>
+                      </div>
+                      : quickAddButton)}
+                  </div>
+                </article>
+              </Fragment>;
+            }) : query && products.length
             // A search that found nothing says what was looked for and offers the way back.
             ? <div className="empty search-empty">
               <strong>{t(state.language, "noResults").replace("{query}", () => state.query.trim())}</strong>
@@ -790,11 +833,11 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
       <b><RollingNumber text={String(cart.count)} value={cart.count} /></b><span>{g(state.language, "cart")}</span><em><RollingNumber text={formatPrice(cart.totalCents, state.language)} value={cart.totalCents} /></em>
       <svg className="cartbar-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5" /></svg>
     </button>}
-    {/* Calling a waiter to the table this phone scanned: in the other bottom
-        corner from "back to top", above the cart when there is one. */}
-    {table && !activeProduct && <button type="button" id="callBtn" className={`call-waiter ${ordering.open && cart.count > 0 ? "above-cart" : ""}`}
+    {/* Calling a waiter to the table this phone scanned: a compact pill in the
+        bottom-right corner, stepping above "back to top" and the cart bar. */}
+    {table && !activeProduct && <button type="button" id="callBtn" className={`call-waiter ${ordering.open && cart.count > 0 ? "above-cart" : ""} ${farDown ? "above-top" : ""}`}
       aria-label={g(state.language, "callButton")} title={g(state.language, "callButton")}
-      onClick={() => dispatch({ type: "sheet", sheet: "service" })}><BellIcon /></button>}
+      onClick={() => dispatch({ type: "sheet", sheet: "service" })}><BellIcon /><span>{g(state.language, "callPill")}</span></button>}
     <button
       type="button"
       className={`to-top ${farDown && !activeProduct ? "on" : ""} ${ordering.open && cart.count > 0 ? "above-cart" : ""}`}

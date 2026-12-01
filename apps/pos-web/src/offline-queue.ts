@@ -21,12 +21,43 @@ export interface QueuedOrder extends CreateOrderCommand {
   count: number;
   /** When it first failed to send, epoch ms — oldest goes out first. */
   queuedAt: number;
+  /** Which waiter queued this order, so another waiter's session does not send it under their own name. */
+  staffId?: string;
 }
 
 type Reader = Pick<Storage, "getItem">;
 type Writer = Pick<Storage, "setItem">;
 
 export const OUTBOX_KEY = "zy_pos_outbox";
+export const DROPPED_KEY = "zy_pos_dropped";
+
+export interface DroppedOrder {
+  clientRequestId: string;
+  table: string;
+  count: number;
+  reason: string;
+  droppedAt: number;
+}
+
+export function readDropped(store: Reader): DroppedOrder[] {
+  try {
+    const raw: unknown = JSON.parse(store.getItem(DROPPED_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((e): e is DroppedOrder => Boolean(e) && typeof (e as DroppedOrder).clientRequestId === "string") : [];
+  } catch { return []; }
+}
+
+export function recordDropped(store: Reader & Writer, order: QueuedOrder, reason: string): DroppedOrder[] {
+  const list = readDropped(store).filter((entry) => entry.clientRequestId !== order.clientRequestId);
+  list.push({ clientRequestId: order.clientRequestId, table: order.table, count: order.count, reason, droppedAt: Date.now() });
+  try { store.setItem(DROPPED_KEY, JSON.stringify(list.slice(-10))); } catch { /* not kept */ }
+  return list;
+}
+
+export function dismissDropped(store: Reader & Writer, clientRequestId?: string): DroppedOrder[] {
+  const next = clientRequestId ? readDropped(store).filter((entry) => entry.clientRequestId !== clientRequestId) : [];
+  try { store.setItem(DROPPED_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+  return next;
+}
 
 function isQueuedOrder(value: unknown): value is QueuedOrder {
   if (!value || typeof value !== "object") return false;
@@ -94,8 +125,10 @@ export async function flushOutbox(
   store: Reader & Writer,
   send: (command: CreateOrderCommand) => Promise<unknown>,
   report: (outcome: FlushOutcome) => void,
+  canFlush: (order: QueuedOrder) => boolean = () => true,
 ): Promise<void> {
   for (const order of readOutbox(store)) {
+    if (!canFlush(order)) continue;
     try {
       await send({ clientRequestId: order.clientRequestId, table: order.table, note: order.note, items: order.items });
       resolve(store, order.clientRequestId);

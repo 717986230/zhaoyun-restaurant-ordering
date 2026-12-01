@@ -11,6 +11,9 @@ const basePath = process.env.VITE_BASE_PATH || "/";
 
 export default defineConfig({
   base: basePath.endsWith("/") ? basePath : `${basePath}/`,
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.VITE_APP_VERSION || process.env.VERSION || process.env.GITHUB_SHA || "dev")
+  },
   plugins: [react(), {
     // dist/web/_headers: the Worker's static assets are served with the app's security headers.
     name: "zhaoyun-web-headers",

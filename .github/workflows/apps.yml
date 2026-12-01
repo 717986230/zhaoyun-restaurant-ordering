@@ -1,0 +1,81 @@
+name: Build Desktop & Android Apps
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'tests/**', 'migrations/**', '*.md']
+  workflow_dispatch:
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Build Desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            cmd: npm run dist:mac
+            artifact: chiri-kitchen-desktop-macos
+            files: desktop/dist/*.dmg
+          - os: windows-latest
+            cmd: npm run dist:win
+            artifact: chiri-kitchen-desktop-windows
+            files: desktop/dist/*.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install root dependencies
+        run: npm ci
+      - name: Bundle standalone print bridge into desktop app
+        env:
+          BRIDGE_OUT_DIR: desktop
+        run: npx vite build -c vite.bridge.config.js
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+      - name: Package desktop installer
+        working-directory: desktop
+        run: ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          retention-days: 30
+
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build Android debug APK
+        env:
+          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          echo "ANDROID_VERSION_CODE=$((100 + ${GITHUB_RUN_NUMBER:-1}))" >> "$GITHUB_ENV"
+          npm run android:debug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chiri-kitchen-pos-android
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 30

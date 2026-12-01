@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from "react";
 import { ALLERGENS } from "../../../../../src/allergens.js";
 import { TAG_COLORS } from "../../../../../src/tag-colors.js";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product, ProductMedia, VatPercent } from "@zhaoyun/domain";
+import { matchesTextOrPinyin } from "@zhaoyun/domain";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import type { ProductFilter } from "../../app/types";
 import { formatMoney, useI18n } from "../../app/i18n";
@@ -20,8 +21,8 @@ interface Props {
   /** `dailyLimit` only when it changed (每日限量): portions a day, or null for no limit. */
   onSave: (input: AdminProductInput, id: string | null, media: File | null, dailyLimit?: number | null) => Promise<boolean>;
   /** One change (改价 / 上架 / 有货) resent for several dishes at once. */
-  onBulkSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onBulkSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void>;
+  onDelete: (id: string) => Promise<boolean | void>;
   onRefresh: () => Promise<void>;
   onDuplicate: (id: string) => Promise<void>;
   /** The dishes on the promotions page. */
@@ -394,12 +395,15 @@ export function CatalogPanel(props: Props) {
   const [order, setOrder] = useState<Product[]>([]);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [sortError, setSortError] = useState("");
+  const [catalogQuery, setCatalogQuery] = useState("");
   const productIndex = useMemo(() => new Map(props.products.map((item) => [item.id, item])), [props.products]);
   // A set shows its dishes' pictures, so only a dish of its own can be missing one.
   const missingPhoto = (product: Product) => !product.bundleItems?.length && !product.media.length;
   const missingCount = props.products.filter(missingPhoto).length;
-  const rows = props.products.filter((product) => props.filter === "all"
-    || (props.filter === "sets" ? Boolean(product.bundleItems?.length) : props.filter === "nophoto" ? missingPhoto(product) : product.kind === props.filter));
+  const queryNeedle = catalogQuery.trim().toLowerCase();
+  const rows = props.products.filter((product) => (props.filter === "all"
+    || (props.filter === "sets" ? Boolean(product.bundleItems?.length) : props.filter === "nophoto" ? missingPhoto(product) : product.kind === props.filter))
+    && matchesTextOrPinyin(queryNeedle, [product.sku, product.category, product.names.zh, product.names.de, product.names.en]));
   const kindLabels: Record<Product["kind"], string> = { food: t("kindFood"), drink: t("kindDrink"), sushi: t("kindSushi") };
   const stationOptions: Array<[AdminProductInput["printStation"], string]> = [
     ["kitchen", t("stationKitchen")], ["bar", t("stationBar")], ["sushi", t("stationSushi")], ["front", t("stationFront")]
@@ -449,7 +453,7 @@ export function CatalogPanel(props: Props) {
     if (!priceValue.trim() || !Number.isFinite(value) || value === 0) { setBatchError(t("batchPriceInvalid")); return; }
     if (!selected.size || !window.confirm(t("batchConfirm", { n: selected.size }))) return;
     setBatchError("");
-    void props.onBulkSave(selectedUpdates((input, product) => { input.price = nextPriceCents(product.priceCents, priceMode, value) / 100; })).then(() => setPriceValue(""));
+    void props.onBulkSave(selectedUpdates((input, product) => { input.price = nextPriceCents(product.priceCents, priceMode, value) / 100; })).then((ok) => { if (ok !== false) setPriceValue(""); });
   }
 
   function enterSort() {
@@ -489,7 +493,7 @@ export function CatalogPanel(props: Props) {
     const updates = order.flatMap((dish, index) => dish.sortOrder === index ? [] : [{ id: dish.id, input: { ...productToInput(dish), sortOrder: index } }]);
     if (!updates.length) { setSortError(t("sortUnchanged")); return; }
     setSortError("");
-    void props.onBulkSave(updates).then(() => setSortMode(false));
+    void props.onBulkSave(updates).then((ok) => { if (ok !== false) setSortMode(false); });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -559,24 +563,24 @@ export function CatalogPanel(props: Props) {
       </div>
       
       <label><span>{t("fieldDescription")}</span><textarea name="description" rows={3} defaultValue={product?.description ?? ""} /></label>
-      <label><span>{t("fieldIngredients")}</span><input name="ingredients" defaultValue={product?.details.ingredients ?? ""} /></label>
-      <div className="field-grid three"><label><span>{t("fieldTime")}</span><input name="time" defaultValue={product?.details.time ?? ""} /></label><label><span>{t("fieldPortion")}</span><input name="people" defaultValue={product?.details.people ?? ""} /></label><label><span>{t("fieldLevel")}</span><input name="level" defaultValue={product?.details.level ?? ""} /></label></div>
       <fieldset className="allergen-picker"><legend>{t("fieldAllergens")}</legend>{ALLERGENS.map((allergen) => <label key={allergen.code}><input type="checkbox" name="allergens" value={allergen.code} defaultChecked={product?.allergens.includes(allergen.code) ?? false} /><span><b>{allergen.code}</b> {language === "zh" ? allergen.zh : allergen.de}</span></label>)}</fieldset>
-      <fieldset className="tag-colour-picker"><legend>{t("fieldTagColour")}</legend>
-        <label className="tag-colour-none"><input type="radio" name="tagColor" value="" defaultChecked={!product?.tagColor} /><span>{t("tagColourNone")}</span></label>
-        {TAG_COLORS.map((colour) => <label key={colour} className="tag-colour-swatch" style={{ "--swatch": colour } as CSSProperties}>
-          <input type="radio" name="tagColor" value={colour} defaultChecked={product?.tagColor === colour} /><span aria-hidden="true" /></label>)}
-      </fieldset>
       <MediaField current={product?.media?.[0] ?? null} mediaUrl={props.mediaUrl} />
       <div className="switch-row"><label><input type="checkbox" name="available" defaultChecked={product?.available ?? true} /><span>{t("fieldAvailable")}</span></label><label><input type="checkbox" name="published" defaultChecked={product?.published ?? true} /><span>{t("fieldPublished")}</span></label></div>
       <label className="daily-limit"><span>{t("fieldDailyLimit")}</span><input name="dailyLimit" id="dailyLimit" type="number" min="1" max="9999" step="1" inputMode="numeric" defaultValue={product?.dailyLimit ?? ""} placeholder={t("dailyLimitNone")} />
         {product?.leftToday !== undefined && product?.leftToday !== null ? <small className="settings-hint">{t("dailyLimitToday", { n: product.leftToday })}</small> : null}</label>
       <ModifierFieldset product={product} />
       <BundleFieldset product={product} products={props.products} mediaUrl={props.mediaUrl} />
-      {/* What a restaurant rarely touches: numbering, printing and tax. Folded
+      {/* What a restaurant rarely touches: details, colour tag, numbering and printing. Folded
           away so the form is the dish, not the plumbing. */}
       <details className="form-advanced">
         <summary>{t("advanced")}</summary>
+        <label><span>{t("fieldIngredients")}</span><input name="ingredients" defaultValue={product?.details.ingredients ?? ""} /></label>
+        <div className="field-grid three"><label><span>{t("fieldTime")}</span><input name="time" defaultValue={product?.details.time ?? ""} /></label><label><span>{t("fieldPortion")}</span><input name="people" defaultValue={product?.details.people ?? ""} /></label><label><span>{t("fieldLevel")}</span><input name="level" defaultValue={product?.details.level ?? ""} /></label></div>
+        <fieldset className="tag-colour-picker"><legend>{t("fieldTagColour")}</legend>
+          <label className="tag-colour-none"><input type="radio" name="tagColor" value="" defaultChecked={!product?.tagColor} /><span>{t("tagColourNone")}</span></label>
+          {TAG_COLORS.map((colour) => <label key={colour} className="tag-colour-swatch" style={{ "--swatch": colour } as CSSProperties}>
+            <input type="radio" name="tagColor" value={colour} defaultChecked={product?.tagColor === colour} /><span aria-hidden="true" /></label>)}
+        </fieldset>
         <div className="field-grid three">
           <label><span>{t("fieldSku")}</span><input name="sku" defaultValue={product?.sku ?? ""} placeholder={t("fieldSkuHint")} /></label>
           <label><span>{t("fieldPrintTarget")}</span><select name="printTarget" defaultValue={printTargetValue(product, props.printers)}>
@@ -585,7 +589,7 @@ export function CatalogPanel(props: Props) {
           </select></label>
         </div>
       </details>
-      {product && <button type="button" className="danger-action" onClick={() => { if (window.confirm(t("confirmDelete"))) void props.onDelete(product.id).then(() => setEditorOpen(false)); }}>{t("deleteProduct")}</button>}
+      {product && <button type="button" className="danger-action" onClick={() => { if (window.confirm(t("confirmDelete"))) void props.onDelete(product.id).then((ok) => { if (ok !== false) setEditorOpen(false); }); }}>{t("deleteProduct")}</button>}
       {/* Save stays in reach at the foot of the form, however long a set's
           editor runs; delete is at the end of the form, out of the way. */}
       <div className="editor-actions">
@@ -629,6 +633,7 @@ export function CatalogPanel(props: Props) {
       <div className="filter-tabs">{(["all", "sets", "food", "drink", "sushi"] as const).map((value) => <button key={value} className={props.filter === value ? "active" : ""} onClick={() => props.onFilter(value as ProductFilter)}>{value === "all" ? t("filterAll") : value === "sets" ? t("filterSets") : kindLabels[value]}</button>)}
         {/* Only while some dish has no picture: the guests see a drawn mark in its place. */}
         {(missingCount > 0 || props.filter === "nophoto") && <button id="filterNoPhoto" className={props.filter === "nophoto" ? "active" : ""} onClick={() => props.onFilter("nophoto")}>{t("filterNoPhoto", { count: missingCount })}</button>}</div>
+      <input type="search" className="bundle-search catalog-search" value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder={t("bundleSearch")} aria-label={t("bundleSearch")} />
       {batchMode && <div className="batch-bar">
         <div className="batch-select">
           <span className="batch-count">{t("batchSelected", { n: selected.size })}</span>

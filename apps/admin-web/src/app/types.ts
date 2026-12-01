@@ -1,8 +1,8 @@
-import type { PosStaffActivity, ApiAccount, ApiBill, ApiDeliveryOrder, ApiDiscoveredPrinter, ApiOrder, ApiPrintBridge, ApiPrintJob, ApiPrintQueue, ApiServiceRequest, ApiSettings } from "@zhaoyun/contracts";
+import type { PosStaffActivity, ApiAccount, ApiBill, ApiDeliveryOrder, ApiDiscoveredPrinter, ApiOrder, ApiPrintBridge, ApiPrintJob, ApiPrintQueue, ApiServiceRequest, ApiSettings, ApiToday } from "@zhaoyun/contracts";
 import type { AuditEntry, RestaurantTable, StaffRole, TableOverview } from "@zhaoyun/api-client";
 import type { DiscoveredPrinter, PrinterProfile, Product } from "@zhaoyun/domain";
 
-export type AdminTab = "catalog" | "stock" | "board" | "tables" | "reservations" | "waitlist" | "delivery" | "reports" | "orders" | "promos" | "roster" | "printers" | "guests" | "members" | "casts" | "system" | "links" | "today";
+export type AdminTab = "catalog" | "stock" | "board" | "tables" | "reservations" | "delivery" | "reports" | "orders" | "promos" | "printers" | "members" | "system" | "links" | "today";
 /** "sets" is every dish that packages others, whatever its kind; "nophoto" every dish (not set) with no picture or video. */
 export type ProductFilter = "all" | "food" | "drink" | "sushi" | "sets" | "nophoto";
 
@@ -43,6 +43,8 @@ export interface AdminState {
   bill: ApiBill | null;
   tables: RestaurantTable[];
   tableOverview: TableOverview[];
+  /** Today's reservations for table-tile badges. */
+  todayBookings: ApiToday["bookings"];
   /** The waiters as the floor has them now; the manager's view only. */
   staffActivity: PosStaffActivity[];
   boardBusy: boolean;

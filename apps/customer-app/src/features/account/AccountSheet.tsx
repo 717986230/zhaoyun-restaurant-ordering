@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiBirthday, ApiMenuSettings } from "@zhaoyun/contracts";
 import { ApiError } from "@zhaoyun/api-client";
@@ -10,6 +10,8 @@ import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
 import type { OrderingState } from "../../app/ordering";
 import { Sheet } from "../../components/Sheet";
+import { COUNTRY_DIAL_CODES, validateEmailOnly, validateMobileOnly } from "../../app/contactInput";
+import { useElderMode } from "../../app/useElderMode";
 import type { CustomerAccount } from "./useCustomer";
 import { MemberBadge } from "./MemberBadge";
 import { useTierEntry } from "./useTierEntry";
@@ -28,7 +30,7 @@ interface Props {
   signupPoints: number;
 }
 
-const PASSWORD_MIN = 8;
+const PASSWORD_MIN = 6;
 
 type Language = CustomerState["language"];
 
@@ -78,6 +80,9 @@ function message(language: CustomerState["language"], error: unknown): string {
   if (error.code === "EMAIL_TAKEN") return g(language, "emailTaken");
   if (error.code === "ACCOUNTS_OFF") return g(language, "accountsOff");
   if (error.code === "BAD_LOGIN") return g(language, "loginInvalid");
+  if (error.code === "BAD_EMAIL") return g(language, "emailInvalid");
+  if (error.code === "BAD_PHONE") return g(language, "phoneInvalid");
+  if (error.code === "CONTACT_REQUIRED") return g(language, "contactRequired");
   if (error.code === "NOT_MOBILE") return g(language, "phoneNotMobile");
   if (error.status === 401) return g(language, "wrongLogin");
   if (error.status === 429) return g(language, "tooManyTries");
@@ -85,27 +90,119 @@ function message(language: CustomerState["language"], error: unknown): string {
   return g(language, "accountFailed");
 }
 
+function splitDialCode(phone: string): { dialCode: string; local: string } {
+  const clean = phone.trim();
+  if (!clean.startsWith("+")) return { dialCode: "43", local: clean };
+  const digits = clean.slice(1);
+  const sorted = [...COUNTRY_DIAL_CODES].sort((a, b) => b.code.length - a.code.length);
+  const match = sorted.find((entry) => digits.startsWith(entry.code));
+  if (match) return { dialCode: match.code, local: digits.slice(match.code.length) };
+  return { dialCode: "43", local: clean };
+}
+
+function validateSeparatedContacts(
+  language: Language,
+  phoneRaw: string,
+  dialCode: string,
+  emailRaw: string
+): { ok: true; phone: string; email: string } | { ok: false; error: string } {
+  const hasPhone = phoneRaw.trim().length > 0;
+  const hasEmail = emailRaw.trim().length > 0;
+  if (!hasPhone && !hasEmail) return { ok: false, error: g(language, "contactRequired") };
+  let phone = "";
+  if (hasPhone) {
+    const mobile = validateMobileOnly(phoneRaw, dialCode);
+    if (!mobile.ok) {
+      return { ok: false, error: g(language, mobile.reason === "NOT_MOBILE" ? "phoneNotMobile" : "phoneInvalid") };
+    }
+    phone = mobile.e164;
+  }
+  let email = "";
+  if (hasEmail) {
+    const mail = validateEmailOnly(emailRaw);
+    if (!mail.ok) return { ok: false, error: g(language, "emailInvalid") };
+    email = mail.value;
+  }
+  return { ok: true, phone, email };
+}
+
+function ContactFields({
+  language,
+  dialCode,
+  phone,
+  email,
+  onDialCode,
+  onPhone,
+  onEmail,
+  emailAutoComplete = "email"
+}: {
+  language: Language;
+  dialCode: string;
+  phone: string;
+  email: string;
+  onDialCode: (next: string) => void;
+  onPhone: (next: string) => void;
+  onEmail: (next: string) => void;
+  emailAutoComplete?: string;
+}) {
+  return <>
+    <p className="cart-hint">{g(language, "contactEitherHint")}</p>
+    <label>{g(language, "phone")}
+      <div className="phone-input-group">
+        <select className="dial-code-select" aria-label={g(language, "dialCode")} value={dialCode} onChange={(event) => onDialCode(event.target.value)}>
+          {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
+        </select>
+        <input name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="0660 1234567" value={phone} onChange={(event) => onPhone(event.target.value)} />
+      </div>
+    </label>
+    <label>{g(language, "email")}
+      <input name="email" type="email" autoComplete={emailAutoComplete} autoCapitalize="none" spellCheck={false} placeholder="name@example.com" value={email} onChange={(event) => onEmail(event.target.value)} />
+    </label>
+  </>;
+}
+
 function SignInForm({ language, account, restaurantName, signupPoints }: { language: Language; account: CustomerAccount; restaurantName: string; signupPoints: number }) {
+  const [elder, toggleElder] = useElderMode();
   const [mode, setMode] = useState<"sign-in" | "register">("sign-in");
+  const [dialCode, setDialCode] = useState("43");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const registering = mode === "register";
+  const tooShort = registering && password.length > 0 && password.length < PASSWORD_MIN;
   const mismatch = registering && repeat.length > 0 && password !== repeat;
-  // An email or a mobile number: the server says which, and what is wrong with it.
-  const ready = email.trim().length >= 3 && (registering ? password.length >= PASSWORD_MIN && password === repeat : password.length > 0);
+  const ready = (phone.trim().length > 0 || email.trim().length > 0) && password.length > 0 && (!registering || repeat.length > 0);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!ready || busy) return;
+    if (busy) return;
+    const contacts = validateSeparatedContacts(language, phone, dialCode, email);
+    if (!contacts.ok) {
+      setError(contacts.error);
+      return;
+    }
+    if (registering && password.length < PASSWORD_MIN) {
+      setError(g(language, "passwordTooShort", { n: PASSWORD_MIN }));
+      return;
+    }
+    if (registering && password !== repeat) {
+      setError(g(language, "passwordMismatch"));
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      if (registering) await account.register({ email: email.trim(), password, ...(name.trim() ? { name: name.trim() } : {}) });
-      else await account.signIn(email.trim(), password);
+      const loginPayload = {
+        ...(contacts.phone ? { phone: contacts.phone } : {}),
+        ...(contacts.email ? { email: contacts.email } : {})
+      };
+      if (registering) await account.register({ ...loginPayload, password, ...(name.trim() ? { name: name.trim() } : {}) });
+      else await account.signIn(loginPayload, password);
     } catch (failure) {
       setError(message(language, failure));
     } finally {
@@ -114,19 +211,37 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
   }
 
   return <form className="guest-form" onSubmit={submit}>
+    <div className="sheet-mode-row">
+      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
+        {elder ? `Aa · ${g(language, "standardMode")}` : `Aa · ${g(language, "elderMode")}`}
+      </button>
+    </div>
     <p className="sheet-lead">{g(language, "signInLead")}</p>
     {/* What signing up brings. */}
     {signupPoints > 0 ? <p className="signup-bonus" id="signupBonusHint">{g(language, "signupBonusHint", { n: signupPoints })}</p> : null}
     <div className="segmented" role="tablist">
-      <button type="button" role="tab" aria-selected={!registering} className={!registering ? "on" : ""} onClick={() => setMode("sign-in")}>{g(language, "signIn")}</button>
-      <button type="button" role="tab" aria-selected={registering} className={registering ? "on" : ""} onClick={() => setMode("register")}>{g(language, "register")}</button>
+      <button type="button" role="tab" aria-selected={!registering} className={!registering ? "on" : ""} onClick={() => { setMode("sign-in"); setError(""); }}>{g(language, "signIn")}</button>
+      <button type="button" role="tab" aria-selected={registering} className={registering ? "on" : ""} onClick={() => { setMode("register"); setError(""); }}>{g(language, "register")}</button>
     </div>
-    <label>{g(language, "login")}<input name="email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="0660 1234567 / name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-    {registering && <label>{g(language, "name")}<input name="name" autoComplete="nickname" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    <ContactFields
+      language={language}
+      dialCode={dialCode}
+      phone={phone}
+      email={email}
+      onDialCode={(next) => { setDialCode(next); if (error) setError(""); }}
+      onPhone={(next) => { setPhone(next); if (error) setError(""); }}
+      onEmail={(next) => { setEmail(next); if (error) setError(""); }}
+      emailAutoComplete={registering ? "email" : "username"}
+    />
+    {registering && !elder && <label>{g(language, "name")}<input name="name" autoComplete="nickname" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>}
     <label>{g(language, "password")}{registering && <small> · {g(language, "passwordHint")}</small>}
-      <input name="password" type="password" autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} required />
+      <div className="password-input-wrap">
+        <input name="password" type={showPassword ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} required />
+        <button type="button" className="password-toggle" aria-pressed={showPassword} aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((on) => !on)}>{showPassword ? "🙈" : "👁"}</button>
+      </div>
     </label>
-    {registering && <label>{g(language, "passwordRepeat")}<input name="password-repeat" type="password" autoComplete="new-password" value={repeat} onChange={(event) => setRepeat(event.target.value)} required /></label>}
+    {registering && <label>{g(language, "passwordRepeat")}<input name="password-repeat" type={showPassword ? "text" : "password"} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} required /></label>}
+    {tooShort && <p className="cart-error">{g(language, "passwordTooShort", { n: PASSWORD_MIN })}</p>}
     {mismatch && <p className="cart-error">{g(language, "passwordMismatch")}</p>}
     {error && <p className="cart-error" role="alert">{error}</p>}
     <button type="submit" className="primary" disabled={!ready || busy}>{busy ? "…" : g(language, registering ? "register" : "signIn")}</button>
@@ -138,6 +253,7 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
 
 function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName }: Props) {
   const language = state.language;
+  const [elder, toggleElder] = useElderMode();
   const customer = account.customer!;
   const byId = new Map(products.map((product) => [product.id, product]));
   const rewards = (loyalty?.rewards ?? []).flatMap((reward) => {
@@ -156,61 +272,124 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     try {
       const { birthday } = await restaurantApi.setCustomerBirthday(bMonth, bDay);
       setSaved(birthday);
+      account.refresh();
       dispatch({ type: "toast", message: g(language, "birthdaySaved") });
     } catch (error) {
-      dispatch({ type: "toast", message: error instanceof ApiError ? error.message : g(language, "birthdaySaved") });
+      dispatch({ type: "toast", message: message(language, error) });
+    }
+  }
+  async function clearBirthday() {
+    try {
+      await restaurantApi.clearCustomerBirthday();
+      setSaved(null);
+      setBMonth(0);
+      setBDay(0);
+      account.refresh();
+      dispatch({ type: "toast", message: g(language, "birthdayCleared") });
+    } catch (error) {
+      dispatch({ type: "toast", message: message(language, error) });
     }
   }
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB");
 
   function redeem(product: Product, points: number) {
+    if (product.available === false || (product.leftToday != null && product.leftToday <= 0)) {
+      dispatch({ type: "toast", message: t(language, "soldOutToday") });
+      return;
+    }
+    const needsOptions = (product.modifiers ?? []).some((group) => Math.max(0, Math.trunc(Number(group.min) || 0)) > 0);
+    if (needsOptions) {
+      dispatch({ type: "sheet", sheet: null });
+      dispatch({ type: "open-product", productId: product.id });
+      return;
+    }
     dispatch({ type: "add-to-cart", productId: product.id, quantity: 1, modifiers: [], reward: true });
     dispatch({ type: "toast", message: g(language, "rewardAdded", { name: productName(product, language), points }) });
     dispatch({ type: "sheet", sheet: "cart" });
   }
 
+  const [showQr, setShowQr] = useState(() => elder);
+  const [qrSrc, setQrSrc] = useState("");
+  useEffect(() => {
+    if (elder) setShowQr(true);
+  }, [elder]);
+  useEffect(() => {
+    setQrSrc("");
+    if (!showQr) return;
+    let current = true;
+    void import("qrcode").then(({ default: QRCode }) =>
+      QRCode.toString(`ZYMEM:${customer.id}`, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#000000", light: "#ffffff" } })
+    ).then((svg) => {
+      if (current) setQrSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [showQr, customer.id]);
+
   const tierLevel = customer.membership?.tierLevel ?? 0;
   const visual = memberTierVisual(tierLevel);
   const { entering, muted, toggleMuted } = useTierEntry(visual?.theme ?? null);
+  const realEmail = customer.email.includes("@") ? customer.email : "";
+  const phoneNumber = customer.phone || (!customer.email.includes("@") ? customer.email : "");
+  const displayName = customer.name || (realEmail ? realEmail.split("@")[0] : phoneNumber) || customer.email;
 
   return <div
     className={`guest-account${visual ? " member-themed" : ""}${visual?.skin ? ` tier-skin-${visual.skin}` : ""}${entering ? " tier-entering" : ""}`}
     data-tier-theme={visual?.theme}
   >
-    {visual && <div className="member-crest" data-tier-theme={visual.theme}>
-      <div className="member-crest-art">
-        <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="lg" animate={entering} initial={customer.name || customer.email} />
-      </div>
-      <div className="member-crest-text">
-        <span className="member-crest-rank">{tierRank(language, visual.theme)}</span>
-        <strong className="member-crest-name">{customer.membership?.tier}</strong>
-        <span className="member-crest-meta">
-          {customer.membership && customer.membership.discountPercent > 0 && <em>{g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}</em>}
-          <small>{g(language, "memberGrowth", { amount: formatPrice(customer.membership?.growthCents ?? 0, language) })}</small>
-        </span>
-        {visual.skin && <span className="member-crest-skin">{g(language, visual.skin === "gilded" ? "exclusiveGilded" : "exclusiveDark")}</span>}
-        <button type="button" className="member-mute" onClick={toggleMuted} aria-pressed={!muted}>{muted ? "🔕" : "🔔"} {g(language, muted ? "soundOff" : "soundOn")}</button>
-      </div>
-    </div>}
-    {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, "signupBonusGot", { n: account.signupBonus })}</p>}
-    <div className="guest-card">
-      <div>
-        <strong>{g(language, "welcome", { name: customer.name || customer.email.split("@")[0] || customer.email })}</strong>
-        <small>{customer.email}</small>
-        {customer.membership?.tier && !visual && <small className="member-tier">{g(language, "myTier")}: {customer.membership.tier}{customer.membership.discountPercent > 0 ? ` · ${g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}` : ""}</small>}
-      </div>
-      {loyalty && <div className="points-balance" aria-label={g(language, "points")}><b>{customer.points}</b><small>{g(language, "points")}</small></div>}
+    <div className="sheet-mode-row">
+      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
+        {elder ? `Aa · ${g(language, "standardMode")}` : `Aa · ${g(language, "elderMode")}`}
+      </button>
     </div>
+    <div className={`guest-card member-hero${visual ? " member-crest" : ""}`} data-tier-theme={visual?.theme}>
+      <div className="member-hero-top">
+        {visual && <div className="member-crest-art">
+          <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="md" animate={entering} initial={displayName} />
+        </div>}
+        <div className="member-hero-identity">
+          {visual && <span className="member-crest-rank">{tierRank(language, visual.theme)} · {customer.membership?.tier}</span>}
+          <strong className={visual ? "member-hero-greeting" : ""}>{g(language, "welcome", { name: displayName })}</strong>
+          {phoneNumber && <small>📱 {phoneNumber}</small>}
+          {realEmail && <small>✉ {realEmail}</small>}
+          <span className="member-crest-meta">
+            {customer.membership && customer.membership.discountPercent > 0 && <em>{g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}</em>}
+            {!visual && customer.membership?.tier && <small>{customer.membership.tier}</small>}
+            {visual && <small>{g(language, "memberGrowth", { amount: formatPrice(customer.membership?.growthCents ?? 0, language) })}</small>}
+          </span>
+          {visual?.skin && <span className="member-crest-skin">{g(language, visual.skin === "gilded" ? "exclusiveGilded" : "exclusiveDark")}</span>}
+        </div>
+        {visual && <button type="button" className="member-mute member-mute-icon" onClick={toggleMuted} aria-pressed={!muted} aria-label={g(language, muted ? "soundOff" : "soundOn")} title={g(language, muted ? "soundOff" : "soundOn")}>
+          {muted ? "🔕" : "🔔"}
+        </button>}
+      </div>
+      <div className="member-hero-metrics">
+        {loyalty && <div className="points-balance" aria-label={g(language, "points")}><b>{customer.points}</b><small>{g(language, "points")}</small></div>}
+        {(customer.balanceCents ?? 0) > 0 && <div className="member-metric" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b><small>{g(language, "myBalance")}</small></div>}
+        <button type="button" className="secondary member-qr-toggle" id="accountShowQr" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)}>
+          {g(language, showQr ? "hideMemberCode" : "showMemberCode")}
+        </button>
+      </div>
+      {showQr && qrSrc && <div className="member-qr-box">
+        <div className="member-qr-tile"><img src={qrSrc} alt={g(language, "memberQrAlt")} width="132" height="132" /></div>
+        <div className="member-qr-info">
+          <strong>{displayName}</strong>
+          {customer.membership?.tier && <span className="member-qr-tier">{customer.membership.tier}</span>}
+          <small>{g(language, "memberQrHint")}</small>
+        </div>
+      </div>}
+    </div>
+    {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, "signupBonusGot", { n: account.signupBonus })}</p>}
 
     {loyalty && <section className="guest-section">
       <h3>{g(language, "rewards")}</h3>
       <p className="cart-hint">{g(language, "pointsLead", { n: loyalty.pointsPerEuro, e: loyalty.eurosPerPoint ?? 1 })}{loyalty.topUpPoints ? ` · ${g(language, "pointsTopUp")}` : ""}</p>
       {rewards.length > 0 && <ul className="reward-list">{rewards.map(({ product, points }) => {
         const affordable = customer.points >= points;
+        const soldOut = product.available === false || (product.leftToday != null && product.leftToday <= 0);
         return <li key={product.id}>
           <span><b>{productName(product, language)}</b><small>{g(language, "rewardCost", { points })}</small></span>
-          <button type="button" className="secondary" disabled={!affordable || !ordering.open} onClick={() => redeem(product, points)}>
-            {affordable ? g(language, "redeem") : g(language, "notEnoughPoints")}
+          <button type="button" className="secondary" disabled={!affordable || !ordering.open || soldOut} onClick={() => redeem(product, points)}>
+            {soldOut ? t(language, "soldOutToday") : affordable ? g(language, "redeem") : g(language, "notEnoughPoints")}
           </button>
         </li>;
       })}</ul>}
@@ -223,7 +402,6 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
 
     {(customer.balanceCents ?? 0) > 0 && <section className="guest-section">
       <h3>{g(language, "myBalance")}</h3>
-      <div className="points-balance" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b></div>
       <p className="cart-hint">{g(language, "topUpAtCounter")}</p>
       <button type="button" className="link-button" onClick={() => setShowTopUps(!showTopUps)}>{g(language, "topUpHistory")} {showTopUps ? "▴" : "▾"}</button>
       {showTopUps && <ul className="points-history">
@@ -235,37 +413,45 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       </ul>}
     </section>}
 
-    {birthdayPerk && <section className="guest-section">
-      <h3>{g(language, "myBirthday")}</h3>
-      {customer.membership?.birthdayMonth
-        ? <p className="cart-hint">{g(language, "birthdayMonthNote", { percent: birthdayPerk.discountPercent })}</p>
-        : <p className="cart-hint">{g(language, "birthdayHint", { percent: birthdayPerk.discountPercent })}</p>}
-      {birthdayPerk.email && <p className="cart-hint">{g(language, "birthdayEmailNote")}</p>}
-      <div className="birthday-fields">
-        <label><span>{g(language, "birthMonth")}</span>
-          <select value={bMonth} onChange={(event) => setBMonth(Number(event.target.value))}>
-            <option value={0}>—</option>
-            {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}</option>)}
-          </select>
-        </label>
-        <label><span>{g(language, "birthDay")}</span>
-          <select value={bDay} onChange={(event) => setBDay(Number(event.target.value))}>
-            <option value={0}>—</option>
-            {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => <option key={day} value={day}>{day}</option>)}
-          </select>
-        </label>
-        <button type="button" className="primary birthday-save" disabled={!bMonth || !bDay || (saved?.month === bMonth && saved?.day === bDay)} onClick={() => void saveBirthday()}>{g(language, "birthdaySave")}</button>
-      </div>
-    </section>}
-
-    <MarketingToggle language={language} dispatch={dispatch} />
-
     <div className="guest-actions">
       <button type="button" className="secondary" onClick={() => dispatch({ type: "sheet", sheet: "orders" })}>{g(language, "myOrders")}</button>
       <button type="button" className="secondary" onClick={() => void account.signOut()}>{g(language, "signOut")}</button>
     </div>
 
-    <ProfileForm language={language} account={account} dispatch={dispatch} />
+    {!elder && <details className="guest-preferences">
+      <summary>
+        <span>{g(language, "preferences")}</span>
+        {saved && birthdayPerk && <small>🎂 {saved.month}/{saved.day}</small>}
+      </summary>
+      <div className="guest-preferences-body">
+        {birthdayPerk && <section className="guest-section">
+          <h3>{g(language, "myBirthday")}</h3>
+          {customer.membership?.birthdayMonth
+            ? <p className="cart-hint">{g(language, "birthdayMonthNote", { percent: birthdayPerk.discountPercent })}</p>
+            : <p className="cart-hint">{g(language, "birthdayHint", { percent: birthdayPerk.discountPercent })}</p>}
+          {birthdayPerk.email && <p className="cart-hint">{g(language, "birthdayEmailNote")}</p>}
+          <div className="birthday-fields">
+            <label><span>{g(language, "birthMonth")}</span>
+              <select value={bMonth} onChange={(event) => setBMonth(Number(event.target.value))}>
+                <option value={0}>—</option>
+                {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}</option>)}
+              </select>
+            </label>
+            <label><span>{g(language, "birthDay")}</span>
+              <select value={bDay} onChange={(event) => setBDay(Number(event.target.value))}>
+                <option value={0}>—</option>
+                {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => <option key={day} value={day}>{day}</option>)}
+              </select>
+            </label>
+            <button type="button" className="primary birthday-save" disabled={!bMonth || !bDay || (saved?.month === bMonth && saved?.day === bDay)} onClick={() => void saveBirthday()}>{g(language, "birthdaySave")}</button>
+            {saved && <button type="button" className="link-button" onClick={() => void clearBirthday()}>{g(language, "birthdayClear")}</button>}
+          </div>
+        </section>}
+
+        <MarketingToggle language={language} dispatch={dispatch} />
+        <ProfileForm language={language} account={account} dispatch={dispatch} />
+      </div>
+    </details>}
     <div className="guest-privacy">
       <button type="button" className="link-button" onClick={() => void downloadMyData(language, dispatch)}>⬇ {g(language, "downloadData")}</button>
       <PrivacyNotice language={language} restaurantName={restaurantName} />
@@ -290,7 +476,7 @@ function MarketingToggle({ language, dispatch }: { language: CustomerState["lang
       await consent.refetch();
       dispatch({ type: "toast", message: g(language, "marketingSaved") });
     } catch (failure) {
-      dispatch({ type: "toast", message: failure instanceof ApiError ? failure.message : g(language, "marketingSaved") });
+      dispatch({ type: "toast", message: message(language, failure) });
     } finally {
       setBusy(false);
     }
@@ -307,13 +493,30 @@ function MarketingToggle({ language, dispatch }: { language: CustomerState["lang
 }
 
 function ProfileForm({ language, account, dispatch }: { language: CustomerState["language"]; account: CustomerAccount; dispatch: CustomerDispatch }) {
+  const customer = account.customer;
+  const savedPhone = customer ? (customer.phone || (!customer.email.includes("@") ? customer.email : "")) : "";
+  const savedEmail = customer && customer.email.includes("@") ? customer.email : "";
+  const initialPhone = splitDialCode(savedPhone);
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(account.customer?.name ?? "");
+  const [name, setName] = useState(customer?.name ?? "");
+  const [dialCode, setDialCode] = useState(initialPhone.dialCode);
+  const [phone, setPhone] = useState(initialPhone.local);
+  const [email, setEmail] = useState(savedEmail);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  function openEditor() {
+    const parsed = splitDialCode(savedPhone);
+    setName(customer?.name ?? "");
+    setDialCode(parsed.dialCode);
+    setPhone(parsed.local);
+    setEmail(savedEmail);
+    setError("");
+    setOpen(true);
+  }
 
   async function run(action: () => Promise<void>, done: string) {
     setBusy(true);
@@ -330,13 +533,36 @@ function ProfileForm({ language, account, dispatch }: { language: CustomerState[
     }
   }
 
-  if (!open) return <button type="button" className="link-button" onClick={() => setOpen(true)}>{g(language, "profile")} ▾</button>;
+  if (!open) return <button type="button" className="link-button" onClick={openEditor}>{g(language, "profile")} ▾</button>;
   return <form className="guest-form profile" onSubmit={(event) => {
     event.preventDefault();
-    if (deleting) void run(() => account.remove(current), g(language, "deleted"));
-    else void run(() => account.update({ currentPassword: current, name: name.trim(), ...(next ? { password: next } : {}) }), g(language, "saved"));
+    if (deleting) {
+      void run(() => account.remove(current), g(language, "deleted"));
+      return;
+    }
+    const contacts = validateSeparatedContacts(language, phone, dialCode, email);
+    if (!contacts.ok) {
+      setError(contacts.error);
+      return;
+    }
+    void run(() => account.update({
+      currentPassword: current,
+      name: name.trim(),
+      phone: contacts.phone,
+      email: contacts.email,
+      ...(next ? { password: next } : {})
+    }), g(language, "saved"));
   }}>
     <h3>{g(language, "profile")}</h3>
+    {!deleting && <ContactFields
+      language={language}
+      dialCode={dialCode}
+      phone={phone}
+      email={email}
+      onDialCode={(val) => { setDialCode(val); if (error) setError(""); }}
+      onPhone={(val) => { setPhone(val); if (error) setError(""); }}
+      onEmail={(val) => { setEmail(val); if (error) setError(""); }}
+    />}
     {!deleting && <label>{g(language, "name")}<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>}
     {!deleting && <label>{g(language, "newPassword")}<input type="password" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} /></label>}
     {deleting && <p className="cart-error">{g(language, "deleteConfirm")}</p>}

@@ -1442,6 +1442,37 @@ html.plt-android .screen.active {
   }
 }
 
+@media (max-width: 440px) {
+  .flag,
+  .icon-btn.scheme-toggle,
+  .icon-btn.guest-toggle {
+    width: 30px;
+  }
+
+  .flag img {
+    width: 17px;
+    height: 11px;
+  }
+}
+
+@media (max-width: 390px) {
+  .topbar {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 4px;
+    padding: 0 max(10px, env(safe-area-inset-left)) 0 max(10px, env(safe-area-inset-right));
+  }
+
+  .topbar #searchBtn {
+    width: 40px;
+  }
+
+  .flag,
+  .icon-btn.scheme-toggle,
+  .icon-btn.guest-toggle {
+    width: 28px;
+  }
+}
+
 /* The smallest phones still sold: an italic "Carte" overhangs its box, and at
    26px it reaches the first flag. */
 @media (max-width: 340px) {
@@ -1468,8 +1499,7 @@ html.plt-android .screen.active {
 
 /* Shared-element menu detail used by the current customer app. */
 .stack {
-  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
-  transform-origin: 50% 30%;
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 
 .dish-card {
@@ -1478,16 +1508,13 @@ html.plt-android .screen.active {
   background: linear-gradient(165deg, var(--panel-2), var(--panel));
   box-shadow: var(--shadow-2);
   transform-style: flat;
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
-/* The list steps back behind an open dish. Only opacity and transform: a
-   blur here re-rendered the whole list on every frame of the card opening,
-   which is where the stutter on a dish tap came from — on phones as much as
-   on the tablets that already had it turned off. */
+/* Only fade opacity when a dish opens: scaling an overflow-y scroller forces
+   compositor tile invalidation and flashes the list behind it. */
 .menu.detail-open .stack {
   opacity: 0.32;
-  transform: scale(0.985);
   pointer-events: none;
 }
 
@@ -1751,7 +1778,8 @@ html.plt-android .menu.detail-open .stack {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  transition: none;
+  transform: rotateY(0deg);
+  transition: transform 0.56s cubic-bezier(0.34, 1.18, 0.24, 1);
   will-change: transform;
 }
 
@@ -1764,7 +1792,7 @@ html.plt-android .menu.detail-open .stack {
   border: 0;
   background: transparent;
   box-shadow: none;
-  perspective: 1800px;
+  perspective: 1150px;
 }
 
 .detail-face {
@@ -1779,6 +1807,21 @@ html.plt-android .menu.detail-open .stack {
   box-shadow: var(--shadow-3);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+}
+
+.detail-front {
+  transform: rotateY(0deg);
+}
+
+.detail-flip-inner.flipped .detail-front,
+.detail-flip-inner:not(.flipped) .detail-back {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-flip-inner {
+    transition: none;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 620px) {
@@ -2069,7 +2112,6 @@ html.plt-android .menu.detail-open .stack {
    ------------------------------------------------------------------------ */
 .page-sheet {
   position: relative;
-  perspective: 1400px;
 }
 
 /* Its own layer only while a finger pulls it: kept for good, the whole
@@ -2081,24 +2123,6 @@ html.plt-android .menu.detail-open .stack {
 
 .stack-page {
   transform-origin: 50% 0;
-}
-
-/* After a turn the rows land one after another — the first twelve, which is
-   all a screen holds. Flat: the page itself turns in 3D, and a dozen rows
-   each tipping in their own 3D at the same moment was a dozen more layers
-   for a phone to draw every frame of the turn, and it stuttered.
-   `backwards`, not `both`: once landed, a row's transform is its own again,
-   so a press still presses it. */
-.stack-page.turned .dish-card[style] {
-  animation: row-in 0.42s var(--ease-out) backwards;
-  animation-delay: calc(var(--row) * 30ms + 120ms);
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
 }
 
 /* Every row is laid out and painted before it is scrolled to. Rows skipped
@@ -3184,8 +3208,7 @@ button:focus-visible,
   .dish-detail-card .detail-scroll > .feature-media {
     grid-column: 1;
     grid-row: 1 / span 6;
-    position: sticky;
-    top: 0;
+    align-self: start;
   }
 
   .dish-detail-card .detail-scroll > :nth-child(2) {
@@ -3372,6 +3395,23 @@ button:focus-visible,
   bottom: calc(104px + env(safe-area-inset-bottom));
 }
 
+.install-offer ~ .cartbar {
+  bottom: calc(104px + env(safe-area-inset-bottom));
+}
+
+.install-offer ~ .call-waiter {
+  bottom: calc(104px + env(safe-area-inset-bottom));
+}
+
+.install-offer ~ .call-waiter.above-cart {
+  bottom: calc(168px + env(safe-area-inset-bottom));
+}
+
+.few-left.sold-out {
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
 @keyframes offer-in {
   from {
     opacity: 0;
@@ -3538,6 +3578,87 @@ button:focus-visible,
   transform: scale(0.92);
 }
 
+.quick-actions {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+
+.quick-sub {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.quick-sub:active {
+  transform: scale(0.9);
+}
+
+.stack-page .dish-card:has(+ .cat-divider) {
+  margin-bottom: 0;
+}
+
+.cat-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 2px 8px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cat-divider:first-child {
+  margin-top: 4px;
+}
+
+.cat-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line-soft);
+}
+
+.row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.row-tag {
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--wash);
+  color: var(--ink-2);
+}
+
+.detail-flip-cue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
 /* The account (or orders) button: one more segment of the top bar's capsule,
    after the sun/moon, with the same hairline between them. */
 .icon-btn.guest-toggle {
@@ -3580,10 +3701,8 @@ button:focus-visible,
   place-items: center;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: var(--panel-glass);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
   color: var(--ink);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 .favorite-toggle svg {
@@ -3660,25 +3779,34 @@ button:focus-visible,
 .call-waiter {
   position: fixed;
   z-index: 45;
-  left: calc(16px + env(safe-area-inset-left));
+  right: calc(16px + env(safe-area-inset-right));
   bottom: calc(22px + env(safe-area-inset-bottom));
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  background: var(--panel-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-  color: var(--ink);
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
   box-shadow: var(--shadow-2);
   cursor: pointer;
+  transition: bottom 0.22s ease, transform 0.15s ease;
+}
+
+.call-waiter.above-top {
+  bottom: calc(78px + env(safe-area-inset-bottom));
 }
 
 .call-waiter.above-cart {
   bottom: calc(90px + env(safe-area-inset-bottom));
+}
+
+.call-waiter.above-cart.above-top {
+  bottom: calc(146px + env(safe-area-inset-bottom));
 }
 
 .call-waiter:active {
@@ -3686,8 +3814,9 @@ button:focus-visible,
 }
 
 .call-waiter .scheme-icon {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .service-calls {
@@ -3700,14 +3829,22 @@ button:focus-visible,
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 54px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 12px;
+  background: var(--panel-2);
   color: var(--ink);
   padding: 10px 14px;
   font-size: 15px;
+  font-weight: 500;
   text-align: left;
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.service-call:active {
+  transform: scale(0.97);
 }
 
 .service-call span {
@@ -3716,7 +3853,10 @@ button:focus-visible,
 
 .service-call.primary {
   grid-column: 1 / -1;
+  justify-content: center;
   border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
@@ -4054,6 +4194,190 @@ button:focus-visible,
   border: 1px solid var(--line);
   border-radius: 12px;
   background: linear-gradient(150deg, var(--accent-wash), transparent 60%), var(--panel-2);
+}
+
+.guest-card.member-hero {
+  display: grid;
+  align-items: stretch;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: 16px;
+}
+
+.member-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.member-hero-identity {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.member-hero-identity small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.member-hero-greeting {
+  font-size: 17px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.member-mute-icon {
+  flex: none;
+  margin-top: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.member-hero-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.member-hero-metrics .points-balance {
+  justify-items: start;
+}
+
+.member-metric {
+  display: grid;
+  gap: 2px;
+}
+
+.member-metric b {
+  font: 600 22px Georgia, serif;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.member-metric small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.member-qr-toggle {
+  margin-left: auto;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.member-qr-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--wash);
+}
+
+.member-qr-tile {
+  flex: none;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--light-panel);
+}
+
+.member-qr-tile img {
+  display: block;
+  width: 132px;
+  height: 132px;
+}
+
+.member-qr-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.member-qr-info strong {
+  font-size: 16px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.member-qr-tier {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.member-qr-info small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (max-width: 360px) {
+  .member-qr-tile img {
+    width: 108px;
+    height: 108px;
+  }
+}
+
+.guest-preferences {
+  margin-top: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--wash);
+}
+
+.guest-preferences > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  list-style: none;
+}
+
+.guest-preferences > summary::-webkit-details-marker {
+  display: none;
+}
+
+.guest-preferences > summary::after {
+  content: "▾";
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.guest-preferences[open] > summary::after {
+  content: "▴";
+}
+
+.guest-preferences > summary small {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--accent-strong);
+}
+
+.guest-preferences-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .guest-card div:first-child {
@@ -4482,6 +4806,7 @@ button:focus-visible,
    each row a fling brought on screen. */
 .dish-card {
   background: var(--panel);
+  box-shadow: var(--shadow-1);
 }
 
 /* Nothing over the list blurs it: the buttons floating on it were frosted
@@ -4655,10 +4980,7 @@ button:focus-visible,
    Motion, to the prompts in docs/motion-prompts.md (2026-10).
    ------------------------------------------------------------------------ */
 
-/* ② Flip to reveal: perspective 1200px (the turn itself is in CatalogScreen). */
-.dish-detail-card {
-  perspective: 1200px;
-}
+/* ② Flip to reveal: pure GPU transform flip, perspective on .dish-detail-card above. */
 
 /* ④ Fly to cart: the round copy of the dish that arcs into the cart bar. */
 .fly-ghost {
@@ -4810,6 +5132,24 @@ button:focus-visible,
   pointer-events: none;
 }
 
+.guest-update-banner {
+  position: fixed;
+  z-index: 91;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+}
+
 /* 公告弹窗 — the restaurant's notice, centred over a frosted scrim when the
    menu opens. A floating card, lit from above like the promotions page, with
    a hairline flourish; its text is the owner's, shown once per guest. */
@@ -4899,4 +5239,291 @@ button:focus-visible,
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* ── Phone / Email grouped input with country dial code ─────────────────── */
+.phone-input-group {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.phone-input-group input {
+  width: 100%;
+  min-width: 0;
+}
+
+.password-input-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.password-input-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.password-toggle {
+  flex: none;
+  min-width: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dial-code-select {
+  min-width: 84px;
+  max-width: 108px;
+  padding: 0 26px 0 10px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ── Elder / Senior Ultra-Minimal Mode across Menu & Member ─────────────── */
+.menu-mode-bar,
+.sheet-mode-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-mode-bar {
+  max-width: var(--page);
+  width: 100%;
+  margin: 0 auto;
+  padding: 4px max(18px, env(safe-area-inset-right)) 2px max(18px, env(safe-area-inset-left));
+}
+
+.elder-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--ink-2);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.elder-pill.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+html[data-elder="true"] .elder-pill {
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 16px;
+}
+
+html[data-elder="true"] .chips {
+  height: auto;
+  min-height: 58px;
+  padding-top: 6px;
+  padding-bottom: 10px;
+  align-items: center;
+}
+
+html[data-elder="true"] .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+html[data-elder="true"] .dish-card {
+  margin: 0 0 12px;
+  border-radius: 14px;
+  border-color: var(--line-strong);
+}
+
+html[data-elder="true"] .dish-card .summary {
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 16px;
+  align-items: center;
+}
+
+html[data-elder="true"] .dish-card .summary:has(.quick-add) {
+  grid-template-columns: 72px minmax(0, 1fr) auto 48px;
+}
+
+html[data-elder="true"] .dish-card .summary .dish-media.dish-media-thumb,
+html[data-elder="true"] .dish-card .summary .art.art-thumb {
+  width: 72px;
+  height: 72px;
+}
+
+@media (max-width: 440px) {
+  html[data-elder="true"] .dish-card .summary {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  html[data-elder="true"] .dish-card .summary:has(.quick-add) {
+    grid-template-columns: 56px minmax(0, 1fr) auto 46px;
+  }
+
+  html[data-elder="true"] .dish-card .summary .dish-media.dish-media-thumb,
+  html[data-elder="true"] .dish-card .summary .art.art-thumb {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Simplify menu list & detail clutter in elder mode */
+html[data-elder="true"] .row-text .number,
+html[data-elder="true"] .row-text p,
+html[data-elder="true"] .row-tags,
+html[data-elder="true"] .detail-flip-cue,
+html[data-elder="true"] .detail-heading p,
+html[data-elder="true"] .photo-credit,
+html[data-elder="true"] .member-crest-rank,
+html[data-elder="true"] .member-crest-skin,
+html[data-elder="true"] .member-mute-icon,
+html[data-elder="true"] .member-crest-meta small,
+html[data-elder="true"] .guest-section .cart-hint {
+  display: none;
+}
+
+html[data-elder="true"] .row-text h3 {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+html[data-elder="true"] .row-price {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+html[data-elder="true"] .quick-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
+}
+
+html[data-elder="true"] .quick-sub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+html[data-elder="true"] .primary,
+html[data-elder="true"] .secondary,
+html[data-elder="true"] .danger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 56px;
+  padding: 12px 16px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+html[data-elder="true"] .cartbar {
+  min-height: 60px;
+  font-size: 18px;
+}
+
+html[data-elder="true"] .detail-heading h3 {
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+html[data-elder="true"] .detail-scroll p {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+html[data-elder="true"] .member-hero-top {
+  flex-direction: column;
+  text-align: center;
+}
+
+html[data-elder="true"] .member-hero-identity {
+  justify-items: center;
+  text-align: center;
+}
+
+html[data-elder="true"] .member-hero-metrics {
+  justify-content: center;
+  text-align: center;
+}
+
+html[data-elder="true"] .member-hero-metrics .points-balance,
+html[data-elder="true"] .member-metric {
+  justify-items: center;
+}
+
+html[data-elder="true"] .member-qr-toggle {
+  margin-left: 0;
+  width: 100%;
+}
+
+html[data-elder="true"] .member-qr-box {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 14px;
+}
+
+html[data-elder="true"] .member-qr-tile img {
+  width: 164px;
+  height: 164px;
+}
+
+html[data-elder="true"] .member-qr-tier {
+  justify-self: center;
+}
+
+html[data-elder="true"] .points-balance b,
+html[data-elder="true"] .member-metric b {
+  font-size: 32px;
+}
+
+html[data-elder="true"] .guest-section h3,
+html[data-elder="true"] .member-hero-greeting {
+  font-size: 21px;
+}
+
+html[data-elder="true"] .guest-form input,
+html[data-elder="true"] .dial-code-select {
+  min-height: 54px;
+  font-size: 18px;
+}
+
+html[data-elder="true"] .cart-error {
+  font-size: 16px;
+  font-weight: 600;
 }

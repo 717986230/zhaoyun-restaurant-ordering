@@ -41,6 +41,12 @@ export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: 
   return <section id="membersPanel" className="admin-panel active"><div className="settings-page">
     <h1 className="settings-title">{t("tabMembers")}</h1>
     <div className="settings-grid">
+      <section className="settings-card settings-section wide" id="member-list">
+        <div className="settings-body">
+          <h2 id="member-list-title">{t("membersListTitle")}</h2>
+          <MemberList api={api} notify={notify} failed={failed} />
+        </div>
+      </section>
       <Section id="member-stats" title={t("memberStatsTitle")} summary={t("memberStatsHint")} wide>
         <MemberStats api={api} timeZone={settings.timeZone} failed={failed} />
       </Section>
@@ -52,9 +58,6 @@ export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: 
       </Section>
       <Section id="member-birthday" title={t("sectionBirthdayPerk")} summary={t(settings.birthdayPerk.enabled ? "orderingOn" : "orderingOff")}>
         <BirthdayPerkForm key={JSON.stringify(settings.birthdayPerk)} perk={settings.birthdayPerk} onSave={(birthdayPerk) => onSaveSettings({ birthdayPerk }, "birthdayPerkSaved")} />
-      </Section>
-      <Section id="member-list" title={t("membersListTitle")} wide>
-        <MemberList api={api} notify={notify} failed={failed} />
       </Section>
     </div>
   </div></section>;
@@ -224,6 +227,12 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [open, setOpen] = useState<CustomerDetail | null>(null);
+  const [inlineAction, setInlineAction] = useState<{ customerId: string; kind: "balance" | "points" | "password" } | null>(null);
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustNote, setAdjustNote] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [adjustError, setAdjustError] = useState("");
+  const [adjustBusy, setAdjustBusy] = useState(false);
 
   const load = useCallback(async (text: string) => {
     try { setCustomers((await api.customers(text)).customers); } catch (error) { failed(error); }
@@ -237,48 +246,169 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
     if (open?.customer.id === customer.id) { setOpen(null); return; }
     try { setOpen(await api.customer(customer.id)); } catch (error) { failed(error); }
   }
+  function toggleAction(customer: ApiCustomer, kind: "balance" | "points" | "password") {
+    if (inlineAction?.customerId === customer.id && inlineAction.kind === kind) {
+      setInlineAction(null);
+      return;
+    }
+    setInlineAction({ customerId: customer.id, kind });
+    setAdjustAmount("");
+    setAdjustNote("");
+    setNewPassword("");
+    setAdjustError("");
+  }
   /** 会员储值: the manager adds to or takes from a member's balance by hand (euros, + or −), with a note. */
-  async function adjustBalance(customer: ApiCustomer) {
-    const raw = window.prompt(t("adjustBalancePrompt", { email: customer.email }));
-    if (raw === null) return; // cancelled
-    const amount = Number(raw.trim().replace(",", "."));
+  async function submitAdjustBalance(customer: ApiCustomer) {
+    const amount = Number(adjustAmount.trim().replace(",", "."));
     const cents = Math.round(amount * 100);
     // Mirror the server's rules here so the manager sees why, in their language,
     // instead of the raw refusal (equal to 0 vs. over the €10,000 single-change cap).
-    if (!Number.isFinite(amount) || cents === 0) { failed(new Error(t("balanceAmountInvalid"))); return; }
-    if (Math.abs(cents) > 1_000_000) { failed(new Error(t("balanceAmountTooLarge"))); return; }
-    const noteRaw = window.prompt(t("adjustNotePrompt"));
-    if (noteRaw === null) return; // cancelled
-    const note = noteRaw.trim();
-    if (!note) { failed(new Error(t("adjustNoteRequired"))); return; }
+    if (!Number.isFinite(amount) || cents === 0) { setAdjustError(t("balanceAmountInvalid")); return; }
+    if (Math.abs(cents) > 1_000_000) { setAdjustError(t("balanceAmountTooLarge")); return; }
+    const note = adjustNote.trim();
+    if (!note) { setAdjustError(t("adjustNoteRequired")); return; }
+    setAdjustBusy(true);
+    setAdjustError("");
     try {
       await api.adjustBalance(customer.id, amount, note);
+      setInlineAction(null);
       notify(t("balanceAdjusted"));
       await load(query);
       if (open?.customer.id === customer.id) setOpen(await api.customer(customer.id).catch(() => null));
     } catch (error) {
       // Defence in depth: translate the two known server refusals if they slip through.
       const code = (error as { code?: string } | null)?.code;
-      if (code === "BALANCE_AMOUNT_ZERO") failed(new Error(t("balanceAmountInvalid")));
-      else if (code === "BALANCE_AMOUNT_RANGE") failed(new Error(t("balanceAmountTooLarge")));
+      if (code === "BALANCE_AMOUNT_ZERO") setAdjustError(t("balanceAmountInvalid"));
+      else if (code === "BALANCE_AMOUNT_RANGE") setAdjustError(t("balanceAmountTooLarge"));
       else failed(error);
+    } finally {
+      setAdjustBusy(false);
+    }
+  }
+  async function submitAdjustPoints(customer: ApiCustomer) {
+    const delta = Number(adjustAmount.trim());
+    if (!adjustAmount.trim() || !Number.isInteger(delta) || delta === 0) {
+      setAdjustError(t("invBadNumber"));
+      return;
+    }
+    const note = adjustNote.trim();
+    if (!note) { setAdjustError(t("adjustNoteRequired")); return; }
+    setAdjustBusy(true);
+    setAdjustError("");
+    try {
+      await api.adjustPoints(customer.id, delta, note);
+      setInlineAction(null);
+      notify(t("pointsAdjusted"));
+      await load(query);
+      if (open?.customer.id === customer.id) setOpen(await api.customer(customer.id).catch(() => null));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setAdjustBusy(false);
+    }
+  }
+  async function submitResetPassword(customer: ApiCustomer) {
+    if (newPassword.length < 6) {
+      setAdjustError(t("gateTooShort", { min: 6 }));
+      return;
+    }
+    setAdjustBusy(true);
+    setAdjustError("");
+    try {
+      await api.resetCustomerPassword(customer.id, newPassword);
+      setInlineAction(null);
+      setNewPassword("");
+      notify(t("customerPasswordReset"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setAdjustBusy(false);
+    }
+  }
+  async function exportMember(customer: ApiCustomer) {
+    try {
+      const data = await api.exportCustomer(customer.id);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `customer-${(customer.email || customer.phone || customer.id).replace(/[^a-zA-Z0-9._-]/g, "_")}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(t("customerExported"));
+    } catch (error) {
+      failed(error);
+    }
+  }
+  async function deleteMember(customer: ApiCustomer) {
+    const label = customer.email || customer.phone || customer.name || customer.id;
+    if (!window.confirm(t("deleteCustomerConfirm", { email: label }))) return;
+    try {
+      await api.deleteCustomer(customer.id);
+      if (open?.customer.id === customer.id) setOpen(null);
+      if (inlineAction?.customerId === customer.id) setInlineAction(null);
+      notify(t("customerDeleted"));
+      await load(query);
+    } catch (error) {
+      failed(error);
     }
   }
 
   return <div className="customer-list">
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
-    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email}>
-      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email}</b>{customer.name && <small>{customer.name}</small>}</button>
-      <span className="customer-points">{formatMoney(customer.balanceCents ?? 0, language)}</span>
+    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
+      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.email && customer.phone)) && <small>{[customer.name, customer.email && customer.phone ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
+      <span className="customer-points">{formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
       <span className="staff-actions">
-        <button type="button" className="ghost-action" onClick={() => void adjustBalance(customer)}>{t("adjustBalance")}</button>
+        <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "balance")}>{t("adjustBalance")}</button>
+        <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "points")}>{t("adjustPoints")}</button>
+        <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "password")}>{t("resetCustomerPassword")}</button>
+        <button type="button" className="ghost-action" onClick={() => void exportMember(customer)}>{t("exportCustomer")}</button>
+        <button type="button" className="ghost-action danger" onClick={() => void deleteMember(customer)}>{t("deleteCustomer")}</button>
       </span>
+      {inlineAction?.customerId === customer.id && inlineAction.kind === "balance" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitAdjustBalance(customer); }}>
+        <div className="member-adjust-fields">
+          <label><span>{t("adjustBalanceAmountLabel")}</span><input type="text" inputMode="decimal" placeholder="+20 / -5" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} autoFocus /></label>
+          <label><span>{t("adjustBalanceNoteLabel")}</span><input type="text" maxLength={120} value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} /></label>
+        </div>
+        {adjustError && <p className="form-error" role="alert">{adjustError}</p>}
+        <div className="member-adjust-actions">
+          <button type="button" className="ghost-action" disabled={adjustBusy} onClick={() => setInlineAction(null)}>{t("promoCancel")}</button>
+          <button type="submit" className="primary-action" disabled={adjustBusy}>{t("adjustBalanceSubmit")}</button>
+        </div>
+      </form>}
+      {inlineAction?.customerId === customer.id && inlineAction.kind === "points" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitAdjustPoints(customer); }}>
+        <div className="member-adjust-fields">
+          <label><span>{t("adjustPointsDeltaLabel")}</span><input type="number" step={1} inputMode="numeric" placeholder="+50 / -20" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} autoFocus /></label>
+          <label><span>{t("adjustBalanceNoteLabel")}</span><input type="text" maxLength={120} value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} /></label>
+        </div>
+        {adjustError && <p className="form-error" role="alert">{adjustError}</p>}
+        <div className="member-adjust-actions">
+          <button type="button" className="ghost-action" disabled={adjustBusy} onClick={() => setInlineAction(null)}>{t("promoCancel")}</button>
+          <button type="submit" className="primary-action" disabled={adjustBusy}>{t("adjustBalanceSubmit")}</button>
+        </div>
+      </form>}
+      {inlineAction?.customerId === customer.id && inlineAction.kind === "password" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitResetPassword(customer); }}>
+        <div className="member-adjust-fields">
+          <label><span>{t("newPassword")}</span><input type="password" minLength={6} required autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoFocus /></label>
+        </div>
+        {adjustError && <p className="form-error" role="alert">{adjustError}</p>}
+        <div className="member-adjust-actions">
+          <button type="button" className="ghost-action" disabled={adjustBusy} onClick={() => setInlineAction(null)}>{t("promoCancel")}</button>
+          <button type="submit" className="primary-action" disabled={adjustBusy || newPassword.length < 6}>{t("resetCustomerPassword")}</button>
+        </div>
+      </form>}
       {open?.customer.id === customer.id && <div className="customer-history">
         {open.customer.membership?.tier && <small className="member-tier-line">{(open.customer.membership.tierLevel ?? 0) > 0 && <TierChip level={open.customer.membership.tierLevel ?? 0} />} {t("memberTierLabel", { tier: open.customer.membership.tier })}{open.customer.membership.discountPercent > 0 ? ` · ${t("memberPriceOff", { percent: String(open.customer.membership.discountPercent) })}` : ""} · {t("memberGrowthLabel", { amount: formatMoney(open.customer.membership.growthCents, language) })}</small>}
         {open.customer.membership?.birthday && <small className="member-tier-line">{t("memberBirthdayLabel", { date: `${open.customer.membership.birthday.month}/${open.customer.membership.birthday.day}` })}{open.customer.membership.birthdayMonth ? " 🎂" : ""}</small>}
         <small>{t("balanceHistory", { amount: formatMoney(open.customer.balanceCents ?? 0, language) })}</small>
         {open.balance.length === 0 ? <p className="settings-hint">{t("membersNoLedger")}</p> : <ul>{open.balance.map((entry) => <li key={entry.id}>
           <span>{formatTime(entry.createdAt, language)}</span><span>{t(BALANCE_REASONS[entry.reason])}{entry.note ? ` · ${entry.note}` : ""}{entry.operator ? ` · ${t("balanceBy", { operator: entry.operator })}` : ""}</span><b>{entry.deltaCents > 0 ? `+${formatMoney(entry.deltaCents, language)}` : formatMoney(entry.deltaCents, language)}</b>
+        </li>)}</ul>}
+        <small>{t("customerHistory")}</small>
+        {open.points.length === 0 ? <p className="settings-hint">{t("membersNoLedger")}</p> : <ul>{open.points.map((entry) => <li key={entry.id}>
+          <span>{formatTime(entry.createdAt, language)}</span><span>{entry.reason}{entry.note ? ` · ${entry.note}` : ""}</span><b>{entry.delta > 0 ? `+${entry.delta}` : entry.delta}</b>
         </li>)}</ul>}
       </div>}
     </li>)}</ul>}

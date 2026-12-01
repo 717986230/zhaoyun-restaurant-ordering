@@ -30,6 +30,7 @@ export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEve
 import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, inviteMessage, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
+import { isTakeaway } from "./pos.mjs";
 import { isPhoneLogin, localDayIn } from "./customer.mjs";
 import { EMAIL_CODE_RESEND_MS, EMAIL_CODE_TTL_MS, maskEmail } from "./email-verify.mjs";
 import { DELIVERY_PROVIDER_IDS, DELIVERY_PROVIDERS, foodoraLoginRequest, outboundRequest, sampleOrder, webhookAuthentic } from "./delivery.mjs";
@@ -74,6 +75,8 @@ const ALERT_COOLDOWN_MS = 10 * 60_000;
 export function createApiState({ publicWindowMs = 60_000, orderMax = 60, serviceMax = 20 } = {}) {
   return {
     authFailures: new Map(),
+    posFailures: new Map(),
+    webhookFailures: new Map(),
     // Guests signing in keep a budget of their own: a restaurant's Wi-Fi is one
     // address for the guests and the staff tablets alike, and a guest mistyping
     // their password must not lock the POS out.
@@ -162,10 +165,11 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
   /** The step the platform was last told about, to tell it again. */
   const LAST_TOLD = { accepted: "accept", rejected: "reject", ready: "ready" };
 
-  /** The budget for guessing, per client address: `{ denied }` once it is spent. */
-  function authThrottle(ctx, failuresBySource = state.authFailures) {
+  /** The budget for guessing, per client address (optionally scoped): `{ denied }` once it is spent. */
+  function authThrottle(ctx, failuresBySource = state.authFailures, scopeKey = "") {
     const moment = Date.now();
-    const key = ctx.ip || "unknown";
+    const ip = ctx.ip || "unknown";
+    const key = scopeKey ? `${scopeKey}:${ip}` : ip;
     const current = failuresBySource.get(key);
     if (current && current.resetAt <= moment) failuresBySource.delete(key);
     const active = failuresBySource.get(key);
@@ -191,11 +195,14 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
    * Guessing a password or a PIN, counted in the database: Cloudflare runs
    * many isolates of the Worker, each with its own memory, so the count in
    * `authThrottle` alone could be multiplied by however many there are. By
-   * address, and by the account being guessed (`identity`) from any address.
+   * source (`ip` or `device`), and by the account being guessed (`identity`) from any address.
    * `{ denied }` once either is spent; `fail()` and `pass()` otherwise.
    */
-  async function guessBudget(ctx, scope, identity = "") {
-    const keys = [`${scope}:ip:${ctx.ip || "unknown"}`];
+  async function guessBudget(ctx, scope, identity = "", sourceKeyOverride = "") {
+    const sourceKey = sourceKeyOverride
+      ? `${scope}:${sourceKeyOverride}`
+      : `${scope}:ip:${ctx.ip || "unknown"}`;
+    const keys = [sourceKey];
     const entries = [[keys[0], GUESS_MAX_PER_SOURCE]];
     if (identity) {
       keys.push(`${scope}:id:${String(identity).trim().toLowerCase().slice(0, 128)}`);
@@ -263,19 +270,20 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
    */
   async function requireRole(db, request, ctx, minimumRole) {
     const throttle = authThrottle(ctx);
-    if (throttle.denied) return throttle;
     const provided = request.headers.get("x-admin-token");
     const session = await db.roleForSession(provided);
     // A session that belongs to another tenant is not this tenant's session,
     // even when it was good enough to resolve the tenant: the tenant came
     // from a different token, or the session expired between the two reads.
     if (session?.tenantId && session.tenantId !== ctx.tenantId) {
+      if (throttle.denied) return throttle;
       throttle.fail();
       return { denied: json({ error: "Admin authentication required" }, 401) };
     }
     const via = session ? (session.account ? "account" : session.staff ? "pos" : "tenant-token") : "env-token";
     const role = session?.role ?? resolveStaffRole((token) => tokenMatches(provided, token), tokens);
     if (!role) {
+      if (throttle.denied) return throttle;
       // Nothing configured that could ever grant one: say so, rather than
       // counting a failure against a caller who had no way to succeed.
       if (!tokens.manager && !(await db.accountStatus()).registered) {
@@ -597,15 +605,20 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         }
         const { value, invalid } = await body(request, CustomerSignInBody);
         if (invalid) return invalid;
-        const budget = await guessBudget(ctx, "customer", value.email);
+        const loginInput = {
+          ...(value.email !== undefined ? { email: value.email } : {}),
+          ...(value.phone !== undefined ? { phone: value.phone } : {}),
+        };
+        const budgetKey = String(value.email ?? value.phone ?? "").trim();
+        const budget = await guessBudget(ctx, "customer", budgetKey, budgetKey ? `${ctx.ip || "unknown"}:${budgetKey.toLowerCase().slice(0, 64)}` : "");
         if (budget.denied) return budget.denied;
-        // This tenant first; a member whose email belongs to exactly one
+        // This tenant first; a member whose email or phone belongs to exactly one
         // other tenant signs in there instead, so a pickup guest who opens
         // the menu without a table token still reaches their account.
-        let session = await customers.signIn(value.email, value.password);
-        if (!session) {
-          const emailTenant = await store.tenantForCustomerEmail(value.email);
-          if (emailTenant && emailTenant !== ctx.tenantId) session = await store.withTenant(emailTenant).customers.signIn(value.email, value.password);
+        let session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
+        if (!session && budgetKey) {
+          const emailTenant = await store.tenantForCustomerEmail(loginInput);
+          if (emailTenant && emailTenant !== ctx.tenantId) session = await store.withTenant(emailTenant).customers.signIn(loginInput, value.password);
         }
         if (!session) {
           throttle.fail();
@@ -721,12 +734,13 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       const provider = path[2];
       const secret = DELIVERY_PROVIDERS[provider] ? delivery[provider]?.webhookSecret : null;
       if (!secret) return fail("Not found", 404);
-      const throttle = authThrottle(ctx);
+      const throttle = authThrottle(ctx, state.webhookFailures, `webhook:${provider}`);
       if (throttle.denied) return throttle.denied;
       if (!(await webhookAuthentic(request.headers, secret))) {
         throttle.fail();
         return fail("Unauthorized", 401);
       }
+      throttle.pass();
       const { value } = await body(request);
       try {
         if (path[3] === "orders") {
@@ -905,16 +919,24 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         return json({ staff: (await store.listStaff(true)).map(({ id, name, role }) => ({ id, name, role })) });
       }
       if (path.length === 3 && path[2] === "sign-in" && method === "POST") {
-        const throttle = authThrottle(ctx);
-        if (throttle.denied) return throttle.denied;
         const device = await pairedDevice();
         if (!device) return fail("This device is not paired with the POS", 401);
+        const throttle = authThrottle(ctx, state.posFailures, `dev:${device.id}`);
+        if (throttle.denied) return throttle.denied;
         const { value, invalid } = await body(request, PosSignInBody);
         if (invalid) return invalid;
-        // A PIN is four to six digits: the waiter's, from any of the paired devices, counts too.
-        const budget = await guessBudget(ctx, "pin", value.staffId);
+        const staffKey = value.staffId || String(value.name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+        if (!staffKey) return fail("Staff name or ID is required", 400);
+        // A PIN is four to six digits: scoped by device so one mistyping waiter never locks out the floor.
+        const budget = await guessBudget(ctx, "pin", staffKey, `dev:${device.id}`);
         if (budget.denied) return budget.denied;
-        const session = await store.posSignIn(device, value.staffId, value.pin);
+        let session;
+        try {
+          session = await store.posSignIn(device, { staffId: value.staffId, name: value.name }, value.pin);
+        } catch (error) {
+          if (error?.code === "PIN_REQUIRED") return coded(error);
+          throw error;
+        }
         if (!session) {
           throttle.fail();
           await budget.fail();
@@ -1662,7 +1684,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const settings = await store.getSettings();
         const date = restaurantDay(settings.timeZone);
         const [report, tables, bookings] = await Promise.all([store.salesReport(date, date), store.tablesOverview(), store.reservations.today()]);
-        const seated = tables.filter((table) => table.state === "seated");
+        const seated = tables.filter((table) => table.state === "seated" && !isTakeaway(table.table));
         return json({
           today: {
             date,
@@ -1738,7 +1760,12 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       }
       if (path[2] === "staff") {
         try {
-          if (path.length === 3 && method === "GET") return json({ staff: await store.listStaff() });
+          if (path.length === 3 && method === "GET") return json({ staff: await (store.listStaffWithPins ? store.listStaffWithPins() : store.listStaff()) });
+          if (path.length === 4 && method === "DELETE") {
+            return (await store.deleteStaff(path[3]))
+              ? new Response(null, { status: 204, headers: SECURITY_HEADERS })
+              : fail("Waiter not found", 404);
+          }
           const { value, invalid } = await body(request, StaffBody);
           if (invalid) return invalid;
           if (path.length === 3 && method === "POST") return json({ staff: await store.saveStaff(value) }, 201);
