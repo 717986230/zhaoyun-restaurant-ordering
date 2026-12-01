@@ -59,7 +59,7 @@ async function pairAndSignIn(page, device, name, pin) {
   await page.getByLabel("账户名").fill(LOGIN);
   await page.getByLabel("账户密码").fill(PASSWORD);
   if (device) {
-    await page.getByText("可选设置").click();
+    await page.getByText("高级（设备名").click();
     await page.getByLabel(/设备名称/).fill(device);
   }
   await page.getByRole("button", { name: "配对" }).click();

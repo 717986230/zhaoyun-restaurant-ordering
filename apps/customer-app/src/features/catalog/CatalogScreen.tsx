@@ -140,7 +140,7 @@ export function ProductMedia({ product, language, size = "feature" }: { product:
     // still if the dish has one, otherwise a video the guest starts themselves.
     if (reduced) {
       if (poster) {
-        return <img className={`${className} loaded`} src={poster} alt={size === "thumb" ? "" : product.names.zh || product.names.de} width={size === "thumb" ? 48 : 480} height={size === "thumb" ? 48 : 360} loading="lazy" decoding="async" onError={() => setFailed(source)} />;
+        return <img className={`${className} loaded`} src={poster} alt={size === "thumb" ? "" : productName(product, language)} width={size === "thumb" ? 48 : 480} height={size === "thumb" ? 48 : 360} loading="lazy" decoding="async" onError={() => setFailed(source)} />;
       }
       return <video className={`${className} loaded`} src={source} poster={poster} playsInline muted loop controls preload="metadata" onError={() => setFailed(source)} />;
     }
@@ -150,7 +150,7 @@ export function ProductMedia({ product, language, size = "feature" }: { product:
     ref={imgRef}
     className={className}
     src={source}
-    alt={size === "thumb" ? "" : product.names.zh || product.names.de}
+    alt={size === "thumb" ? "" : productName(product, language)}
     width={size === "thumb" ? 48 : 480}
     height={size === "thumb" ? 48 : 360}
     loading="lazy"

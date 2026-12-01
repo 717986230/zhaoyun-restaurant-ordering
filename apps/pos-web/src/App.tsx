@@ -311,7 +311,7 @@ export function App() {
         }}>{t("signOut")}</button>}
       </span>
     </header>
-    {updateReady && <button type="button" className="pos-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
+    {updateReady && <button type="button" className="pos-update-banner" onClick={() => { if (screen.name !== "floor" && !window.confirm(t("appUpdateConfirm"))) return; window.location.reload(); }}>↻ {t("appUpdateReady")}</button>}
     {staff && dropped.length > 0 && <div className="pos-dropped-banner" role="alert">
       <div><strong>{t("droppedBannerTitle")}</strong> {dropped.map((entry) => t("queueDropped", { table: entry.table, count: entry.count, reason: entry.reason })).join(" · ")}</div>
       <button type="button" onClick={() => setDropped(dismissDropped(localStorage))}>{t("queueDismiss")}</button>
