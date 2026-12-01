@@ -3394,13 +3394,6 @@ em.voided {
     gap: 10px;
   }
 
-  .product-copy b {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
   .editor-form .bundle-options {
     grid-template-columns: minmax(0, 1fr);
   }

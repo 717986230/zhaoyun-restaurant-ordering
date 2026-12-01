@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiCustomer } from "@zhaoyun/contracts";
 import { useI18n } from "../../app/i18n";
 
@@ -26,6 +26,15 @@ export function DeleteMemberDialog({ customer, onCancel, onConfirm }: Props) {
   const [typed, setTyped] = useState("");
   const label = customer.email || customer.phone || customer.name || t("deleteWord");
   const ok = deleteConfirmed(typed, key);
+  const opener = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") cancelRef.current(); };
+    document.addEventListener("keydown", onKey);
+    const back = opener.current;
+    return () => { document.removeEventListener("keydown", onKey); if (back instanceof HTMLElement) back.focus(); };
+  }, []);
   return <div className="res-dialog" role="dialog" aria-modal="true" aria-label={t("deleteCustomer")} onClick={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
     <form className="res-dialog-card" onSubmit={(event) => { event.preventDefault(); if (ok) onConfirm(); }}>
       <p>{t("deleteCustomerConfirm", { email: label })}</p>

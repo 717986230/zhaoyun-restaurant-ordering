@@ -84,7 +84,7 @@ const copy = {
     nextPage: "Weiter", prevPage: "Zurück", releaseToTurn: "Loslassen zum Blättern", pullForNext: "Hochziehen oder tippen", endOfMenu: "Ende der Karte", photo: "Foto", featuredDefault: "Empfehlungen", featuredEyebrow: "Vom Küchenchef", featuredView: "Details", setsPage: "Menüs", drinksPage: "Getränke", setsEyebrow: "Zusammengestellt", backToTop: "Nach oben",
     installTitle: "Karte auf den Startbildschirm", installText: "Beim nächsten Mal mit einem Tipp offen, ohne Scannen", installAction: "Installieren", installLater: "Später", installStepsIos: "Teilen-Taste ⎋ unten tippen, dann „Zum Home-Bildschirm“", installStepsSafari: "In der Menüleiste Ablage → „Zum Dock hinzufügen“",
     announceTitle: "Hinweis", announceOk: "Verstanden", announceClose: "Schließen",
-    elderMode: "Senioren-Ansicht", standardMode: "Standard-Ansicht", elderShowDetails: "Zutaten & Allergene ansehen",
+    elderMode: "Große Schrift", standardMode: "Normale Schrift", elderShowDetails: "Zutaten & Allergene ansehen",
     appUpdateReady: "Neue Version verfügbar — zum Aktualisieren tippen", soldOutToday: "Heute ausverkauft"
   },
   en: {
@@ -125,7 +125,7 @@ const copy = {
     nextPage: "Next", prevPage: "Previous", releaseToTurn: "Release to turn the page", pullForNext: "Pull up or tap", endOfMenu: "End of the menu", photo: "Photo", featuredDefault: "Signature", featuredEyebrow: "Chef's selection", featuredView: "View", setsPage: "Set menus", drinksPage: "Drinks", setsEyebrow: "Put together", backToTop: "Back to top",
     installTitle: "Put the menu on your home screen", installText: "One tap to open it next time, no scanning", installAction: "Install", installLater: "Not now", installStepsIos: "Tap the Share button ⎋ below, then “Add to Home Screen”", installStepsSafari: "In the menu bar, File → “Add to Dock”",
     announceTitle: "Notice", announceOk: "Got it", announceClose: "Close",
-    elderMode: "Simple large view", standardMode: "Standard view", elderShowDetails: "Ingredients & allergens",
+    elderMode: "Large text", standardMode: "Normal text", elderShowDetails: "Ingredients & allergens",
     appUpdateReady: "Menu updated — tap to refresh", soldOutToday: "Sold out today"
   }
 } as const;

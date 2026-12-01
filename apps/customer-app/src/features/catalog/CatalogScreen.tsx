@@ -115,7 +115,7 @@ function ProductMedia({ product, size = "feature" }: { product: Product; size?: 
   // app ships with and then from the server, and a photo that is replaced
   // gets a new URL — neither may inherit the old one's failure.
   const reduced = useReducedMotion();
-  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties} />;
+  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties}>{size === "thumb" ? null : <span className="art-name">{product.names.en || product.names.zh || product.names.de}</span>}</div>;
   const source = media ? restaurantApi.mediaUrl(media.url) : null;
   const [loaded, setLoaded] = useState<string | null>(() => (source && decodedMedia.has(source) ? source : null));
   const [failed, setFailed] = useState<string | null>(null);
