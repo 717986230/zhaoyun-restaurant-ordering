@@ -13,7 +13,7 @@
 ## 构建环境要求
 
 - Node `>=22.5.0`（后端使用 `node:sqlite`）
-- OpenJDK 17
+- OpenJDK 21
 - Android Studio 与 Android SDK（Platform、Build Tools、ADB、Emulator）
 - Playwright Chromium（`npx playwright install chromium`）
 
@@ -117,7 +117,7 @@ Android App 内进入管理台：在首页顶部“赵云”区域 4 秒内连�
 npm run build
 npm run cap:sync
 cd android
-JAVA_HOME=<你的 OpenJDK 17 路径> \
+JAVA_HOME=<你的 OpenJDK 21 路径> \
 ANDROID_HOME=<你的 Android SDK 路径> \
 ANDROID_SDK_ROOT=<你的 Android SDK 路径> \
 ./gradlew assembleDebug
