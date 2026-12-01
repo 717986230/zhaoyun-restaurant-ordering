@@ -884,6 +884,26 @@ h2 {
   white-space: nowrap;
 }
 
+/* Dish names wrap to two lines instead of being cut to "Ramen wit…". */
+.product-copy b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.customer-list .staff-actions .danger {
+  margin-left: auto;
+}
+
+/* On narrow screens the actions wrap: keep the delete on its own line, apart from the rest. */
+@media (max-width: 640px) {
+  .customer-list .staff-actions .danger {
+    flex-basis: 100%;
+    margin: 8px 0 0;
+  }
+}
+
 .product-copy small,
 .printer-row small {
   margin-top: 4px;

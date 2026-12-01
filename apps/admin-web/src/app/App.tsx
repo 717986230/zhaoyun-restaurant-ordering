@@ -20,7 +20,7 @@ import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { OrdersPanel } from "../features/orders/OrdersPanel";
 import { StockPanel } from "../features/stock/StockPanel";
 import { PromotionsPanel } from "../features/promotions/PromotionsPanel";
-import { TodayPanel } from "../features/reports/TodayPanel";
+import { TodayPanel, realTableCount } from "../features/reports/TodayPanel";
 import { ReservationsPanel } from "../features/reservations/ReservationsPanel";
 import { DeliveryPanel } from "../features/delivery/DeliveryPanel";
 import { BackToTop } from "./BackToTop";
@@ -804,7 +804,7 @@ export function App() {
         orders={state.orders}
         settings={state.settings}
         productsCount={state.products.filter((product) => product.published && product.available).length}
-        tablesCount={state.tables.length}
+        tablesCount={realTableCount(state.tables)}
         printersReady={state.printers.length > 0 || state.printBridges.length > 0}
       />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}

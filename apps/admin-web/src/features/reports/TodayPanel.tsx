@@ -13,6 +13,11 @@ const STATUS_KEYS: Record<string, CopyKey> = { pending: "todayPending", confirme
  * what they still owe, and the day's bookings by time. Refreshed every half
  * minute and whenever the live channel says something changed.
  */
+/** Seats the room really has: online pickup orders (TA-…) are not tables. */
+export function realTableCount(tables: Array<{ table: string }>): number {
+  return tables.filter((entry) => !/^TA-/i.test(entry.table)).length;
+}
+
 export function TodayPanel({
   api, failed, liveTick, onNavigate, failedPrintsCount = 0, openCallsCount = 0, orders = [],
   settings = null, productsCount, tablesCount, printersReady
@@ -61,7 +66,7 @@ export function TodayPanel({
     .reduce((sum, order) => sum + order.items.reduce((itemSum, item) => itemSum + (item.voided ?? 0), 0), 0);
   const checks = settings ? [
     { key: "company", label: t("goLiveCompany"), ok: Boolean(settings.companyName.trim() && settings.companyUid.trim()), tab: "system" as AdminTab },
-    { key: "tables", label: t("goLiveTables"), ok: (tablesCount ?? 0) > 0 || settings.floorTables > 0, tab: "tables" as AdminTab },
+    { key: "tables", label: t("goLiveTables"), ok: (tablesCount ?? 0) > 0, tab: "tables" as AdminTab },
     { key: "catalog", label: t("goLiveCatalog"), ok: (productsCount ?? 0) > 0, tab: "catalog" as AdminTab },
     ...(settings.showOrdering ? [{ key: "printers", label: t("goLivePrinters"), ok: Boolean(printersReady), tab: "printers" as AdminTab }] : [])
   ] : [];
