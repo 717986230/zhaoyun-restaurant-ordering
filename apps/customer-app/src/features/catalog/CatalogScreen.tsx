@@ -108,14 +108,14 @@ function localized(names: { zh: string; de: string; en: string }, language: Cust
  */
 const decodedMedia = new Set<string>();
 
-function ProductMedia({ product, size = "feature" }: { product: Product; size?: "feature" | "thumb" }) {
+export function ProductMedia({ product, language, size = "feature" }: { product: Product; language: CustomerState["language"]; size?: "feature" | "thumb" }) {
   const media = product.media[0];
   const imgRef = useRef<HTMLImageElement>(null);
   // Remembered per URL, not per row: the menu first draws from the copy the
   // app ships with and then from the server, and a photo that is replaced
   // gets a new URL — neither may inherit the old one's failure.
   const reduced = useReducedMotion();
-  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties} />;
+  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties}>{size === "thumb" ? null : <span className="art-name">{productName(product, language)}</span>}</div>;
   const source = media ? restaurantApi.mediaUrl(media.url) : null;
   const [loaded, setLoaded] = useState<string | null>(() => (source && decodedMedia.has(source) ? source : null));
   const [failed, setFailed] = useState<string | null>(null);
@@ -223,12 +223,12 @@ function setContents(product: Product, byId: ProductIndex): Array<{ dish: Produc
  * same grid of up to four of its dishes, and a set of fewer than two known
  * dishes falls back to its own picture.
  */
-function DishPicture({ product, byId, size = "feature" }: { product: Product; byId: ProductIndex; size?: "feature" | "thumb" }) {
+function DishPicture({ product, byId, language, size = "feature" }: { product: Product; byId: ProductIndex; language: CustomerState["language"]; size?: "feature" | "thumb" }) {
   const dishes = setContents(product, byId).map(({ dish }) => dish);
-  if (dishes.length < 2) return <ProductMedia product={product} size={size} />;
+  if (dishes.length < 2) return <ProductMedia product={product} language={language} size={size} />;
   const shown = dishes.slice(0, 4);
   return <div className={`set-collage n${shown.length} ${size === "thumb" ? "set-collage-thumb" : ""}`} aria-label={shown.map((dish) => dish.names.de || dish.names.zh).join(", ")}>
-    {shown.map((dish) => <ProductMedia key={dish.id} product={dish} />)}
+    {shown.map((dish) => <ProductMedia key={dish.id} product={dish} language={language} />)}
     {dishes.length > 4 && <span className="set-collage-more">+{dishes.length - 4}</span>}
   </div>;
 }
@@ -240,7 +240,7 @@ function SetList({ product, byId, language }: { product: Product; byId: ProductI
   return <div className="set-list">
     <p className="set-list-heading">{t(language, "bundleIncludes")}</p>
     <ul>{contents.map(({ dish, quantity }) => <li key={dish.id}>
-      <span className="set-list-thumb"><ProductMedia product={dish} size="thumb" /></span>
+      <span className="set-list-thumb"><ProductMedia product={dish} language={language} size="thumb" /></span>
       {quantity > 1 && <b className="set-list-qty">{quantity}×</b>}
       <span className="set-list-name">{productName(dish, language)}</span>
     </li>)}</ul>
@@ -439,7 +439,7 @@ function ProductDetail({ product, categoryName, byId, state, dispatch, ordering,
           <div className="detail-scroll">
             {/* The photo takes the whole width. The description is on the
                 back with the rest of the facts, and so is the photo credit. */}
-            <figure className="feature-media"><DishPicture product={product} byId={byId} />
+            <figure className="feature-media"><DishPicture product={product} byId={byId} language={state.language} />
               {account && <FavoriteButton product={product} account={account} language={state.language} dispatch={dispatch} />}
             </figure>
             {ordering.open
@@ -514,7 +514,7 @@ function FeaturedPage({ title, eyebrow, template, products, byId, language, onOp
         onClick={() => onOpen(product.id)}
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(product.id); } }}>
         <div className="featured-photo">
-          <DishPicture product={product} byId={byId} />
+          <DishPicture product={product} byId={byId} language={language} />
           <div className="featured-caption">
             <span className="featured-number">{number}</span>
             <h3>{name}</h3>
@@ -784,7 +784,7 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
                 {showDivider && <div className="cat-divider"><span>{pageName(product.category)}</span></div>}
                 <article className={`dish-card ${product.id === state.activeProductId ? "selected" : ""}`} data-id={product.id} style={index < 12 ? { "--row": index } as React.CSSProperties : undefined} onClick={() => dispatch({ type: "open-product", productId: product.id })}>
                   <div className="summary">
-                    <DishPicture product={product} byId={byId} size="thumb" />
+                    <DishPicture product={product} byId={byId} language={state.language} size="thumb" />
                     {/* The code sits on its own small line above the name: drink
                         codes like BEER-NONALC are far wider than R1, and in a
                         column of their own they ran into the name. */}
