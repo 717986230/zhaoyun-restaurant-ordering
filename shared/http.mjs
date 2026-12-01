@@ -1721,7 +1721,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path[2] === "customers") {
         const customers = store.customers;
         try {
-          if (path.length === 3 && method === "GET") return json({ customers: await customers.list(url.searchParams.get("q") ?? "", limit) });
+          if (path.length === 3 && method === "GET") return json({ customers: await customers.list(url.searchParams.get("q") ?? "", limit, { sort: url.searchParams.get("sort") ?? "recent", tier: url.searchParams.get("tier") ?? "" }) });
           const id = path[3] ? path[3] : "";
           if (path.length === 4 && method === "GET") {
             const found = await customers.get(id);

@@ -810,11 +810,19 @@ export function createCustomerStore(
     },
 
     // ——— The console's side: the manager looks guests up, and helps them.
-    async list(query = "", limit = 50) {
+    /**
+     * The console's guest list. Sorting and the level filter run here, over
+     * every match, so "highest balance" is the highest of all the guests and
+     * not of the newest page. `sort`: recent (default) | balance | points |
+     * level; `tier`: only that level's members.
+     */
+    async list(query = "", limit = 50, { sort = "recent", tier = "" } = {}) {
       const text = String(query ?? "")
         .trim()
         .toLowerCase()
         .slice(0, 64);
+      const wanted = Math.min(Math.max(Number(limit) || 50, 1), 200);
+      const reorder = ["balance", "points", "level"].includes(sort) || Boolean(tier);
       const rows = (
         await driver.all(
           SEARCH_CUSTOMERS_SQL,
@@ -823,27 +831,46 @@ export function createCustomerStore(
           text,
           text,
           text,
-          Math.min(Math.max(Number(limit) || 50, 1), 200),
+          reorder ? 5000 : wanted,
         )
       ).map(customerView);
       // The list shows each member's level: one grouped query for all of
       // them, and nothing extra when levels are off.
       const { memberTiers } = await configNow();
-      if (!memberTiers?.enabled || !rows.length) return rows;
-      const growth = new Map(
-        (await driver.all(MEMBER_GROWTH_ALL_SQL, tenantId)).map((row) => [
-          row.customer_id,
-          Number(row.growth_cents) || 0,
-        ]),
-      );
-      return rows.map((view) => ({
-        ...view,
-        membership: {
-          ...membershipStatus(growth.get(view.id) ?? 0, memberTiers),
-          birthdayMonth: false,
-          birthday: null,
-        },
-      }));
+      let listed = rows;
+      if (memberTiers?.enabled && rows.length) {
+        const growth = new Map(
+          (await driver.all(MEMBER_GROWTH_ALL_SQL, tenantId)).map((row) => [
+            row.customer_id,
+            Number(row.growth_cents) || 0,
+          ]),
+        );
+        listed = rows.map((view) => ({
+          ...view,
+          membership: {
+            ...membershipStatus(growth.get(view.id) ?? 0, memberTiers),
+            birthdayMonth: false,
+            birthday: null,
+          },
+        }));
+      }
+      if (!reorder) return listed;
+      const levelOf = (view) => view.membership?.tierLevel ?? 0;
+      const key =
+        sort === "balance"
+          ? (view) => view.balanceCents ?? 0
+          : sort === "points"
+            ? (view) => view.points ?? 0
+            : sort === "level"
+              ? levelOf
+              : () => 0;
+      return listed
+        .filter((view) => !tier || view.membership?.tier === String(tier))
+        .map((view, index) => ({ view, index }))
+        // Highest first; ties keep the newest-first order they came in.
+        .sort((a, b) => key(b.view) - key(a.view) || a.index - b.index)
+        .slice(0, wanted)
+        .map(({ view }) => view);
     },
     async get(customerId) {
       const row = await byId(customerId);

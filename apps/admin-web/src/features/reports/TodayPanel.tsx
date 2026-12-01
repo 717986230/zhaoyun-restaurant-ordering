@@ -14,13 +14,15 @@ const STATUS_KEYS: Record<string, CopyKey> = { pending: "todayPending", confirme
  * minute and whenever the live channel says something changed.
  */
 /** After a tab switch, bring a settings section into view (and open it if it is folded). */
-function jumpTo(id: string) {
-  window.setTimeout(() => {
-    const section = document.getElementById(id);
-    if (!section) return;
-    if (section instanceof HTMLDetailsElement) section.open = true;
-    section.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, 200);
+function jumpTo(id: string, tries = 20) {
+  const section = document.getElementById(id);
+  if (!section) {
+    // The tab is still rendering: look again shortly, a few times.
+    if (tries > 0) window.setTimeout(() => jumpTo(id, tries - 1), 100);
+    return;
+  }
+  if (section instanceof HTMLDetailsElement) section.open = true;
+  section.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
 /** Seats the room really has: online pickup orders (TA-…) are not tables. */
