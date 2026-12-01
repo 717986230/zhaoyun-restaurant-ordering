@@ -43,7 +43,7 @@ const copy = {
     nextPage: "下一页", prevPage: "上一页", releaseToTurn: "松手翻页", pullForNext: "上拉或轻点翻页", endOfMenu: "菜单到底了", photo: "照片", featuredDefault: "精选推荐", featuredEyebrow: "主厨精选", featuredView: "查看详情", setsPage: "套餐", drinksPage: "酒水", setsEyebrow: "精心搭配", backToTop: "回到顶部",
     installTitle: "把菜单装到桌面", installText: "下次一点就打开，不用再扫码或输入网址", installAction: "安装", installLater: "以后再说", installStepsIos: "点底部的分享按钮 ⎋，再选「添加到主屏幕」", installStepsSafari: "在菜单栏选「文件」→「添加到程序坞」",
     announceTitle: "公告", announceOk: "我知道了", announceClose: "关闭",
-    elderMode: "长辈大字版", standardMode: "退出长辈版", elderShowDetails: "查看配料与过敏原",
+    elderMode: "长辈大字版", standardMode: "标准版", elderShowDetails: "查看配料与过敏原",
     appUpdateReady: "菜单已更新，轻触刷新获取最新版本", soldOutToday: "今日售罄"
   },
   de: {
