@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AdminApi, CustomerDetail } from "@zhaoyun/api-client";
 import type { ApiBirthdayPerk, ApiCustomer, ApiMemberReport, ApiMembership, ApiMemberTiers, ApiSettings, BalanceReason } from "@zhaoyun/contracts";
 import { TierChip } from "./TierChip";
+import { DeleteMemberDialog } from "./DeleteMemberDialog";
 import { formatMoney, formatTime, useI18n } from "../../app/i18n";
 import type { CopyKey } from "../../app/i18n";
 import { Section, Toggle } from "../settings/SettingsPanel";
@@ -227,6 +228,7 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [open, setOpen] = useState<CustomerDetail | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ApiCustomer | null>(null);
   const [inlineAction, setInlineAction] = useState<{ customerId: string; kind: "balance" | "points" | "password" } | null>(null);
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustNote, setAdjustNote] = useState("");
@@ -342,10 +344,6 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
     }
   }
   async function deleteMember(customer: ApiCustomer) {
-    const label = customer.email || customer.phone || customer.name || customer.id;
-    // Irreversible: the manager has to type the account back, not just tap OK.
-    const typed = window.prompt(`${t("deleteCustomerConfirm", { email: label })}\n\n${t("deleteCustomerTypeHint", { email: label })}`);
-    if (typed === null || typed.trim() !== label) { if (typed !== null) notify(t("deleteCustomerMismatch")); return; }
     try {
       await api.deleteCustomer(customer.id);
       if (open?.customer.id === customer.id) setOpen(null);
@@ -358,6 +356,7 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   }
 
   return <div className="customer-list">
+    {pendingDelete && <DeleteMemberDialog customer={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={() => { const target = pendingDelete; setPendingDelete(null); void deleteMember(target); }} />}
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
     {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
       <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.email && customer.phone)) && <small>{[customer.name, customer.email && customer.phone ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
@@ -367,7 +366,7 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "points")}>{t("adjustPoints")}</button>
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "password")}>{t("resetCustomerPassword")}</button>
         <button type="button" className="ghost-action" onClick={() => void exportMember(customer)}>{t("exportCustomer")}</button>
-        <button type="button" className="ghost-action danger" onClick={() => void deleteMember(customer)}>{t("deleteCustomer")}</button>
+        <button type="button" className="ghost-action danger" onClick={() => setPendingDelete(customer)}>{t("deleteCustomer")}</button>
       </span>
       {inlineAction?.customerId === customer.id && inlineAction.kind === "balance" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitAdjustBalance(customer); }}>
         <div className="member-adjust-fields">

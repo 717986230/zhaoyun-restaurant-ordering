@@ -896,6 +896,14 @@ h2 {
   margin-left: auto;
 }
 
+/* On narrow screens the actions wrap: keep the delete on its own line, apart from the rest. */
+@media (max-width: 640px) {
+  .customer-list .staff-actions .danger {
+    flex-basis: 100%;
+    margin: 8px 0 0;
+  }
+}
+
 .product-copy small,
 .printer-row small {
   margin-top: 4px;
