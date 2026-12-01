@@ -29,7 +29,7 @@ import {
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
 import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, inviteMessage, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
-import { bestOrderPromotion, bestAmountPromotion } from "./promotions.mjs";
+import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
 import { isTakeaway } from "./pos.mjs";
 import { isPhoneLogin, localDayIn } from "./customer.mjs";
 import { EMAIL_CODE_RESEND_MS, EMAIL_CODE_TTL_MS, maskEmail } from "./email-verify.mjs";
@@ -985,7 +985,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           // 满减 rides alongside: the till checks the bill against minSpendCents and
           // applies it as a whole-bill fixed cut (discountCents).
           const amountPromotion = bestAmountPromotion(promos, { at, timeZone: promoSettings.timeZone });
-          return json({ promotion, amountPromotion });
+          // 分品类折扣: every live category promo, for the till to apply to the
+          // bill's matching dishes (categoryDiscounts on the checkout).
+          const categoryPromotions = bestCategoryPromotions(promos, { at, timeZone: promoSettings.timeZone });
+          return json({ promotion, amountPromotion, categoryPromotions });
         }
         if (path.length === 3 && path[2] === "floor" && method === "GET") {
           // `deviceId` is this device's: the tables it has open are its own, the others' are locked to it.

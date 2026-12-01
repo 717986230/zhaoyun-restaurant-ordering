@@ -18,6 +18,7 @@ function promo(over: Partial<ApiPromotion> = {}): ApiPromotion {
 function fakeApi(list: ApiPromotion[]) {
   return {
     promotions: vi.fn().mockResolvedValue({ promotions: list }),
+    products: vi.fn().mockResolvedValue({ products: [{ category: "Getränke" }, { category: "Speisen" }] }),
     createPromotion: vi.fn().mockResolvedValue({ promotion: promo() }),
     updatePromotion: vi.fn().mockResolvedValue({ promotion: promo() }),
     deletePromotion: vi.fn().mockResolvedValue(undefined)
@@ -61,6 +62,23 @@ describe("the promotions view", () => {
     fireEvent.click(getByText("保存"));
     await waitFor(() => expect(api.createPromotion).toHaveBeenCalledWith(expect.objectContaining({
       kind: "amount", amountCents: 1500, minSpendCents: 10000, scope: "order"
+    })));
+  });
+
+  it("shows a category promotion and creates one from the form", async () => {
+    const api = fakeApi([promo({ scope: "category", category: "Getränke", percent: 10, name: { zh: "饮料9折", de: "", en: "" } })]);
+    const { getByText, getByLabelText } = render(<PromotionsPanel api={api} timeZone="Europe/Vienna" notify={vi.fn()} failed={vi.fn()} />);
+    await waitFor(() => expect(getByText("饮料9折")).toBeTruthy());
+    expect(getByText("Getränke -10%")).toBeTruthy();
+
+    fireEvent.click(getByText("新建活动"));
+    fireEvent.change(getByLabelText("名称（中文）", { selector: "input" }), { target: { value: "饮料8折" } });
+    fireEvent.change(getByLabelText("范围", { selector: "select" }), { target: { value: "category" } });
+    fireEvent.change(getByLabelText("分类", { selector: "input" }), { target: { value: "Getränke" } });
+    fireEvent.change(getByLabelText("折扣百分比", { selector: "input" }), { target: { value: "20" } });
+    fireEvent.click(getByText("保存"));
+    await waitFor(() => expect(api.createPromotion).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "percent", scope: "category", category: "Getränke", percent: 20
     })));
   });
 

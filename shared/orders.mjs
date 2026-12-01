@@ -522,6 +522,8 @@ export function billView(
         names: product
           ? { zh: product.name_zh, de: product.name_de, en: product.name_en }
           : undefined,
+        // 分品类折扣: the till needs the dish's category to apply a category promo.
+        category: product?.category ?? null,
         qty: quantity,
         unitPrice: row.unit_price_cents / 100,
         lineTotal: lineCents / 100,

@@ -49,6 +49,8 @@ function fromTime(value: string): number | null {
 
 interface Draft {
   nameZh: string; nameDe: string; nameEn: string;
+  scope: "order" | "category";
+  category: string;
   kind: "percent" | "amount";
   percent: string; amountEuro: string; minSpendEuro: string;
   activeFrom: string; activeTo: string;
@@ -56,11 +58,12 @@ interface Draft {
   priority: string; enabled: boolean;
 }
 
-const blankDraft: Draft = { nameZh: "", nameDe: "", nameEn: "", kind: "percent", percent: "10", amountEuro: "5", minSpendEuro: "50", activeFrom: "", activeTo: "", weekdays: [], startTime: "", endTime: "", priority: "0", enabled: true };
+const blankDraft: Draft = { nameZh: "", nameDe: "", nameEn: "", scope: "order", category: "", kind: "percent", percent: "10", amountEuro: "5", minSpendEuro: "50", activeFrom: "", activeTo: "", weekdays: [], startTime: "", endTime: "", priority: "0", enabled: true };
 
 function draftOf(promo: ApiPromotion): Draft {
   return {
     nameZh: promo.name.zh, nameDe: promo.name.de, nameEn: promo.name.en,
+    scope: promo.scope, category: promo.category ?? "",
     kind: promo.kind, percent: String(promo.percent || 10),
     amountEuro: String((promo.amountCents || 500) / 100), minSpendEuro: String((promo.minSpendCents || 0) / 100),
     activeFrom: promo.activeFrom ?? "", activeTo: promo.activeTo ?? "", weekdays: [...promo.weekdays],
@@ -74,6 +77,8 @@ export function PromotionsPanel({ api, timeZone, notify, failed }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 分品类折扣: the categories to choose from, for the scope-category picker.
+  const [categories, setCategories] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try { const { promotions: list } = await api.promotions(); setPromotions(list); }
@@ -81,6 +86,9 @@ export function PromotionsPanel({ api, timeZone, notify, failed }: Props) {
     finally { setLoaded(true); }
   }, [api, failed]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    api.products().then(({ products }) => setCategories([...new Set(products.map((product) => product.category).filter(Boolean))].sort())).catch(() => undefined);
+  }, [api]);
 
   const weekdayLabels = useMemo(() => WEEKDAYS.map((day) => t(`weekday${day}` as never)), [t, language]);
 
@@ -126,10 +134,13 @@ export function PromotionsPanel({ api, timeZone, notify, failed }: Props) {
       const value = Number(raw.trim().replace(",", "."));
       return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : min;
     };
+    // 分品类折扣 is percentage-only; 满减 is whole-bill only.
+    const kind = draft.scope === "category" ? "percent" : draft.kind;
     return {
       name: { zh: draft.nameZh.trim(), de: draft.nameDe.trim(), en: draft.nameEn.trim() },
-      kind: draft.kind, scope: "order",
-      ...(draft.kind === "amount"
+      kind, scope: draft.scope,
+      ...(draft.scope === "category" ? { category: draft.category.trim() } : {}),
+      ...(kind === "amount"
         ? { amountCents: Math.round(num(draft.amountEuro, 0.01, 1000) * 100), minSpendCents: Math.round(num(draft.minSpendEuro, 0, 1000) * 100) }
         : { percent: Math.round(num(draft.percent, 1, 100)) }),
       activeFrom: draft.activeFrom || null, activeTo: draft.activeTo || null,
@@ -159,7 +170,9 @@ export function PromotionsPanel({ api, timeZone, notify, failed }: Props) {
           <td><b>{nameOf(promo)}</b></td>
           <td className="promo-discount">{promo.kind === "amount"
             ? (promo.minSpendCents > 0 ? t("promoAmountCell", { cut: `€${(promo.amountCents / 100).toFixed(2)}`, min: `€${(promo.minSpendCents / 100).toFixed(2)}` }) : `-€${(promo.amountCents / 100).toFixed(2)}`)
-            : `-${promo.percent}%`}</td>
+            : promo.scope === "category"
+              ? t("promoCategoryCell", { category: promo.category ?? "", percent: String(promo.percent) })
+              : `-${promo.percent}%`}</td>
           <td className="promo-when">{whenText(promo)}</td>
           <td><span className={`promo-pill promo-${status}`}>{t(status === "paused" ? "promoPaused" : status === "live" ? "promoLive" : "promoIdle")}</span></td>
           <td className="promo-actions">
@@ -178,11 +191,19 @@ export function PromotionsPanel({ api, timeZone, notify, failed }: Props) {
           <label><span>{t("promoNameZh")}</span><input value={editing.draft.nameZh} maxLength={80} onChange={(event) => setDraft({ nameZh: event.target.value })} /></label>
           <label><span>{t("promoNameDe")}</span><input value={editing.draft.nameDe} maxLength={80} onChange={(event) => setDraft({ nameDe: event.target.value })} /></label>
           <label><span>{t("promoNameEn")}</span><input value={editing.draft.nameEn} maxLength={80} onChange={(event) => setDraft({ nameEn: event.target.value })} /></label>
-          <label><span>{t("promoKind")}</span><select value={editing.draft.kind} onChange={(event) => setDraft({ kind: event.target.value === "amount" ? "amount" : "percent" })}>
+          <label><span>{t("promoScope")}</span><select value={editing.draft.scope} onChange={(event) => setDraft({ scope: event.target.value === "category" ? "category" : "order", ...(event.target.value === "category" ? { kind: "percent" as const } : {}) })}>
+            <option value="order">{t("promoScopeOrder")}</option>
+            <option value="category">{t("promoScopeCategory")}</option>
+          </select></label>
+          {editing.draft.scope === "category" && <label><span>{t("promoCategory")}</span>
+            <input list="promo-category-list" value={editing.draft.category} maxLength={80} placeholder={t("promoCategoryHint")} onChange={(event) => setDraft({ category: event.target.value })} />
+            <datalist id="promo-category-list">{categories.map((category) => <option key={category} value={category} />)}</datalist>
+          </label>}
+          {editing.draft.scope === "order" && <label><span>{t("promoKind")}</span><select value={editing.draft.kind} onChange={(event) => setDraft({ kind: event.target.value === "amount" ? "amount" : "percent" })}>
             <option value="percent">{t("promoKindPercent")}</option>
             <option value="amount">{t("promoKindAmount")}</option>
-          </select></label>
-          {editing.draft.kind === "percent"
+          </select></label>}
+          {editing.draft.kind === "percent" || editing.draft.scope === "category"
             ? <label><span>{t("promoPercent")}</span><input type="number" min={1} max={100} inputMode="numeric" value={editing.draft.percent} onChange={(event) => setDraft({ percent: event.target.value })} /></label>
             : <>
                 <label><span>{t("promoAmount")}</span><input type="number" min={0.01} max={1000} step="0.01" inputMode="decimal" value={editing.draft.amountEuro} onChange={(event) => setDraft({ amountEuro: event.target.value })} /></label>

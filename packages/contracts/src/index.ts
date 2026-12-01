@@ -240,6 +240,8 @@ export interface ApiBill {
     orderNo: string;
     name: string;
     names?: { zh: string; de: string; en: string };
+    /** The dish's category, for a 分品类折扣 promotion (null if the product is gone). */
+    category: string | null;
     /** What is still to pay of the line. */
     qty: number;
     unitPrice: number;
@@ -320,7 +322,7 @@ export interface ApiPromotion {
   percent: number;
   amountCents: number;
   minSpendCents: number;
-  scope: "order";
+  scope: "order" | "category";
   category: string | null;
   activeFrom: string | null;
   activeTo: string | null;
@@ -383,6 +385,8 @@ export interface CheckoutCommand {
   discountPercent?: number;
   /** 满减: a whole-bill fixed cut in cents, off the dishes only, capped to the dish subtotal. */
   discountCents?: number;
+  /** 分品类折扣: a percentage off every dish in a category, from a category promo. */
+  categoryDiscounts?: Array<{ category: string; percent: number }>;
   /** Why a line was reduced; required when any dish is discounted or comped. */
   discountReason?: string;
   /** 单品折扣 scopes a discount to one line; 赠菜 (comp) gives it free; 单品改价 sets a new unit price (cents). */

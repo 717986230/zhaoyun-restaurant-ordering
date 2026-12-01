@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { promotionActive, bestOrderPromotion, bestAmountPromotion, promotionView, normalizePromotion, localClock } from "../../shared/promotions.mjs";
+import { promotionActive, bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions, promotionView, normalizePromotion, localClock } from "../../shared/promotions.mjs";
 
 const TZ = "Europe/Vienna";
 
@@ -155,4 +155,33 @@ test("bestAmountPromotion picks the biggest cut, ignores percent promos, and nul
   assert.equal(win.minSpendCents, 9000);
   assert.equal(bestAmountPromotion([percent], { at, timeZone: TZ }), null);
   assert.equal(bestOrderPromotion([small, big], { at, timeZone: TZ }), null); // percent picker ignores amount promos
+});
+
+// 分品类折扣 (category) promotions.
+test("normalizePromotion lays out a category promotion and guards its rules", () => {
+  const row = normalizePromotion({ name: { zh: "饮料9折", de: "", en: "" }, kind: "percent", scope: "category", category: " Getränke ", percent: 10 });
+  assert.equal(row.scope, "category");
+  assert.equal(row.category, "Getränke"); // trimmed
+  assert.equal(JSON.parse(row.config_json).percent, 10);
+  // A category promotion must name a category and be a percentage.
+  assert.throws(() => normalizePromotion({ name: { zh: "x" }, scope: "category", percent: 10 }), /needs a category/);
+  assert.throws(() => normalizePromotion({ name: { zh: "x" }, scope: "category", kind: "amount", category: "Bar", amountCents: 500 }), /percentage/);
+  // 满减 may not be scoped to a category.
+  assert.throws(() => normalizePromotion({ name: { zh: "x" }, scope: "category", kind: "amount", category: "Bar" }), /percentage/);
+});
+
+test("bestCategoryPromotions gives the best percent per category, live only", () => {
+  const base = { ...promo(), scope: "category" };
+  const drinksLow = { ...base, id: "d1", category: "Drinks", percent: 5 };
+  const drinksHigh = { ...base, id: "d2", category: "Drinks", percent: 15 };
+  const food = { ...base, id: "f1", category: "Food", percent: 10 };
+  const order = { ...promo(), id: "o1", percent: 20 }; // scope order, ignored
+  const at = "2026-11-24T12:00:00Z";
+  const live = bestCategoryPromotions([drinksLow, drinksHigh, food, order], { at, timeZone: TZ });
+  assert.equal(live.length, 2);
+  const drinks = live.find((entry) => entry.category === "Drinks");
+  assert.equal(drinks.percent, 15); // the bigger of the two
+  assert.equal(drinks.id, "d2");
+  assert.ok(live.find((entry) => entry.category === "Food" && entry.percent === 10));
+  assert.deepEqual(bestCategoryPromotions([order], { at, timeZone: TZ }), []);
 });

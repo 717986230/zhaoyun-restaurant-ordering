@@ -18,7 +18,8 @@ import { parseJson } from "./core.mjs";
  */
 
 export const PROMOTION_KINDS = ["percent", "amount"];
-export const PROMOTION_SCOPES = ["order"];
+// "order" is the whole bill; "category" is a percentage off one dish category.
+export const PROMOTION_SCOPES = ["order", "category"];
 const MAX_NAME = 80;
 // 满减的减免和门槛都以分计，各封顶 1000 欧（和代金券同量级），避免误填天价。
 export const MAX_PROMO_AMOUNT_CENTS = 100_000;
@@ -103,6 +104,27 @@ export function bestAmountPromotion(promos, { at, timeZone }) {
   return { id: win.id, name: win.name, amountCents: win.amountCents, minSpendCents: win.minSpendCents };
 }
 
+/**
+ * The live 分品类折扣 (category) promotions, the best percent per category. The
+ * till applies every one whose category is on the bill, so this returns a list,
+ * one entry per category — ties broken by priority then recency.
+ */
+export function bestCategoryPromotions(promos, { at, timeZone }) {
+  const live = (Array.isArray(promos) ? promos : [])
+    .filter((promo) => promo.kind === "percent" && promo.scope === "category" && promo.category && Number(promo.percent) > 0)
+    .filter((promo) => promotionActive(promo, at, timeZone))
+    .sort((left, right) =>
+      (right.percent - left.percent) ||
+      ((right.priority ?? 0) - (left.priority ?? 0)) ||
+      String(right.updatedAt ?? "").localeCompare(String(left.updatedAt ?? "")));
+  const byCategory = new Map();
+  for (const promo of live) {
+    const key = String(promo.category).trim().toUpperCase();
+    if (!byCategory.has(key)) byCategory.set(key, { id: promo.id, name: promo.name, category: promo.category, percent: promo.percent });
+  }
+  return [...byCategory.values()];
+}
+
 /** Shape a stored promotion row into the API object. Config is read by kind. */
 export function promotionView(row) {
   const config = parseJson(row.config_json, {}) ?? {};
@@ -148,6 +170,11 @@ export function normalizePromotion(input) {
   if (!PROMOTION_KINDS.includes(kind)) throw new Error("Unknown promotion kind");
   const scope = String(input.scope ?? "order");
   if (!PROMOTION_SCOPES.includes(scope)) throw new Error("Unknown promotion scope");
+  // 分品类折扣 is a percentage off a named category; 满减 is whole-bill only.
+  if (scope === "category" && kind !== "percent") throw new Error("A category promotion is a percentage");
+  if (kind === "amount" && scope !== "order") throw new Error("A 满减 is whole-bill");
+  const category = scope === "category" ? cleanName(input.category) : "";
+  if (scope === "category" && !category) throw new Error("A category promotion needs a category");
   const nameZh = cleanName(input.name?.zh), nameDe = cleanName(input.name?.de), nameEn = cleanName(input.name?.en);
   if (!nameZh && !nameDe && !nameEn) throw new Error("A promotion needs a name");
 
@@ -177,7 +204,7 @@ export function normalizePromotion(input) {
   return {
     name_zh: nameZh, name_de: nameDe, name_en: nameEn,
     kind, config_json: JSON.stringify(config), scope,
-    category: scope === "order" ? null : (cleanName(input.category) || null),
+    category: scope === "category" ? category : null,
     active_from: from, active_to: to,
     weekdays: weekdays.join(","),
     start_min: startMin, end_min: endMin,
