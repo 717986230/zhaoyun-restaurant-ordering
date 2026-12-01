@@ -5338,8 +5338,9 @@ button:focus-visible,
   border-radius: 999px;
   background: var(--wash);
   color: var(--ink-2);
-  padding: 4px 12px;
-  font-size: 12px;
+  padding: 8px 14px;
+  min-height: 44px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.03em;
@@ -5353,7 +5354,7 @@ button:focus-visible,
 }
 
 html[data-elder="true"] .elder-pill {
-  min-height: 40px;
+  min-height: 48px;
   padding: 8px 16px;
   font-size: 16px;
 }
@@ -5421,16 +5422,53 @@ html[data-elder="true"] .dish-card .summary .art.art-thumb {
 /* Simplify menu list & detail clutter in elder mode */
 html[data-elder="true"] .row-text .number,
 html[data-elder="true"] .row-text p,
-html[data-elder="true"] .row-tags,
 html[data-elder="true"] .detail-flip-cue,
 html[data-elder="true"] .detail-heading p,
-html[data-elder="true"] .photo-credit,
 html[data-elder="true"] .member-crest-rank,
 html[data-elder="true"] .member-crest-skin,
 html[data-elder="true"] .member-mute-icon,
 html[data-elder="true"] .member-crest-meta small,
 html[data-elder="true"] .guest-section .cart-hint {
   display: none;
+}
+
+/* Sold out / few left / spice stay in elder mode, and larger: a missing "+"
+   with no word beside it reads as a broken button. */
+html[data-elder="true"] .row-tags {
+  gap: 8px;
+  margin-top: 6px;
+}
+
+html[data-elder="true"] .row-tag,
+html[data-elder="true"] .row-tags > * {
+  font-size: 16px;
+  padding: 4px 12px;
+}
+
+html[data-elder="true"] .photo-credit {
+  font-size: 14px;
+}
+
+/* The cart and the rest of the order flow follow the menu's larger type and touch targets. */
+html[data-elder="true"] .qty button {
+  width: 48px;
+  height: 48px;
+  font-size: 24px;
+}
+
+html[data-elder="true"] .qty span {
+  width: 36px;
+  font-size: 20px;
+}
+
+html[data-elder="true"] .cart-line-text b,
+html[data-elder="true"] .cart-line-price {
+  font-size: 19px;
+}
+
+html[data-elder="true"] .cart-line-text small,
+html[data-elder="true"] .allergen {
+  font-size: 16px;
 }
 
 html[data-elder="true"] .row-text h3 {
@@ -5459,10 +5497,10 @@ html[data-elder="true"] .quick-sub {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 30px;
+  width: 48px;
+  height: 48px;
   padding: 0;
-  font-size: 20px;
+  font-size: 24px;
   line-height: 1;
 }
 
