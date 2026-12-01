@@ -1240,6 +1240,18 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(after.tier, "Gold");
       assert.equal(after.tierLevel, 2);
       assert.equal(after.tierCount, 2);
+      // The console's list carries the same level, from one grouped query.
+      const listed = (await call("GET", "/api/admin/customers?q=1234321", { role: "manager" })).json.customers.find((row) => row.id === member.id);
+      assert.equal(listed?.membership?.tier, "Gold", "the member list shows the level");
+      assert.equal(listed?.membership?.tierLevel, 2);
+      // Sorting and the level filter run over every guest, not the newest page.
+      const top = (await call("GET", "/api/admin/customers?sort=level&limit=1", { role: "manager" })).json.customers;
+      assert.equal(top.length, 1);
+      assert.equal(top[0].membership.tier, "Gold", "highest level first, beyond the page size");
+      const golds = (await call("GET", "/api/admin/customers?tier=Gold", { role: "manager" })).json.customers;
+      assert.ok(golds.length > 0 && golds.every((row) => row.membership.tier === "Gold") && golds.some((row) => row.id === member.id));
+      const byPoints = (await call("GET", "/api/admin/customers?sort=points", { role: "manager" })).json.customers;
+      assert.ok(byPoints.every((row, at) => at === 0 || byPoints[at - 1].points >= row.points), "points, high to low");
 
       await call("DELETE", "/api/admin/tables/P1", { admin: true });
       await call("DELETE", `/api/admin/products/${dish.id}`, { admin: true });

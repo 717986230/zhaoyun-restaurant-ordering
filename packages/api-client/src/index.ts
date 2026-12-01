@@ -474,7 +474,7 @@ export class AdminApi {
     return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/ordering`, { method: "POST", body: JSON.stringify({ open }) });
   }
   // Guests' accounts, the manager's side.
-  customers(query = "", limit = 50): Promise<{ customers: ApiCustomer[] }> { return this.#request(`/api/admin/customers?q=${encodeURIComponent(query)}&limit=${limit}`); }
+  customers(query = "", limit = 50, order: { sort?: string; tier?: string } = {}): Promise<{ customers: ApiCustomer[] }> { return this.#request(`/api/admin/customers?q=${encodeURIComponent(query)}&limit=${limit}&sort=${encodeURIComponent(order.sort ?? "recent")}&tier=${encodeURIComponent(order.tier ?? "")}`); }
   customer(id: string): Promise<CustomerDetail> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}`); }
   /** Points changed by hand, always with a reason; the balance never goes below zero. */
   adjustPoints(id: string, delta: number, note: string): Promise<{ customer: ApiCustomer }> {

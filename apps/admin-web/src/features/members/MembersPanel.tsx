@@ -45,7 +45,7 @@ export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: 
       <section className="settings-card settings-section wide" id="member-list">
         <div className="settings-body">
           <h2 id="member-list-title">{t("membersListTitle")}</h2>
-          <MemberList api={api} notify={notify} failed={failed} />
+          <MemberList api={api} notify={notify} failed={failed} tierNames={settings.memberTiers.enabled ? settings.memberTiers.tiers.map((tier) => tier.name).filter(Boolean) : []} />
         </div>
       </section>
       <Section id="member-stats" title={t("memberStatsTitle")} summary={t("memberStatsHint")} wide>
@@ -223,11 +223,19 @@ function MembershipForm({ membership, onSave }: { membership: ApiMembership; onS
   </form>;
 }
 
-function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: string) => void; failed: (error: unknown) => void }) {
+const MEMBER_PAGE = 50;
+const MEMBER_MAX = 200;
+
+function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify: (message: string) => void; failed: (error: unknown) => void; tierNames: string[] }) {
   const { t, language } = useI18n();
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [open, setOpen] = useState<CustomerDetail | null>(null);
+  const [sort, setSort] = useState<"recent" | "balance" | "points" | "level">("recent");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [limit, setLimit] = useState(MEMBER_PAGE);
+  // A level that is no longer on offer (the tiers were edited) falls back to "all".
+  const activeLevel = tierNames.includes(levelFilter) ? levelFilter : "";
   const [pendingDelete, setPendingDelete] = useState<ApiCustomer | null>(null);
   const [inlineAction, setInlineAction] = useState<{ customerId: string; kind: "balance" | "points" | "password" } | null>(null);
   const [adjustAmount, setAdjustAmount] = useState("");
@@ -237,8 +245,8 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   const [adjustBusy, setAdjustBusy] = useState(false);
 
   const load = useCallback(async (text: string) => {
-    try { setCustomers((await api.customers(text)).customers); } catch (error) { failed(error); }
-  }, [api, failed]);
+    try { setCustomers((await api.customers(text, limit, { sort, tier: activeLevel })).customers); } catch (error) { failed(error); }
+  }, [api, failed, limit, sort, activeLevel]);
   useEffect(() => {
     const timer = window.setTimeout(() => void load(query), 250);
     return () => window.clearTimeout(timer);
@@ -355,12 +363,21 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
     }
   }
 
+  const shown = customers;
   return <div className="customer-list">
     {pendingDelete && <DeleteMemberDialog customer={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={() => { const target = pendingDelete; setPendingDelete(null); void deleteMember(target); }} />}
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
-    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
+    {(customers.length > 1 || sort !== "recent" || activeLevel) && <div className="member-tools">
+      <label><span>{t("memberSortLabel")}</span><select value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setLimit(MEMBER_PAGE); }}>
+        <option value="recent">{t("memberSortRecent")}</option><option value="balance">{t("memberSortBalance")}</option><option value="points">{t("memberSortPoints")}</option><option value="level">{t("memberSortLevel")}</option>
+      </select></label>
+      {tierNames.length > 0 && <label><span>{t("memberLevelFilter")}</span><select value={activeLevel} onChange={(event) => { setLevelFilter(event.target.value); setLimit(MEMBER_PAGE); }}>
+        <option value="">{t("memberLevelAll")}</option>{tierNames.map((name) => <option key={name} value={name}>{name}</option>)}
+      </select></label>}
+    </div>}
+    {!customers.length ? <p className="settings-hint">{t(activeLevel ? "memberFilterEmpty" : "customersEmpty")}</p> : <ul className="staff-list">{shown.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
       <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.email && customer.phone)) && <small>{[customer.name, customer.email && customer.phone ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
-      <span className="customer-points">{formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
+      <span className="customer-points">{customer.membership?.tierLevel ? <TierChip level={customer.membership.tierLevel} /> : null} {formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
       <span className="staff-actions">
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "balance")}>{t("adjustBalance")}</button>
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "points")}>{t("adjustPoints")}</button>
@@ -413,5 +430,7 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
         </li>)}</ul>}
       </div>}
     </li>)}</ul>}
+    {customers.length >= limit && limit < MEMBER_MAX && <button type="button" className="ghost-action" onClick={() => setLimit((current) => Math.min(MEMBER_MAX, current + MEMBER_PAGE))}>{t("memberLoadMore")}</button>}
+    {customers.length >= MEMBER_MAX && <p className="settings-hint">{t("memberLimitNote", { n: MEMBER_MAX })}</p>}
   </div>;
 }
