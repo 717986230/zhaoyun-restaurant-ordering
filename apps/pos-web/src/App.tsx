@@ -15,6 +15,7 @@ import { PayScreen } from "./PayScreen";
 import { Records } from "./Records";
 import { TopUp } from "./TopUp";
 import { useAppUpdate } from "./update";
+import { UpdateBanner } from "./UpdateBanner";
 
 export const api = new PosApi();
 
@@ -311,7 +312,7 @@ export function App() {
         }}>{t("signOut")}</button>}
       </span>
     </header>
-    {updateReady && <button type="button" className="pos-update-banner" onClick={() => { if (screen.name !== "floor" && !window.confirm(t("appUpdateConfirm"))) return; window.location.reload(); }}>↻ {t("appUpdateReady")}</button>}
+    {updateReady && <UpdateBanner screenName={screen.name} t={t} />}
     {staff && dropped.length > 0 && <div className="pos-dropped-banner" role="alert">
       <div><strong>{t("droppedBannerTitle")}</strong> {dropped.map((entry) => t("queueDropped", { table: entry.table, count: entry.count, reason: entry.reason })).join(" · ")}</div>
       <button type="button" onClick={() => setDropped(dismissDropped(localStorage))}>{t("queueDismiss")}</button>
