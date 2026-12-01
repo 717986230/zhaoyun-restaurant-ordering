@@ -1342,7 +1342,22 @@ html.bk-root body {
 .bk-account-panel {
   display: grid;
   gap: 12px;
-  justify-items: start;
+  justify-items: stretch;
+  width: 100%;
+  text-align: center;
+}
+
+.bk-account-panel > .bk-pill {
+  width: 100%;
+}
+
+.bk-account-panel .bk-member-code img {
+  width: min(280px, 80%);
+}
+
+.bk-account-panel .bk-account-head {
+  justify-content: center;
+  text-align: center;
 }
 
 .bk-account-panel p {
