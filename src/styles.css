@@ -1028,6 +1028,18 @@ html.plt-android .screen.active {
   text-shadow: var(--shadow-1);
 }
 
+/* In a list row the picture is 56px: the dish's first letter holds the place. */
+.art-initial {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  color: var(--ink-2);
+}
+
 .art::before {
   content: "";
   position: absolute;
@@ -1041,7 +1053,8 @@ html.plt-android .screen.active {
   content: "";
   position: absolute;
   inset: 18%;
-  opacity: 0.76;
+  /* A quiet texture: loud stripes fought the dish's name drawn over them. */
+  opacity: 0.22;
 }
 
 .lines::after {
@@ -5165,7 +5178,8 @@ button:focus-visible,
   position: fixed;
   z-index: 91;
   left: 50%;
-  top: calc(12px + env(safe-area-inset-top));
+  /* At the bottom, clear of the title, the flags and the navigation. */
+  bottom: calc(84px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
   padding: 8px 16px;
