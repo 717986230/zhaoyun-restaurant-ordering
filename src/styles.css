@@ -4198,6 +4198,8 @@ button:focus-visible,
 
 .guest-card.member-hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
   align-items: stretch;
   gap: 12px;
   padding: 15px 16px;
@@ -4243,7 +4245,7 @@ button:focus-visible,
 .member-hero-metrics {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
   padding-top: 12px;
@@ -4272,15 +4274,22 @@ button:focus-visible,
 
 .member-qr-toggle {
   margin-left: auto;
-  padding: 7px 12px;
+  flex: none;
+  white-space: nowrap;
+  padding: 8px 14px;
   font-size: 13px;
 }
 
 .member-qr-box {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 12px;
   border-radius: 12px;
   border: 1px solid var(--line-soft);
   background: var(--wash);
@@ -4295,14 +4304,16 @@ button:focus-visible,
 
 .member-qr-tile img {
   display: block;
-  width: 132px;
-  height: 132px;
+  width: 176px;
+  height: 176px;
 }
 
 .member-qr-info {
   display: grid;
+  justify-items: center;
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .member-qr-info strong {
@@ -4312,7 +4323,7 @@ button:focus-visible,
 }
 
 .member-qr-tier {
-  justify-self: start;
+  justify-self: center;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--accent-wash);
@@ -4330,8 +4341,8 @@ button:focus-visible,
 
 @media (max-width: 360px) {
   .member-qr-tile img {
-    width: 108px;
-    height: 108px;
+    width: 156px;
+    height: 156px;
   }
 }
 
@@ -5499,8 +5510,8 @@ html[data-elder="true"] .member-qr-box {
 }
 
 html[data-elder="true"] .member-qr-tile img {
-  width: 164px;
-  height: 164px;
+  width: 188px;
+  height: 188px;
 }
 
 html[data-elder="true"] .member-qr-tier {
