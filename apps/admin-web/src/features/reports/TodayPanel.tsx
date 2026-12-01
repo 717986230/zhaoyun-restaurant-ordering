@@ -61,7 +61,7 @@ export function TodayPanel({
     .reduce((sum, order) => sum + order.items.reduce((itemSum, item) => itemSum + (item.voided ?? 0), 0), 0);
   const checks = settings ? [
     { key: "company", label: t("goLiveCompany"), ok: Boolean(settings.companyName.trim() && settings.companyUid.trim()), tab: "system" as AdminTab },
-    { key: "tables", label: t("goLiveTables"), ok: (tablesCount ?? 0) > 0 || settings.floorTables > 0, tab: "tables" as AdminTab },
+    { key: "tables", label: t("goLiveTables"), ok: (tablesCount ?? 0) > 0, tab: "tables" as AdminTab },
     { key: "catalog", label: t("goLiveCatalog"), ok: (productsCount ?? 0) > 0, tab: "catalog" as AdminTab },
     ...(settings.showOrdering ? [{ key: "printers", label: t("goLivePrinters"), ok: Boolean(printersReady), tab: "printers" as AdminTab }] : [])
   ] : [];

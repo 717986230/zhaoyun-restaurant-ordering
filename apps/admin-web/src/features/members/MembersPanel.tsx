@@ -343,7 +343,9 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   }
   async function deleteMember(customer: ApiCustomer) {
     const label = customer.email || customer.phone || customer.name || customer.id;
-    if (!window.confirm(t("deleteCustomerConfirm", { email: label }))) return;
+    // Irreversible: the manager has to type the account back, not just tap OK.
+    const typed = window.prompt(`${t("deleteCustomerConfirm", { email: label })}\n\n${t("deleteCustomerTypeHint", { email: label })}`);
+    if (typed === null || typed.trim() !== label) { if (typed !== null) notify(t("deleteCustomerMismatch")); return; }
     try {
       await api.deleteCustomer(customer.id);
       if (open?.customer.id === customer.id) setOpen(null);
