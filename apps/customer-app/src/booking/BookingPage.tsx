@@ -73,11 +73,17 @@ function refusal(language: BookingLanguage, error: unknown, info: ApiBookingInfo
  * its own (/book.html, from a website or Google Maps) closing it goes to the
  * menu. No language or light/dark switch of its own: the menu's are the ones.
  */
+/** The booking settings from the last open, so reopening shows the form at once instead of "loading" then a fade-in. */
+let lastInfo: ApiBookingInfo | null = null;
+export function prefetchBookingInfo() {
+  void api.bookingInfo().then((r) => { lastInfo = r.booking; }).catch(() => {});
+}
+
 export function BookingPage({ language: menuLanguage, onClose }: { language?: BookingLanguage; onClose: () => void }) {
   const standalone = !menuLanguage;
   const [ownLanguage, setLanguage] = useState<BookingLanguage>(initialLanguage);
   const language = menuLanguage ?? ownLanguage;
-  const [info, setInfo] = useState<ApiBookingInfo | null>(null);
+  const [info, setInfo] = useState<ApiBookingInfo | null>(lastInfo);
   const [loadFailed, setLoadFailed] = useState(false);
   const [held, setHeld] = useState<Held | null>(() => heldFromLink());
   const [booking, setBooking] = useState<ApiGuestReservation | null>(null);
@@ -135,7 +141,9 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   const load = useCallback(async () => {
     setLoadFailed(false);
     try {
-      setInfo((await api.bookingInfo()).booking);
+      const next = (await api.bookingInfo()).booking;
+      lastInfo = next;
+      setInfo(next);
     } catch {
       setLoadFailed(true);
     }

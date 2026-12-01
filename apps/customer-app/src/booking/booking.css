@@ -1802,3 +1802,12 @@ html[data-elder="true"] .bk-field-error {
     padding: 12px;
   }
 }
+
+/* Inside the sheet the sheet itself fades in; cards fading from nothing a
+   moment later (once the settings arrive) read as a flicker. */
+.bk-modal .bk-head,
+.bk-modal .bk-account,
+.bk-modal .bk-page > .bk-card,
+.bk-modal .bk-form > .bk-card {
+  animation: none;
+}
