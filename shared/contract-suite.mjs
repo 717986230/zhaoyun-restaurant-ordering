@@ -1240,6 +1240,10 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(after.tier, "Gold");
       assert.equal(after.tierLevel, 2);
       assert.equal(after.tierCount, 2);
+      // The console's list carries the same level, from one grouped query.
+      const listed = (await call("GET", "/api/admin/customers?q=1234321", { role: "manager" })).json.customers.find((row) => row.id === member.id);
+      assert.equal(listed?.membership?.tier, "Gold", "the member list shows the level");
+      assert.equal(listed?.membership?.tierLevel, 2);
 
       await call("DELETE", "/api/admin/tables/P1", { admin: true });
       await call("DELETE", `/api/admin/products/${dish.id}`, { admin: true });

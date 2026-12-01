@@ -771,6 +771,9 @@ export const BALANCE_HISTORY_SQL = `SELECT balance_ledger.*, COALESCE(balance_op
 /** 成长值: money a member has put in — top-ups, less cancelled ones, plus the manager's hand changes (credit given or taken at the counter). Bonus and spending do not count. Parameters: tenant, customer. */
 export const MEMBER_GROWTH_SQL =
   "SELECT COALESCE(SUM(delta_cents), 0) AS growth_cents FROM balance_ledger WHERE tenant_id = ? AND customer_id = ? AND reason IN ('topup', 'reverse', 'adjust')";
+/** 成长值 of every member at once, for the console's list (one query, not one per row). Parameters: tenant. */
+export const MEMBER_GROWTH_ALL_SQL =
+  "SELECT customer_id, COALESCE(SUM(delta_cents), 0) AS growth_cents FROM balance_ledger WHERE tenant_id = ? AND reason IN ('topup', 'reverse', 'adjust') GROUP BY customer_id";
 /** Parameters: tenant, id, customer, delta, reason, ref, note, at. */
 export const INSERT_BALANCE_SQL =
   "INSERT INTO balance_ledger (tenant_id, id, customer_id, delta_cents, reason, ref, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";

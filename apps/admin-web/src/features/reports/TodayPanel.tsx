@@ -13,6 +13,16 @@ const STATUS_KEYS: Record<string, CopyKey> = { pending: "todayPending", confirme
  * what they still owe, and the day's bookings by time. Refreshed every half
  * minute and whenever the live channel says something changed.
  */
+/** After a tab switch, bring a settings section into view (and open it if it is folded). */
+function jumpTo(id: string) {
+  window.setTimeout(() => {
+    const section = document.getElementById(id);
+    if (!section) return;
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    section.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, 200);
+}
+
 /** Seats the room really has: online pickup orders (TA-…) are not tables. */
 export function realTableCount(tables: Array<{ table: string }>): number {
   return tables.filter((entry) => !/^TA-/i.test(entry.table)).length;
@@ -111,7 +121,7 @@ export function TodayPanel({
         <small>{t("goLiveProgress", { done: doneCount, total: checks.length })}</small>
       </summary>
       <div className="go-live-list">
-        {checks.map((item) => <button key={item.key} type="button" className={`go-live-item ${item.ok ? "ok" : "pending"}`} onClick={() => onNavigate?.(item.tab)}>
+        {checks.map((item) => <button key={item.key} type="button" className={`go-live-item ${item.ok ? "ok" : "pending"}`} onClick={() => { onNavigate?.(item.tab); if (item.key === "company") jumpTo("company"); }}>
           <span>{item.ok ? "✓" : "!"} {item.label}</span>
           <em>→</em>
         </button>)}

@@ -66,6 +66,7 @@ import {
   INSERT_OPERATOR_SQL,
   normalizeBalanceAdjustment,
   MEMBER_GROWTH_SQL,
+  MEMBER_GROWTH_ALL_SQL,
   MEMBER_TIERS_DEFAULTS,
   membershipStatus,
   BIRTHDAY_PERK_DEFAULTS,
@@ -814,7 +815,7 @@ export function createCustomerStore(
         .trim()
         .toLowerCase()
         .slice(0, 64);
-      return (
+      const rows = (
         await driver.all(
           SEARCH_CUSTOMERS_SQL,
           tenantId,
@@ -825,6 +826,24 @@ export function createCustomerStore(
           Math.min(Math.max(Number(limit) || 50, 1), 200),
         )
       ).map(customerView);
+      // The list shows each member's level: one grouped query for all of
+      // them, and nothing extra when levels are off.
+      const { memberTiers } = await configNow();
+      if (!memberTiers?.enabled || !rows.length) return rows;
+      const growth = new Map(
+        (await driver.all(MEMBER_GROWTH_ALL_SQL, tenantId)).map((row) => [
+          row.customer_id,
+          Number(row.growth_cents) || 0,
+        ]),
+      );
+      return rows.map((view) => ({
+        ...view,
+        membership: {
+          ...membershipStatus(growth.get(view.id) ?? 0, memberTiers),
+          birthdayMonth: false,
+          birthday: null,
+        },
+      }));
     },
     async get(customerId) {
       const row = await byId(customerId);

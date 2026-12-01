@@ -551,7 +551,7 @@ export function CatalogPanel(props: Props) {
       <label><span>{t("fieldNameZh")}</span><input name="nameZh" defaultValue={product?.names.zh ?? ""} /></label>
       <label><span>{t("fieldNameDe")}</span><input name="nameDe" defaultValue={product?.names.de ?? ""} /></label>
       <label><span>{t("fieldNameEn")}</span><input name="nameEn" defaultValue={product?.names.en ?? ""} /></label>
-      <div className="field-grid three">
+      <div className="field-grid two">
         <label><span>{t("fieldPrice")}</span><input name="price" required type="number" min="0" step="0.01" inputMode="decimal" defaultValue={product ? product.priceCents / 100 : ""} /></label>
         {/* The rate is on the form, not under "advanced": every dish has to
             be at the right one. A new dish may leave it to its type. */}
@@ -559,8 +559,8 @@ export function CatalogPanel(props: Props) {
           {!product && <option value="">{t("vatByKind")}</option>}
           {[["10", t("vatFood")], ["13", "13%"], ["20", t("vatDrink")]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <CategoryField products={props.products} current={product?.category ?? null} />
       </div>
+      <CategoryField products={props.products} current={product?.category ?? null} />
       
       <label><span>{t("fieldDescription")}</span><textarea name="description" rows={3} defaultValue={product?.description ?? ""} /></label>
       <fieldset className="allergen-picker"><legend>{t("fieldAllergens")}</legend>{ALLERGENS.map((allergen) => <label key={allergen.code}><input type="checkbox" name="allergens" value={allergen.code} defaultChecked={product?.allergens.includes(allergen.code) ?? false} /><span><b>{allergen.code}</b> {language === "zh" ? allergen.zh : allergen.de}</span></label>)}</fieldset>

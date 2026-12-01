@@ -228,6 +228,8 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [open, setOpen] = useState<CustomerDetail | null>(null);
+  const [sort, setSort] = useState<"recent" | "balance" | "points" | "level">("recent");
+  const [levelFilter, setLevelFilter] = useState("");
   const [pendingDelete, setPendingDelete] = useState<ApiCustomer | null>(null);
   const [inlineAction, setInlineAction] = useState<{ customerId: string; kind: "balance" | "points" | "password" } | null>(null);
   const [adjustAmount, setAdjustAmount] = useState("");
@@ -355,12 +357,27 @@ function MemberList({ api, notify, failed }: { api: AdminApi; notify: (message: 
     }
   }
 
+  const levelNames = [...new Set(customers.map((customer) => customer.membership?.tier).filter((name): name is string => Boolean(name)))];
+  const shown = customers
+    .filter((customer) => !levelFilter || customer.membership?.tier === levelFilter)
+    .sort((a, b) => sort === "balance" ? (b.balanceCents ?? 0) - (a.balanceCents ?? 0)
+      : sort === "points" ? b.points - a.points
+      : sort === "level" ? (b.membership?.tierLevel ?? 0) - (a.membership?.tierLevel ?? 0)
+      : 0);
   return <div className="customer-list">
     {pendingDelete && <DeleteMemberDialog customer={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={() => { const target = pendingDelete; setPendingDelete(null); void deleteMember(target); }} />}
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
-    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : <ul className="staff-list">{customers.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
+    {customers.length > 1 && <div className="member-tools">
+      <label><span>{t("memberSortLabel")}</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+        <option value="recent">{t("memberSortRecent")}</option><option value="balance">{t("memberSortBalance")}</option><option value="points">{t("memberSortPoints")}</option><option value="level">{t("memberSortLevel")}</option>
+      </select></label>
+      {levelNames.length > 0 && <label><span>{t("memberLevelFilter")}</span><select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}>
+        <option value="">{t("memberLevelAll")}</option>{levelNames.map((name) => <option key={name} value={name}>{name}</option>)}
+      </select></label>}
+    </div>}
+    {!customers.length ? <p className="settings-hint">{t("customersEmpty")}</p> : !shown.length ? <p className="settings-hint">{t("memberFilterEmpty")}</p> : <ul className="staff-list">{shown.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
       <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.email && customer.phone)) && <small>{[customer.name, customer.email && customer.phone ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
-      <span className="customer-points">{formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
+      <span className="customer-points">{customer.membership?.tierLevel ? <TierChip level={customer.membership.tierLevel} /> : null} {formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
       <span className="staff-actions">
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "balance")}>{t("adjustBalance")}</button>
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "points")}>{t("adjustPoints")}</button>

@@ -6436,3 +6436,16 @@ button.report-tile-link:hover {
   color: var(--a-danger);
   font-weight: 600;
 }
+
+.member-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.member-tools label {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
