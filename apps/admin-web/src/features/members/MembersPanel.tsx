@@ -37,6 +37,13 @@ const BALANCE_REASONS: Record<BalanceReason, CopyKey> = { topup: "balanceTopup",
  * 赠送档位，下面按手机号 / 邮箱找会员，看余额与储值流水，经理按手改余额
  * （退款 / 更正）。充值本身是收银台的现金 / 刷卡操作，不在这里。
  */
+/** A long address may wrap, but only beside its "@" — never in the middle of the name or the domain. */
+function breakAtSign(value: string) {
+  const at = value.indexOf("@");
+  if (at <= 0) return value;
+  return <>{value.slice(0, at)}<wbr />@<wbr />{value.slice(at + 1)}</>;
+}
+
 export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: Props) {
   const { t } = useI18n();
   if (!settings) return null;
@@ -381,7 +388,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
       </select></label>}
     </div>}
     {!customers.length ? <p className="settings-hint">{t(activeLevel ? "memberFilterEmpty" : "customersEmpty")}</p> : <ul className="staff-list">{shown.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
-      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.phone && customer.phone !== customer.email)) && <small>{[customer.name, customer.phone && customer.phone !== customer.email ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
+      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{breakAtSign(customer.email || customer.phone || customer.name || customer.id)}</b>{(customer.name || (customer.phone && customer.phone !== customer.email)) && <small>{[customer.name, customer.phone && customer.phone !== customer.email ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
       <span className="customer-points">{customer.membership?.tierLevel ? <TierChip level={customer.membership.tierLevel} /> : null} {formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
       <span className="staff-actions">
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "balance")}>{t("adjustBalance")}</button>

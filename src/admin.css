@@ -1915,6 +1915,13 @@ em.voided {
   height: 20px;
 }
 
+/* A phone: two columns, so the 40px rows do not make fourteen of them a long scroll. */
+@media (max-width: 520px) {
+  .allergen-picker {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* 颜色标签: the dish's POS colour — a swatch row, or "default" to follow its category. */
 .tag-colour-picker {
   border: 1px solid var(--a-line);
@@ -4112,6 +4119,11 @@ em.voided {
   cursor: pointer;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.customer-name b {
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .customer-name small,
