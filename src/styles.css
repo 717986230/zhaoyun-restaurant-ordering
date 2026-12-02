@@ -5651,3 +5651,17 @@ html[data-elder="true"] .cart-error {
   font-size: 16px;
   font-weight: 600;
 }
+
+/* "Forgot your password?": a real button, large enough to find and tap, then a small inline form. */
+.forgot-link { min-height: 44px; margin-top: 4px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.forgot-box { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2, var(--panel)); }
+.forgot-box form { display: grid; gap: 10px; }
+.forgot-box label { display: grid; gap: 4px; font-size: 14px; }
+.forgot-box input { min-height: 44px; }
+.forgot-note { margin: 0; font-size: 14px; color: var(--muted); }
+.forgot-error { margin: 0; color: var(--danger); font-size: 14px; }
+.forgot-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.forgot-actions button { min-height: 44px; }
+html[data-elder="true"] .forgot-link { font-size: 18px; min-height: 52px; }
+html[data-elder="true"] .forgot-box { font-size: 18px; }
+html[data-elder="true"] .forgot-box label, html[data-elder="true"] .forgot-note, html[data-elder="true"] .forgot-error { font-size: 17px; }

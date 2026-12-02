@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ForgotPassword } from "../components/ForgotPassword";
 import { isCommonPassword } from "../../../../shared/password-rules.mjs";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -450,6 +451,7 @@ function pointsRules(language: BookingLanguage, info: ApiBookingInfo): string {
 
 function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage; info: ApiBookingInfo; onSignedIn: (session: { token: string; customer: ApiCustomer }) => void }) {
   const [mode, setMode] = useState<"signIn" | "register">("signIn");
+  const [notice, setNotice] = useState("");
   const [dialCode, setDialCode] = useState("43");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -500,10 +502,11 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
         </div>
       </label>
       <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required minLength={mode === "register" ? 8 : 1} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
-      {mode === "signIn" ? <p className="bk-privacy">{b(language, "forgot")}</p> : null}
       {error ? <p className="bk-error" role="alert">{error}</p> : null}
       <button type="submit" className="bk-secondary" id="bookingSignInSubmit" disabled={busy}>{b(language, mode)}</button>
     </form>
+    {mode === "signIn" ? <ForgotPassword api={api} language={language} initialEmail={email} className="bk-forgot" labels={{ link: b(language, "forgotLink"), title: b(language, "forgotTitle"), email: b(language, "forgotEmail"), send: b(language, "forgotSend"), sent: b(language, "forgotSent"), code: b(language, "forgotCode"), password: b(language, "forgotPassword"), save: b(language, "forgotSave"), done: b(language, "forgotDone"), off: b(language, "forgotOff"), wrong: b(language, "forgotWrong"), expired: b(language, "forgotExpired"), wait: b(language, "forgotWait"), short: b(language, "passwordHint"), common: b(language, "passwordCommon"), failed: b(language, "forgotFailed"), back: b(language, "forgotBack") }} onDone={(address) => { setEmail(address); setPassword(""); setError(""); setNotice(b(language, "forgotDone")); }} /> : null}
+    {notice ? <p className="bk-muted" role="status">{notice}</p> : null}
   </section>;
 }
 

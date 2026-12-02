@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ForgotPassword } from "../../components/ForgotPassword";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiBirthday, ApiMenuSettings } from "@zhaoyun/contracts";
@@ -174,6 +175,7 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const registering = mode === "register";
   const tooShort = registering && password.length > 0 && password.length < PASSWORD_MIN;
   const mismatch = registering && repeat.length > 0 && password !== repeat;
@@ -215,7 +217,7 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
     }
   }
 
-  return <form className="guest-form" onSubmit={submit}>
+  return <><form className="guest-form" onSubmit={submit}>
     <div className="sheet-mode-row">
       <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
         {elder ? `Aa · ${g(language, "standardMode")}` : `Aa · ${g(language, "elderMode")}`}
@@ -251,10 +253,12 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
     {mismatch && <p className="cart-error">{g(language, "passwordMismatch")}</p>}
     {error && <p className="cart-error" role="alert">{error}</p>}
     <button type="submit" className="primary" disabled={!ready || busy}>{busy ? "…" : g(language, registering ? "register" : "signIn")}</button>
-    {!registering && <p className="cart-hint">{g(language, "forgot")}</p>}
     {registering && <p className="cart-hint">{g(language, "registerConsent", { privacy: g(language, "privacy") })}</p>}
     {registering && <PrivacyNotice language={language} restaurantName={restaurantName} />}
-  </form>;
+  </form>
+  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone")); }} />}
+  {notice && <p className="cart-hint" role="status">{notice}</p>}
+  </>;
 }
 
 function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName }: Props) {
