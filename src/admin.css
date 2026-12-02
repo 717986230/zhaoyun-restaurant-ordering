@@ -5820,12 +5820,16 @@ button.report-tile-link:hover {
 
 .report-presets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  /* A real button width as the minimum track (not 60px): on a phone the
+     buttons wrap onto a second row instead of spilling over each other. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
   gap: 8px;
 }
 
 .report-presets button {
   padding-inline: 6px;
+  white-space: normal;
+  line-height: 1.25;
 }
 
 @media (min-width: 900px) {

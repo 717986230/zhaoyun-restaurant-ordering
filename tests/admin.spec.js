@@ -1502,3 +1502,26 @@ test("跳转 navigates in place when installed, so iOS does not open a black scr
   await expect(booking).not.toHaveAttribute("target", /.*/);
   await expect(pos).not.toHaveAttribute("target", /.*/);
 });
+
+test.describe("english labels", () => {
+  test.use({ locale: "en-US" });
+  test("on a phone the report's period buttons wrap onto rows instead of overlapping", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  const buttons = page.locator(".report-presets button");
+  await expect(buttons).toHaveCount(5);
+  const boxes = await buttons.evaluateAll((list) => list.map((button) => {
+    const box = button.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, spill: button.scrollWidth - button.clientWidth };
+  }));
+  for (const box of boxes) expect(box.spill).toBeLessThanOrEqual(0);
+  for (let a = 0; a < boxes.length; a += 1) for (let b = a + 1; b < boxes.length; b += 1) {
+    const x = boxes[a].left < boxes[b].right - 1 && boxes[b].left < boxes[a].right - 1;
+    const y = boxes[a].top < boxes[b].bottom - 1 && boxes[b].top < boxes[a].bottom - 1;
+    expect(x && y, `buttons ${a} and ${b} overlap`).toBe(false);
+  }
+  for (const box of boxes) expect(box.right).toBeLessThanOrEqual(390);
+});
+});
