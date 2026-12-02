@@ -20,6 +20,11 @@ export interface CustomerAccount {
   refresh: () => void;
   /** The points just given for signing up from a table's code (0: none), to say so once. */
   signupBonus: number;
+  /** That bonus came on proving the email address (not at sign-up). */
+  bonusVerified: boolean;
+  requestEmailCode: (language?: string) => Promise<{ sentTo: string; retryAfter: number }>;
+  /** Proves the address; true when the sign-up points came with it. */
+  verifyEmail: (code: string) => Promise<boolean>;
 }
 
 const KEY = ["customer"] as const;
@@ -39,6 +44,7 @@ export function useCustomer(enabled: boolean): CustomerAccount {
   const queryClient = useQueryClient();
   const [token, setToken] = useState(customerToken);
   const [signupBonus, setSignupBonus] = useState(0);
+  const [bonusVerified, setBonusVerified] = useState(false);
   const remember = useCallback((next: string | null) => {
     setCustomerToken(next);
     setToken(next ?? "");
@@ -82,6 +88,14 @@ export function useCustomer(enabled: boolean): CustomerAccount {
     customer: profile.data?.customer ?? null,
     favorites: profile.data?.favorites ?? [],
     signupBonus,
+    bonusVerified,
+    requestEmailCode: (language) => restaurantApi.requestEmailCode(language),
+    async verifyEmail(code) {
+      const done = await restaurantApi.verifyEmail(code);
+      if (profile.data) set({ ...profile.data, customer: done.customer });
+      if (done.signupBonus) { setSignupBonus(done.signupBonusPoints ?? 0); setBonusVerified(true); }
+      return Boolean(done.signupBonus);
+    },
     async signIn(email, password) {
       primeAudio();
       const session = await restaurantApi.signInCustomer(email, password);
@@ -91,11 +105,13 @@ export function useCustomer(enabled: boolean): CustomerAccount {
       primeAudio();
       const session = await restaurantApi.registerCustomer(command);
       setSignupBonus(session.signupBonus ? session.customer.points : 0);
+      setBonusVerified(false);
       remember(session.token);
     },
     async signOut() {
       await restaurantApi.signOutCustomer().catch(() => undefined);
       setSignupBonus(0);
+      setBonusVerified(false);
       forgetEntrances();
       remember(null);
     },

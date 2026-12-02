@@ -2617,6 +2617,29 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.deepEqual([clearBoth.status, clearBoth.json.code], [400, "CONTACT_REQUIRED"]);
     }],
 
+    ["the sign-up bonus of an email account comes when its address is proved, once; a mobile number account has it at once", async () => {
+      const rules = { enabled: true, hours: [{ days: EVERY_DAY, from: "12:00", to: "20:00" }], intervalMinutes: 30, durationMinutes: 120, capacity: 100, maxParty: 8, leadMinutes: 60, daysAhead: 30, autoConfirm: true, closedDates: [], tables: [], maxActivePerGuest: 5, maxPerDayPerGuest: 3, noShowLimit: 0, minPoints: 0, welcomePoints: 0, signupPoints: 20, bookingPoints: 0, noShowPoints: 0, noShowAfterMinutes: 0 };
+      assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: rules } })).status, 200);
+      const stamp = Date.now().toString(36);
+      const byEmail = await call("POST", "/api/customer/register", { body: { email: `bonus-${stamp}@example.com`, password: "tisch-9-uhr" } });
+      assert.equal(byEmail.status, 201, JSON.stringify(byEmail.json));
+      assert.deepEqual([byEmail.json.customer.points, byEmail.json.signupBonus, byEmail.json.signupBonusPending], [0, undefined, true], "nothing until the address is proved");
+      await verifyEmail(call, assert, byEmail.json.token);
+      assert.equal((await call("GET", "/api/customer", { customerToken: byEmail.json.token })).json.customer.points, 20, "the bonus, on proving the address");
+      const number = `0660 ${Date.now().toString().slice(-7)}`;
+      const byPhone = await call("POST", "/api/customer/register", { body: { email: number, password: "tisch-9-uhr" } });
+      assert.deepEqual([byPhone.status, byPhone.json.customer.points, byPhone.json.signupBonus], [201, 20, true], "no address to prove, so at once");
+      // Resetting the password by mail proves the address too: the bonus, once, there as well.
+      const forgot = `bonus-reset-${stamp}@example.com`;
+      assert.equal((await call("POST", "/api/customer/register", { body: { email: forgot, password: "tisch-9-uhr" } })).status, 201);
+      assert.equal((await call("POST", "/api/customer/password-reset", { body: { email: forgot } })).status, 202);
+      const mailed = (await call("GET", "/api/admin/mail/outbox?limit=50", { admin: true })).json.messages.filter((entry) => entry.to === forgot && /\b\d{6}\b/.test(entry.text));
+      const reset = await call("POST", "/api/customer/password-reset/confirm", { body: { email: forgot, code: mailed[0].text.match(/\b(\d{6})\b/)[1], password: "blau7Fenster" } });
+      assert.deepEqual([reset.status, reset.json.signupBonus, reset.json.signupBonusPoints], [200, true, 20], JSON.stringify(reset.json));
+      const back = await call("POST", "/api/customer/sign-in", { body: { email: forgot, password: "blau7Fenster" } });
+      assert.equal(back.json.customer.points, 20);
+      await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, signupPoints: 0 } } });
+    }],
     ["a new account brings 20 points, once; each booking costs 5, back when it is cancelled or declined", async () => {
       const rules = { enabled: true, hours: [{ days: EVERY_DAY, from: "12:00", to: "20:00" }], intervalMinutes: 30, durationMinutes: 120, capacity: 100, maxParty: 8, leadMinutes: 60, daysAhead: 30, autoConfirm: true, closedDates: [], tables: [], maxActivePerGuest: 5, maxPerDayPerGuest: 3, noShowLimit: 0, minPoints: 0, welcomePoints: 0, signupPoints: 0, bookingPoints: 5, noShowPoints: 5, noShowAfterMinutes: 0 };
       const setRules = async (change) => assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, ...change } } })).status, 200);

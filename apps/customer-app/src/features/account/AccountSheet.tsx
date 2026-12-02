@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { ForgotPassword } from "../../components/ForgotPassword";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useQuery } from "@tanstack/react-query";
@@ -30,6 +31,8 @@ interface Props {
   restaurantName: string;
   /** The points for signing up from a table's code (0: none). */
   signupPoints: number;
+  /** Mail goes out: an email account proves its address (and gets its sign-up points then). */
+  emailVerification?: boolean | undefined;
 }
 
 const PASSWORD_MIN = 8;
@@ -67,13 +70,13 @@ async function downloadMyData(language: Language, dispatch: CustomerDispatch) {
  * and once in, their points and the rewards they buy with them, their
  * orders, and their settings — deleting the account included.
  */
-export function AccountSheet({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName, signupPoints }: Props) {
+export function AccountSheet({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName, signupPoints, emailVerification }: Props) {
   const language = state.language;
   const close = () => dispatch({ type: "sheet", sheet: null });
   return <Sheet id="accountSheet" title={g(language, "account")} closeLabel={t(language, "close")} onClose={close}>
     {account.signedIn && account.customer
-      ? <SignedIn state={state} dispatch={dispatch} products={products} account={account} loyalty={loyalty} birthdayPerk={birthdayPerk} ordering={ordering} restaurantName={restaurantName} signupPoints={signupPoints} />
-      : <SignInForm language={language} account={account} restaurantName={restaurantName} signupPoints={signupPoints} />}
+      ? <SignedIn state={state} dispatch={dispatch} products={products} account={account} loyalty={loyalty} birthdayPerk={birthdayPerk} ordering={ordering} restaurantName={restaurantName} signupPoints={signupPoints} emailVerification={emailVerification} />
+      : <SignInForm language={language} account={account} restaurantName={restaurantName} signupPoints={signupPoints} emailVerification={emailVerification} />}
   </Sheet>;
 }
 
@@ -163,7 +166,7 @@ function ContactFields({
   </>;
 }
 
-function SignInForm({ language, account, restaurantName, signupPoints }: { language: Language; account: CustomerAccount; restaurantName: string; signupPoints: number }) {
+function SignInForm({ language, account, restaurantName, signupPoints, emailVerification }: { language: Language; account: CustomerAccount; restaurantName: string; signupPoints: number; emailVerification?: boolean | undefined }) {
   const [elder, toggleElder] = useElderMode();
   const [mode, setMode] = useState<"sign-in" | "register">("sign-in");
   const [dialCode, setDialCode] = useState("43");
@@ -225,7 +228,7 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
     </div>
     <p className="sheet-lead">{g(language, "signInLead")}</p>
     {/* What signing up brings. */}
-    {signupPoints > 0 ? <p className="signup-bonus" id="signupBonusHint">{g(language, "signupBonusHint", { n: signupPoints })}</p> : null}
+    {signupPoints > 0 ? <p className="signup-bonus" id="signupBonusHint">{g(language, emailVerification ? "signupBonusHintVerify" : "signupBonusHint", { n: signupPoints })}</p> : null}
     <div className="segmented" role="tablist">
       <button type="button" role="tab" aria-selected={!registering} className={!registering ? "on" : ""} onClick={() => { setMode("sign-in"); setError(""); }}>{g(language, "signIn")}</button>
       <button type="button" role="tab" aria-selected={registering} className={registering ? "on" : ""} onClick={() => { setMode("register"); setError(""); }}>{g(language, "register")}</button>
@@ -256,12 +259,12 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
     {registering && <p className="cart-hint">{g(language, "registerConsent", { privacy: g(language, "privacy") })}</p>}
     {registering && <PrivacyNotice language={language} restaurantName={restaurantName} />}
   </form>
-  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), resend: g(language, "forgotResend"), resendIn: g(language, "forgotResendIn"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone")); }} />}
+  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), resend: g(language, "forgotResend"), resendIn: g(language, "forgotResendIn"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address, bonus) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone") + (bonus ? ` ${g(language, "signupBonusVerified", { n: bonus })}` : "")); }} />}
   {notice && <p className="cart-hint" role="status">{notice}</p>}
   </>;
 }
 
-function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName }: Props) {
+function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName, signupPoints, emailVerification }: Props) {
   const language = state.language;
   const [elder, toggleElder] = useElderMode();
   const customer = account.customer!;
@@ -388,7 +391,8 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
         </div>
       </div>}
     </div>
-    {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, "signupBonusGot", { n: account.signupBonus })}</p>}
+    {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusVerified ? "signupBonusVerified" : "signupBonusGot", { n: account.signupBonus })}</p>}
+    {emailVerification && realEmail && !customer.phone && customer.emailVerified === false && <VerifyEmail language={language} account={account} email={realEmail} promise={signupPoints > 0 && Date.now() - Date.parse(customer.createdAt) <= 30 * 24 * 3_600_000} />}
 
     {loyalty && <section className="guest-section">
       <h3>{g(language, "rewards")}</h3>
@@ -585,4 +589,71 @@ function ProfileForm({ language, account, dispatch }: { language: CustomerState[
     </button>
     <button type="button" className="link-button" onClick={() => { setDeleting(!deleting); setError(""); }}>{deleting ? t(language, "goBack") : g(language, "deleteAccount")}</button>
   </form>;
+}
+
+/**
+ * An email account proves its address with a six-digit code (the booking page
+ * does the same): it is where the sign-up points come from, so it sits on the
+ * account page rather than waiting for a first booking.
+ */
+function VerifyEmail({ language, account, email, promise }: { language: Language; account: CustomerAccount; email: string; promise: boolean }) {
+  const [sentTo, setSentTo] = useState("");
+  const [wait, setWait] = useState(0);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => setWait((left) => left - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+  const explain = (failure: unknown) => {
+    if (failure instanceof ApiError) {
+      if (failure.code === "VERIFICATION_OFF") return g(language, "acctVerifyOff");
+      if (failure.code === "CODE_INVALID" || failure.code === "CODE_EXPIRED" || failure.code === "WRONG_CODE") return g(language, "acctVerifyFailed");
+      if (failure.status === 429) return g(language, "tooManyTries");
+    }
+    return message(language, failure);
+  };
+  async function send() {
+    setBusy(true);
+    setError("");
+    try {
+      const answer = await account.requestEmailCode(language);
+      setSentTo(answer.sentTo);
+      setWait(answer.retryAfter);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "ALREADY_VERIFIED") account.refresh();
+      else setError(explain(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function verify(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await account.verifyEmail(code.replace(/\s/g, ""));
+    } catch (failure) {
+      setError(explain(failure));
+      if (failure instanceof ApiError && failure.code === "CODE_EXPIRED") setCode("");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="guest-section" id="accountVerify">
+    <h3>{g(language, "acctVerifyTitle")}</h3>
+    <p className="cart-hint">{sentTo ? g(language, "acctCodeSent", { email: sentTo }) : g(language, promise ? "acctVerifyLead" : "acctVerifyLeadPlain", { email })}</p>
+    {sentTo && <form className="guest-form" onSubmit={(event) => void verify(event)}>
+      <label><span>{g(language, "acctCode")}</span>
+        <input id="accountEmailCode" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} value={code} onChange={(event) => setCode(event.target.value.replace(/[^0-9 ]/g, ""))} />
+      </label>
+      <button type="submit" className="primary" id="accountVerifySubmit" disabled={busy || code.replace(/\s/g, "").length !== 6}>{g(language, "acctVerify")}</button>
+    </form>}
+    {error && <p className="error" role="alert" id="accountVerifyError">{error}</p>}
+    <button type="button" className="secondary" id="accountSendCode" disabled={busy || wait > 0} onClick={() => void send()}>
+      {wait > 0 ? g(language, "acctResendIn", { s: wait }) : sentTo ? g(language, "acctResend") : g(language, "acctSend")}
+    </button>
+  </section>;
 }
