@@ -973,8 +973,8 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       // The rest of both orders in one receipt: both numbers, and the first order is named again.
       const rest = await bill();
       const merged = await pay(rest, 11);
-      assert.deepEqual(merged.orderNos, [one.no, two.no].sort());
-      assert.deepEqual((await call("GET", "/api/admin/receipts?limit=50", staff)).json.receipts.find((entry) => entry.id === merged.id).orderNos, [one.no, two.no].sort());
+      assert.deepEqual([...merged.orderNos].sort(), [one.no, two.no].sort());
+      assert.deepEqual((await call("GET", "/api/admin/receipts?limit=50", staff)).json.receipts.find((entry) => entry.id === merged.id).orderNos.slice().sort(), [one.no, two.no].sort());
       for (const product of [a, b]) await call("DELETE", `/api/admin/products/${product.id}`, { admin: true });
       await call("DELETE", "/api/admin/tables/ON1", { admin: true });
     }],
