@@ -2442,6 +2442,17 @@ em.voided {
   column-span: all;
 }
 
+/* Below two columns' width (2 × 420px + the gap) the page is one column anyway, so
+   drop multicol there. On a phone, Safari/WebKit paints a tall open card a second time
+   on the other side of a span-all card (the promotions card) — the same bug the members
+   page works around below — and the stray copy has no switch and cut-off text. */
+@media (max-width: 851px) {
+  .settings-grid {
+    columns: auto;
+    display: block;
+  }
+}
+
 /* 会员 page is only two full-width cards (储值设置 + 会员与余额列表, the
    latter column-span: all). With one normal card before a span-all card,
    Safari/WebKit balances that first card into a full-height column box and
