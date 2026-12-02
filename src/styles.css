@@ -5425,7 +5425,9 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 
 html[data-elder="true"] .elder-pill.elder-pill-compact {
   min-height: 0;
-  padding: 10px 14px;
+  padding: 8px 14px;
+  /* A touch taller than a chip in large-text mode: centre it on the chips beside it. */
+  margin-top: -2px;
   font-size: 17px;
 }
 
