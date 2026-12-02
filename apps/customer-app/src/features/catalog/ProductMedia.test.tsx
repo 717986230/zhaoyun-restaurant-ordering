@@ -15,8 +15,13 @@ describe("dish with no picture", () => {
     const { container } = render(<ProductMedia product={noPhoto} language={language} />);
     expect(container.querySelector(".art-name")?.textContent).toBe(name);
   });
-  it("thumbnails carry no name", () => {
+  it("a thumbnail holds its place with the first letter, not the whole name", () => {
     const { container } = render(<ProductMedia product={noPhoto} language="en" size="thumb" />);
     expect(container.querySelector(".art-name")).toBeNull();
+    expect(container.querySelector(".art-initial")?.textContent).toBe("B");
+  });
+  it("a dish inside a set collage draws no name (they would pile up)", () => {
+    const { container } = render(<ProductMedia product={noPhoto} language="en" named={false} />);
+    expect(container.querySelector(".art-name, .art-initial")).toBeNull();
   });
 });
