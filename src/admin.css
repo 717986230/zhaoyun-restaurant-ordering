@@ -5820,14 +5820,22 @@ button.report-tile-link:hover {
 
 .report-presets {
   display: grid;
-  /* A real button width as the minimum track (not 60px): on a phone the
-     buttons wrap onto a second row instead of spilling over each other. */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   gap: 8px;
 }
 
 .report-presets button {
   padding-inline: 6px;
+}
+
+/* The reports page's own period buttons: a real button width as the minimum
+   track (not 60px), so on a phone they wrap onto a second row instead of
+   spilling over each other. The members' and tables' button rows keep theirs. */
+.report-range .report-presets {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
+}
+
+.report-range .report-presets button {
   white-space: normal;
   line-height: 1.25;
 }
