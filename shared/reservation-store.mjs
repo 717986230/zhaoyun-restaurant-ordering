@@ -823,7 +823,7 @@ export function createReservationStore(
       // Bringing a booking back (or moving it) must not double-book its table.
       const wasActive = ACTIVE_RESERVATION_STATUSES.includes(current.status);
       const isActive = ACTIVE_RESERVATION_STATUSES.includes(next.status);
-      const moved = next.table !== (current.table_no || "") || next.date !== current.date || next.time !== current.time || next.party !== current.party;
+      const moved = next.table !== (current.table_no || "") || next.date !== current.date || next.time !== current.time;
       if (isActive && next.table && (!wasActive || moved)) {
         const others = await seatedOn(next.date, current.id);
         if (!tableFree(others, next.table, toMinutes(next.time), rules.durationMinutes))
