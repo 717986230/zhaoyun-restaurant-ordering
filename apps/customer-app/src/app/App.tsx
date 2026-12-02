@@ -46,9 +46,25 @@ import { AnnouncementPopup } from "../features/service/AnnouncementPopup";
  * With none of it on, it is the menu it always was. Admin access is a
  * tap-sequence on the title, handled by `useKiosk`, not a screen of its own.
  */
+/** How long after the page began to load a first visit waits for the server's menu. */
+const FIRST_MENU_WAIT_MS = 2400;
+
 export function App() {
   const { state, dispatch } = useCustomerState();
-  const { data: catalog, error: catalogError, settled: catalogSettled } = useCatalog();
+  const { data: catalog, error: catalogError, settled: catalogSettled, usingBundledMenu } = useCatalog();
+  // A first visit has only the menu the app ships with (other language, title and
+  // chips) until the server answers; showing it and then swapping it moves everything.
+  // The page stays unpainted until the answer, a failure, or 2.4 s after the page
+  // began to load: the opening mark (index.html) covers that long and is gone by about
+  // 2.75 s, so a slow phone never sees a bare screen. A server slower than that is
+  // shown the shipped menu, replaced when the real one arrives.
+  const [waitedLong, setWaitedLong] = useState(() => performance.now() >= FIRST_MENU_WAIT_MS);
+  useEffect(() => {
+    if (waitedLong) return undefined;
+    const timer = window.setTimeout(() => setWaitedLong(true), Math.max(0, FIRST_MENU_WAIT_MS - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [waitedLong]);
+  const awaitingFirstMenu = usingBundledMenu && !catalogSettled && !waitedLong;
   const queryClient = useQueryClient();
   const handleAdminTap = useKiosk();
   const [scheme, toggleScheme] = useColorScheme(catalog.menu?.defaultScheme);
@@ -148,7 +164,7 @@ export function App() {
     return () => { splash.removeEventListener("animationend", onEnd); window.clearTimeout(timer); };
   }, []);
 
-  return <main className="app-shell">
+  return <main className={`app-shell${awaitingFirstMenu ? " awaiting-menu" : ""}`} aria-busy={awaitingFirstMenu || undefined}>
     <AnimatePresence>
       {announcement && announcementOpen && <AnnouncementPopup key="announce" announcement={announcement} language={language} />}
     </AnimatePresence>
