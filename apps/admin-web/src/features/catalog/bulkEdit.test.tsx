@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Product } from "@zhaoyun/domain";
 import { CatalogPanel, nextPriceCents } from "./CatalogPanel";
@@ -45,7 +45,7 @@ function panel(onBulkSave: ReturnType<typeof vi.fn>, products: Product[]) {
 }
 
 describe("bulk editing in the catalog list", () => {
-  it("resends a fixed +€1 price for every selected dish, touching nothing else", () => {
+  it("resends a fixed +€1 price for every selected dish, touching nothing else", async () => {
     vi.stubGlobal("confirm", () => true);
     const onBulkSave = vi.fn().mockResolvedValue(undefined);
     const products = [dish("a", 1000), dish("b", 500, { kind: "drink", vatPercent: 20, printStation: "bar" })];
@@ -57,7 +57,7 @@ describe("bulk editing in the catalog list", () => {
     fireEvent.change(priceInput, { target: { value: "1" } });
     fireEvent.click(getByText("改价"));
 
-    expect(onBulkSave).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onBulkSave).toHaveBeenCalledTimes(1));
     const updates = onBulkSave.mock.calls[0]![0] as Array<{ id: string; input: { price: number; published: boolean; vatPercent: number } }>;
     expect(updates.map((u) => u.id).sort()).toEqual(["a", "b"]);
     expect(updates.find((u) => u.id === "a")!.input.price).toBe(11);
@@ -67,7 +67,7 @@ describe("bulk editing in the catalog list", () => {
     expect(updates.find((u) => u.id === "a")!.input.published).toBe(true);
   });
 
-  it("takes selected dishes off the menu with one 下架", () => {
+  it("takes selected dishes off the menu with one 下架", async () => {
     vi.stubGlobal("confirm", () => true);
     const onBulkSave = vi.fn().mockResolvedValue(undefined);
     const { getByText } = panel(onBulkSave, [dish("a", 1000), dish("b", 500)]);
@@ -76,6 +76,7 @@ describe("bulk editing in the catalog list", () => {
     fireEvent.click(getByText("全选"));
     fireEvent.click(getByText("下架"));
 
+    await waitFor(() => expect(onBulkSave).toHaveBeenCalled());
     const updates = onBulkSave.mock.calls[0]![0] as Array<{ input: { published: boolean } }>;
     expect(updates).toHaveLength(2);
     expect(updates.every((u) => u.input.published === false)).toBe(true);

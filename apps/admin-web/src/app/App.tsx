@@ -25,6 +25,7 @@ import { ReservationsPanel } from "../features/reservations/ReservationsPanel";
 import { DeliveryPanel } from "../features/delivery/DeliveryPanel";
 import { BackToTop } from "./BackToTop";
 import { useAppUpdate } from "./update";
+import { ConfirmHost } from "../components/Confirm";
 
 const adminApi = new AdminApi();
 
@@ -826,5 +827,5 @@ export function App() {
         onRecoverAccount={recoverAccount}
       />}
     </main>
-  </div><BackToTop key={state.tab} label={t("backToTop")} /><div id="adminToast" data-tone={state.toast?.kind ?? "ok"} className={`admin-toast ${state.toast ? "show" : ""} ${state.toast?.kind ?? ""}`} role="status">{state.toast?.message ?? ""}</div></>;
+  </div><ConfirmHost /><BackToTop key={state.tab} label={t("backToTop")} /><div id="adminToast" data-tone={state.toast?.kind ?? "ok"} className={`admin-toast ${state.toast ? "show" : ""} ${state.toast?.kind ?? ""}`} role="status">{state.toast?.message ?? ""}</div></>;
 }

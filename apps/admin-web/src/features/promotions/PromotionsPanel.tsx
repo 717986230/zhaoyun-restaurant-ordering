@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AdminApi, AdminPromotionInput } from "@zhaoyun/api-client";
 import type { ApiPromotion } from "@zhaoyun/contracts";
 import { useI18n } from "../../app/i18n";
+import { askConfirm } from "../../components/Confirm";
 
 interface Props {
   api: AdminApi;
@@ -123,7 +124,7 @@ export function PromotionsPanel({ api, timeZone, notify, failed }: Props) {
   }
 
   async function remove(promo: ApiPromotion) {
-    if (typeof window !== "undefined" && !window.confirm(t("promoDeleteConfirm", { name: nameOf(promo) }))) return;
+    if (!await askConfirm({ message: t("promoDeleteConfirm", { name: nameOf(promo) }), danger: true })) return;
     setBusy(true);
     try { await api.deletePromotion(promo.id); await load(); notify(t("promoDeleted")); }
     catch (error) { failed(error); } finally { setBusy(false); }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, test } from "./support/test.js";
-import { openSettingsCards } from "./support/admin.js";
+import { answerConfirm, openSettingsCards } from "./support/admin.js";
 import { isolateLive } from "./support/live.js";
 
 const require = createRequire(import.meta.url);
@@ -989,8 +989,8 @@ test("VAT is kept per dish and per category: counts, a mixed category marked, a 
   // The rate MAIN is already at cannot be pressed again.
   await expect(card.locator('li[data-category="MAIN"]').getByRole("button", { name: "全部 10%" })).toBeDisabled();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await drinks.getByRole("button", { name: "全部 20%" }).click();
+  await answerConfirm(page);
   await expect.poll(() => sent).toEqual({ category: "DRINKS", vatPercent: 20 });
   await expect(page.locator("#adminToast")).toHaveText("DRINKS：2 道菜已设为 20%");
   await expect(drinks.locator(".vat-badge")).toHaveText(["20% × 2"]);
@@ -1149,14 +1149,14 @@ test("the manager adds a waiter with a PIN, switches one off, and unpairs a lost
   await expect.poll(() => sent[1]).toEqual({ method: "PUT", url: "/api/admin/staff/s-1", body: { active: false } });
   await expect(card.locator('li[data-staff="Li"]')).toContainText("已停用");
 
-  page.once("dialog", (dialog) => dialog.accept());
   await card.locator('li[data-staff="Wang"]').getByRole("button", { name: "删除" }).click();
+  await answerConfirm(page);
   await expect.poll(() => sent[2]).toEqual({ method: "DELETE", url: "/api/admin/staff/s-2" });
   await expect(page.locator("#adminToast")).toHaveText("已删除 Wang");
   await expect(card.locator('li[data-staff="Wang"]')).toHaveCount(0);
 
-  page.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "取消配对" }).click();
+  await answerConfirm(page);
   await expect(card).toContainText("还没有配对的设备");
 });
 
@@ -1249,7 +1249,6 @@ test("tables 1–20 get their QR cards in one go, each with its own code, ready 
     return reply(route, { tables: [], created: asked.count }, 201);
   });
   const dialogs = [];
-  page.on("dialog", (dialog) => { dialogs.push(dialog.message()); void dialog.accept(); });
 
   await page.goto("/admin.html");
   await page.getByRole("button", { name: "桌位", exact: true }).click();
@@ -1257,6 +1256,7 @@ test("tables 1–20 get their QR cards in one go, each with its own code, ready 
   // The defaults are set up once, from the Tables page's own edit button —
   // not from settings, where the one-click setup used to live.
   await page.getByRole("button", { name: "编辑桌台" }).click();
+  dialogs.push(await answerConfirm(page));
   await expect.poll(() => asked).toEqual({ count: 20 });
   expect(dialogs[0]).toContain("1–20");
 
@@ -1314,7 +1314,6 @@ test("the manager adds, renumbers and removes tables, and a table open on a POS 
     return reply(route, { tables: [], created: count }, 201);
   });
   const dialogs = [];
-  page.on("dialog", (dialog) => { dialogs.push(dialog.message()); void dialog.accept(); });
 
   await page.goto("/admin.html");
   await page.getByRole("button", { name: "桌位", exact: true }).click();
@@ -1327,6 +1326,7 @@ test("the manager adds, renumbers and removes tables, and a table open on a POS 
 
   // The defaults are set up once, then edited.
   await page.getByRole("button", { name: "编辑桌台" }).click();
+  dialogs.push(await answerConfirm(page));
   await expect.poll(() => calls[0]).toEqual(["setUp", 3]);
   expect(dialogs[0]).toContain("1–3");
   const editor = page.locator(".table-editor");
@@ -1345,6 +1345,7 @@ test("the manager adds, renumbers and removes tables, and a table open on a POS 
   await expect(two).toContainText("有人在用，空桌后才能改");
 
   await page.locator(".table-tile[data-table='4']").getByRole("button", { name: "删除" }).click();
+  dialogs.push(await answerConfirm(page));
   await expect(page.locator(".table-tile[data-table='4']")).toHaveCount(0);
   expect(calls).toEqual([["setUp", 3], ["add", "4"], ["rename", "1", { table: "A1" }], ["delete", "4"]]);
   expect(dialogs[1]).toContain("删除桌 4");

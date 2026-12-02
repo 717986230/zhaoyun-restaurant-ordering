@@ -5,6 +5,7 @@ import type { ApiReservation, ApiReservationSettings, ApiSettings, ReservationSt
 import { useI18n } from "../../app/i18n";
 import { downloadCsv } from "../../app/csv";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
+import { askConfirm } from "../../components/Confirm";
 
 interface Props {
   api: AdminApi;
@@ -84,7 +85,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
   }
 
   async function erase(reservation: ApiReservation) {
-    if (!window.confirm(t("resDeleteConfirm"))) return;
+    if (!await askConfirm({ message: t("resDeleteConfirm"), danger: true })) return;
     setBusy(true);
     try {
       await api.deleteReservation(reservation.id);

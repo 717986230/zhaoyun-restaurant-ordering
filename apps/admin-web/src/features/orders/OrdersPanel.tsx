@@ -3,6 +3,7 @@ import type { AdminApi } from "@zhaoyun/api-client";
 import type { ApiReceipt, PaymentType } from "@zhaoyun/contracts";
 import { formatMoney, useI18n } from "../../app/i18n";
 import type { CopyKey } from "../../app/i18n";
+import { askConfirm } from "../../components/Confirm";
 
 interface Props {
   api: AdminApi;
@@ -87,7 +88,7 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
   async function runStorno(receipt: ApiReceipt) {
     const reason = stornoReason.trim();
     if (!reason || stornoBusy) return;
-    if (!window.confirm(t("ordersStornoConfirm", { no: receipt.receiptNo }))) return;
+    if (!await askConfirm({ message: t("ordersStornoConfirm", { no: receipt.receiptNo }), details: [t("ordersStornoDetails", { amount: formatMoney(receipt.totalCents, language) })], confirmLabel: t("ordersStornoAction"), danger: true })) return;
     setStornoBusy(true);
     try {
       await api.stornoReceipt(receipt.id, reason);

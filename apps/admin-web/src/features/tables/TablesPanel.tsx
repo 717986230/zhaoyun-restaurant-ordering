@@ -9,6 +9,7 @@ import { jumpLinkProps } from "../../app/pwa";
 import { TableCards } from "./TableCards";
 import { entryUrl } from "./tableLinks";
 import { downloadQrCard } from "../qr/qrCard";
+import { askConfirm } from "../../components/Confirm";
 
 const STATE_KEYS: Record<TableOverview["state"], CopyKey> = {
   free: "tableFree",
@@ -170,7 +171,7 @@ export function TablesPanel(props: Props) {
   async function startEditing() {
     // The default 1 to N are not tables yet: set them up first, once.
     const count = room.some((table) => table.registered) ? 0 : defaultCount(room);
-    if (count && (!window.confirm(t("tablesSetUpConfirm", { count })) || !await props.onSetUpTables(count))) return;
+    if (count && (!await askConfirm({ message: t("tablesSetUpConfirm", { count }) }) || !await props.onSetUpTables(count))) return;
     setEditing(true);
   }
 
@@ -341,7 +342,7 @@ export function TablesPanel(props: Props) {
       {takeawayTile
         ? <div className="board-actions">
           {table.orders.length > 0 && (table.total <= 0 && props.onCancelOrders && table.orders.some((order) => order.status !== "completed")
-            ? <button className="danger-action" disabled={props.busy} onClick={() => { if (window.confirm(t("tableCancelZeroConfirm", { table: table.table }))) void props.onCancelOrders!(table.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }}>{t("tableCancelZero")}</button>
+            ? <button className="danger-action" disabled={props.busy} onClick={() => { void askConfirm({ message: t("tableCancelZeroConfirm", { table: table.table }), danger: true }).then((ok) => { if (ok) void props.onCancelOrders!(table.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }); }}>{t("tableCancelZero")}</button>
             : <button className="primary-action" disabled={props.busy} onClick={() => void props.onOpenBill(table.table)}>{t("tableSettle")}</button>)}
         </div>
         : editing ? (renaming === table.table
@@ -359,7 +360,7 @@ export function TablesPanel(props: Props) {
           <button className="ghost-action" data-action="rotate-token" disabled={props.busy || !table.registered} onClick={() => void props.onRotateToken(table.table, table.label)}>{t("rotateToken")}</button>
           <button className="ghost-action" data-action="rename" disabled={props.busy || !table.registered || held} onClick={() => setRenaming(table.table)}>{t("tableRename")}</button>
           <button className="danger-action" data-action="remove" disabled={props.busy || !table.registered || inUse(table)}
-            onClick={() => { if (window.confirm(t("tableRemoveConfirm", { table: table.table }))) void props.onDeleteTable(table.table); }}>{t("delete")}</button>
+            onClick={() => { void askConfirm({ message: t("tableRemoveConfirm", { table: table.table }), danger: true }).then((ok) => { if (ok) void props.onDeleteTable(table.table); }); }}>{t("delete")}</button>
         </div>)
       : <div className="board-actions">
         <button
@@ -372,7 +373,7 @@ export function TablesPanel(props: Props) {
           {t(table.orderingUntil ? "closeForOrdering" : "openForOrdering")}
         </button>
         {table.orders.length > 0 && (table.total <= 0 && props.onCancelOrders && table.orders.some((order) => order.status !== "completed")
-          ? <button className="danger-action" disabled={props.busy} onClick={() => { if (window.confirm(t("tableCancelZeroConfirm", { table: table.table }))) void props.onCancelOrders!(table.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }}>{t("tableCancelZero")}</button>
+          ? <button className="danger-action" disabled={props.busy} onClick={() => { void askConfirm({ message: t("tableCancelZeroConfirm", { table: table.table }), danger: true }).then((ok) => { if (ok) void props.onCancelOrders!(table.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }); }}>{t("tableCancelZero")}</button>
           : <button className="primary-action" disabled={props.busy} onClick={() => void props.onOpenBill(table.table)}>{t("tableSettle")}</button>)}
       </div>}
     </article>;
@@ -473,7 +474,7 @@ export function TablesPanel(props: Props) {
               </button>
             </>}
             {selected.orders.length > 0 && (selected.total <= 0 && props.onCancelOrders && selected.orders.some((order) => order.status !== "completed")
-              ? <button className="danger-action" disabled={props.busy} onClick={() => { if (window.confirm(t("tableCancelZeroConfirm", { table: selected.table }))) void props.onCancelOrders!(selected.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }}>{t("tableCancelZero")}</button>
+              ? <button className="danger-action" disabled={props.busy} onClick={() => { void askConfirm({ message: t("tableCancelZeroConfirm", { table: selected.table }), danger: true }).then((ok) => { if (ok) void props.onCancelOrders!(selected.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }); }}>{t("tableCancelZero")}</button>
               : <button className="primary-action" disabled={props.busy} onClick={() => void props.onOpenBill(selected.table)}>{t("tableSettle")}</button>)}
           </div>
         </div>

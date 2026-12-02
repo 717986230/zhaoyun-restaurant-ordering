@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import type { AdminApi } from "@zhaoyun/api-client";
 import type { PosDevice, PosStaff } from "@zhaoyun/contracts";
 import { formatTime, useI18n } from "../../app/i18n";
+import { askConfirm } from "../../components/Confirm";
 
 /**
  * The POS's people and devices, kept by the manager: each waiter with a PIN
@@ -57,14 +58,14 @@ export function StaffCard({ api, notify, failed }: { api: AdminApi; notify: (mes
     if (next) void save(person, { pin: next });
   }
   async function unpair(device: PosDevice) {
-    if (!window.confirm(t("unpairConfirm", { name: device.name }))) return;
+    if (!await askConfirm({ message: t("unpairConfirm", { name: device.name }), danger: true })) return;
     try {
       await api.unpairDevice(device.id);
       await load();
     } catch (error) { failed(error); }
   }
   async function remove(person: PosStaff) {
-    if (!window.confirm(t("staffDeleteConfirm", { name: person.name }))) return;
+    if (!await askConfirm({ message: t("staffDeleteConfirm", { name: person.name }), danger: true })) return;
     try {
       await api.deleteStaff(person.id);
       notify(t("staffDeleted", { name: person.name }));
