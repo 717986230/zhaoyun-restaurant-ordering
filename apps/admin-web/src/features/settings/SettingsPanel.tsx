@@ -9,6 +9,7 @@ import type { AdminLanguage, CopyKey } from "../../app/i18n";
 import { StaffCard } from "./StaffCard";
 import { AppIcons } from "./AppIcons";
 import { describeSchedule, ScheduleEditor } from "./ScheduleEditor";
+import { askConfirm } from "../../components/Confirm";
 
 // The time zones on offer: where a restaurant like this one is. A short list
 // on purpose — the server takes any real zone, so one saved from elsewhere is
@@ -212,7 +213,7 @@ function TabNames({ settings, products, onSave, onRename }: { settings: ApiSetti
   async function rename(from: string) {
     const to = categoryKey(target);
     if (!to || to === from) return setRenaming(null);
-    if (counts.has(to) && !window.confirm(t("mergeConfirm", { from, to, count: counts.get(from) ?? 0 }))) return;
+    if (counts.has(to) && !await askConfirm({ message: t("mergeConfirm", { from, to, count: counts.get(from) ?? 0 }) })) return;
     if (await onRename(from, to)) setRenaming(null);
   }
 
@@ -265,7 +266,7 @@ function VatRates({ products, onSet }: { products: Product[]; onSet: (category: 
     rows.set(product.category, row);
   }
   const put = (category: string, rate: VatPercent, count: number) => {
-    if (window.confirm(t("vatConfirm", { category, count, rate }))) void onSet(category, rate);
+    void askConfirm({ message: t("vatConfirm", { category, count, rate }) }).then((ok) => { if (ok) void onSet(category, rate); });
   };
   return <ul className="vat-rates">{[...rows].map(([category, { counts, sets }]) => {
     const dishes = [...counts.values()].reduce((sum, count) => sum + count, 0);

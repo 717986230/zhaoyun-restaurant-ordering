@@ -8,6 +8,7 @@ import type { AdminProductInput } from "@zhaoyun/api-client";
 import type { ProductFilter } from "../../app/types";
 import { formatMoney, useI18n } from "../../app/i18n";
 import type { AdminLanguage, Translate } from "../../app/i18n";
+import { askConfirm } from "../../components/Confirm";
 
 interface Props {
   products: Product[];
@@ -442,16 +443,16 @@ export function CatalogPanel(props: Props) {
     });
   }
 
-  function applyBulkFlag(field: "published" | "available", value: boolean) {
-    if (!selected.size || !window.confirm(t("batchConfirm", { n: selected.size }))) return;
+  async function applyBulkFlag(field: "published" | "available", value: boolean) {
+    if (!selected.size || !await askConfirm({ message: t("batchConfirm", { n: selected.size }) })) return;
     setBatchError("");
     void props.onBulkSave(selectedUpdates((input) => { input[field] = value; }));
   }
 
-  function applyBulkPrice() {
+  async function applyBulkPrice() {
     const value = Number(priceValue);
     if (!priceValue.trim() || !Number.isFinite(value) || value === 0) { setBatchError(t("batchPriceInvalid")); return; }
-    if (!selected.size || !window.confirm(t("batchConfirm", { n: selected.size }))) return;
+    if (!selected.size || !await askConfirm({ message: t("batchConfirm", { n: selected.size }) })) return;
     setBatchError("");
     void props.onBulkSave(selectedUpdates((input, product) => { input.price = nextPriceCents(product.priceCents, priceMode, value) / 100; })).then((ok) => { if (ok !== false) setPriceValue(""); });
   }
@@ -589,7 +590,7 @@ export function CatalogPanel(props: Props) {
           </select></label>
         </div>
       </details>
-      {product && <button type="button" className="danger-action" onClick={() => { if (window.confirm(t("confirmDelete"))) void props.onDelete(product.id).then((ok) => { if (ok !== false) setEditorOpen(false); }); }}>{t("deleteProduct")}</button>}
+      {product && <button type="button" className="danger-action" onClick={() => { void askConfirm({ message: t("confirmDelete"), danger: true }).then((yes) => { if (yes) void props.onDelete(product.id).then((ok) => { if (ok !== false) setEditorOpen(false); }); }); }}>{t("deleteProduct")}</button>}
       {/* Save stays in reach at the foot of the form, however long a set's
           editor runs; delete is at the end of the form, out of the way. */}
       <div className="editor-actions">

@@ -4,6 +4,7 @@ import type { ApiClosingTotals, ApiSalesReport } from "@zhaoyun/contracts";
 import { formatMoney, useI18n } from "../../app/i18n";
 import { downloadCsv } from "../../app/csv";
 import type { CopyKey } from "../../app/i18n";
+import { askConfirm } from "../../components/Confirm";
 
 interface Props {
   api: AdminApi;
@@ -181,7 +182,7 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
   useEffect(() => { void loadClosingPreview(); }, [loadClosingPreview]);
 
   async function runClosing() {
-    if (!window.confirm(t("closingConfirm"))) return;
+    if (!await askConfirm({ message: t("closingConfirm"), details: closingTotals ? [t("closingConfirmDetails", { amount: money(closingTotals.grossCents), sales: closingTotals.sales, stornos: closingTotals.stornos })] : [], confirmLabel: t("closingCloseAction"), danger: true })) return;
     setClosingBusy(true);
     try {
       const { closing } = await api.closeDay();

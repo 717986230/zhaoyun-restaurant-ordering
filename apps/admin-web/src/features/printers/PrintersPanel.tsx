@@ -3,6 +3,7 @@ import type { ApiDiscoveredPrinter, ApiPrintBridge, ApiPrintQueue } from "@zhaoy
 import type { DiscoveredPrinter, PrinterProfile, PrinterLanguage, PrinterEncoding, PrintStation } from "@zhaoyun/domain";
 import { useI18n, type CopyKey } from "../../app/i18n";
 import { STATION_KEYS } from "../board/BoardPanel";
+import { askConfirm } from "../../components/Confirm";
 
 interface Props {
   printers: PrinterProfile[];
@@ -280,7 +281,7 @@ export function PrintersPanel(props: Props) {
         </details>
 
         <button className="primary-action" type="submit">{printer?.id ? t("printerSave") : t("printerAdd")}</button>
-        {printer?.id && <button type="button" className="danger-action" onClick={() => { if (window.confirm(t("printerDeleteConfirm", { name: printer.name }))) void props.onDelete(printer); }}>{t("printerDelete")}</button>}
+        {printer?.id && <button type="button" className="danger-action" onClick={() => { void askConfirm({ message: t("printerDeleteConfirm", { name: printer.name }), danger: true }).then((ok) => { if (ok) void props.onDelete(printer); }); }}>{t("printerDelete")}</button>}
       </form></aside>
     </div>
   </section>;
