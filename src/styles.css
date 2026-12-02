@@ -5417,3 +5417,10 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
   pointer-events: none;
   transition: opacity 0.2s ease, visibility 0s 0.2s;
 }
+
+/* A first visit holds the page back until the server's menu arrives (App.tsx),
+   so the menu that ships with the app is never painted and then swapped for
+   the real one. The opening mark covers the wait. */
+.app-shell.awaiting-menu {
+  visibility: hidden;
+}

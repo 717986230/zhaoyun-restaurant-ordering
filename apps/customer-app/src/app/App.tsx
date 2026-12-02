@@ -48,7 +48,13 @@ import { AnnouncementPopup } from "../features/service/AnnouncementPopup";
  */
 export function App() {
   const { state, dispatch } = useCustomerState();
-  const { data: catalog, error: catalogError, settled: catalogSettled } = useCatalog();
+  const { data: catalog, error: catalogError, settled: catalogSettled, usingBundledMenu } = useCatalog();
+  // A first visit has only the menu the app ships with (other language, title and
+  // chips) until the server answers; showing it and then swapping it moves everything.
+  // The page stays unpainted until the answer (or a failure, or 4 s) instead.
+  const [waitedLong, setWaitedLong] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setWaitedLong(true), 4000); return () => window.clearTimeout(timer); }, []);
+  const awaitingFirstMenu = usingBundledMenu && !catalogSettled && !waitedLong;
   const queryClient = useQueryClient();
   const handleAdminTap = useKiosk();
   const [scheme, toggleScheme] = useColorScheme(catalog.menu?.defaultScheme);
@@ -148,7 +154,7 @@ export function App() {
     return () => { splash.removeEventListener("animationend", onEnd); window.clearTimeout(timer); };
   }, []);
 
-  return <main className="app-shell">
+  return <main className={`app-shell${awaitingFirstMenu ? " awaiting-menu" : ""}`} aria-busy={awaitingFirstMenu || undefined}>
     <AnimatePresence>
       {announcement && announcementOpen && <AnnouncementPopup key="announce" announcement={announcement} language={language} />}
     </AnimatePresence>
