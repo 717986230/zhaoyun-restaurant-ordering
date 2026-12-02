@@ -3973,6 +3973,25 @@ button:focus-visible,
   padding: 14px 18px 22px;
 }
 
+/* Under the scrolling body, always in view: the cart's total and the order button. */
+.sheet-footer {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  padding: 8px 18px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.sheet-footer .total {
+  border-top: 0;
+  padding: 0 3px;
+}
+
+.sheet-footer .cart-error {
+  margin: 0;
+}
+
 .sheet-empty {
   min-height: 140px;
   display: grid;

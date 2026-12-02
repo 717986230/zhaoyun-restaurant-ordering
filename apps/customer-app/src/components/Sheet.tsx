@@ -12,7 +12,7 @@ const EASE = [0.2, 0.7, 0.2, 1] as const;
  * stays where it was underneath; a tap on the blurred room, the ×, Escape or
  * pulling the sheet down by its handle closes it.
  */
-export function Sheet({ id, title, closeLabel, onClose, children, className = "" }: { id: string; title: string; closeLabel: string; onClose: () => void; children: React.ReactNode; className?: string }) {
+export function Sheet({ id, title, closeLabel, onClose, children, footer, className = "" }: { id: string; title: string; closeLabel: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; className?: string }) {
   const reduceMotion = useReducedMotion();
   const drag = useDragControls();
   const pane = useRef<HTMLElement>(null);
@@ -45,6 +45,7 @@ export function Sheet({ id, title, closeLabel, onClose, children, className = ""
         <button type="button" className="sheet-close" aria-label={closeLabel} onClick={onClose}>×</button>
       </header>
       <div className="sheet-body">{children}</div>
+      {footer ? <div className="sheet-footer">{footer}</div> : null}
     </m.section>
   </m.div>;
 }
