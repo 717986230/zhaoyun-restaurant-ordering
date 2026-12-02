@@ -55,3 +55,17 @@ test("the booking page offers the menu's languages, in its order", () => {
   assert.deepEqual(bookingView(rules, { timeZone: "Europe/Vienna", restaurantName: "X", languages: ["de", "zh"] }).languages, ["de", "zh"]);
   assert.equal(bookingView(rules, { timeZone: "Europe/Vienna", restaurantName: "X" }).languages, undefined);
 });
+
+test("a booking's status only moves along the allowed steps: a finished visit stays finished", async () => {
+  const { normalizeReservationUpdate } = await import("../../shared/reservations.mjs");
+  const row = (status) => ({ date: "2026-12-05", time: "19:00", party: 2, name: "Anna", phone: "+43 660 9090909", email: "", notes: "", language: "de", status, table_no: "" });
+  assert.equal(normalizeReservationUpdate({ status: "seated" }, row("confirmed")).status, "seated");
+  assert.equal(normalizeReservationUpdate({ status: "confirmed" }, row("cancelled")).status, "confirmed", "a cancelled booking can be brought back");
+  assert.equal(normalizeReservationUpdate({ status: "completed" }, row("completed")).status, "completed", "staying put is no change");
+  for (const to of ["confirmed", "pending", "seated", "cancelled", "no_show"]) {
+    assert.throws(() => normalizeReservationUpdate({ status: to }, row("completed")), { code: "BAD_TRANSITION" }, `completed -> ${to}`);
+  }
+  assert.throws(() => normalizeReservationUpdate({ status: "completed" }, row("cancelled")), { code: "BAD_TRANSITION" });
+  assert.equal(normalizeReservationUpdate({ status: "completed" }, row("no_show")).status, "completed", "a no-show set right: the guest came after all");
+  assert.throws(() => normalizeReservationUpdate({ status: "seated" }, row("cancelled")), { code: "BAD_TRANSITION" });
+});
