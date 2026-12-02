@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "./Confirm";
 import type { PosDrawer } from "@zhaoyun/contracts";
 import { api } from "./App";
 import type { Pos } from "./App";
@@ -116,8 +117,10 @@ export function DrawerCard({ pos }: { pos: Pos }) {
       <label><span>{t("drawerNote")}</span><input maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       <div className="pos-modal-actions">
         <button type="button" onClick={() => setCounting(false)}>{t("cancel")}</button>
-        <button type="button" className="pos-primary" data-action="close-drawer" disabled={busy || (!byNotes && total.trim() === "")} onClick={() => {
-          if (difference !== 0 && !window.confirm(t("drawerConfirmDifference", { amount: `${difference > 0 ? "+" : ""}${money(difference)}` }))) return;
+        <button type="button" className="pos-primary" data-action="close-drawer" disabled={busy || (!byNotes && total.trim() === "")} onClick={async () => {
+          if (busy) return;
+          setBusy(true);
+          if (difference !== 0 && !(await askConfirm({ message: t("drawerConfirmDifference", { amount: `${difference > 0 ? "+" : ""}${money(difference)}` }), danger: true }))) { setBusy(false); return; }
           void act(async () => {
             await api.closeDrawer({
               ...(byNotes ? { counts: Object.fromEntries(DENOMINATIONS.flatMap((cents) => (Number(counts[cents]) > 0 ? [[String(cents), Math.floor(Number(counts[cents]))]] : []))) } : { amount: counted / 100 }),

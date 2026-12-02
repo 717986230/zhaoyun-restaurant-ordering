@@ -260,7 +260,7 @@ test("点菜一次点多份：菜号×份数，规格弹窗带份数", async ({ 
   const [first] = products.filter((product) => product.kind === "food");
 
   // The unsent-order guard asks to confirm leaving; accept it at the end.
-  page.on("dialog", (dialog) => void dialog.accept());
+  await page.addLocatorHandler(page.getByRole("alertdialog"), async (box) => { await box.getByRole("button").last().click(); });
   await pairAndSignIn(page, "Tablet qty", "Li", "1234");
   await page.getByLabel("打开桌号").fill("6");
   await page.getByRole("button", { name: "打开", exact: true }).click();
@@ -286,7 +286,7 @@ test("逐菜备注：给单道菜写备注，备注跟着这一行", async ({ pa
   const products = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => !product.bundleItems?.length);
   const [first] = products.filter((product) => product.kind === "food");
 
-  page.on("dialog", (dialog) => void dialog.accept());
+  await page.addLocatorHandler(page.getByRole("alertdialog"), async (box) => { await box.getByRole("button").last().click(); });
   await pairAndSignIn(page, "Tablet note", "Li", "1234");
   await page.getByLabel("打开桌号").fill("7");
   await page.getByRole("button", { name: "打开", exact: true }).click();
@@ -311,7 +311,7 @@ test("等叫：点菜时把一道菜标成等叫", async ({ page, request }, tes
   const products = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => !product.bundleItems?.length);
   const [first] = products.filter((product) => product.kind === "food");
 
-  page.on("dialog", (dialog) => void dialog.accept());
+  await page.addLocatorHandler(page.getByRole("alertdialog"), async (box) => { await box.getByRole("button").last().click(); });
   await pairAndSignIn(page, "Tablet hold", "Li", "1234");
   await page.getByLabel("打开桌号").fill("10");
   await page.getByRole("button", { name: "打开", exact: true }).click();
@@ -347,14 +347,16 @@ test("a table open on one device is locked to it; the manager may take it over",
   await expect(counter.locator(".pos-ticket h1")).toHaveText("桌 8");
 
   // Wang is the manager: asked first, and refusing leaves Li's table alone.
-  phone.once("dialog", (dialog) => dialog.dismiss());
+  const forceBox = phone.getByRole("alertdialog");
+  const answerForce = async (accept) => { await expect(forceBox).toBeVisible(); await forceBox.getByRole("button").nth(accept ? 1 : 0).click(); };
   await phone.getByLabel("打开桌号").fill("8");
   await phone.getByRole("button", { name: "打开", exact: true }).click();
+  await answerForce(false);
   await expect(phone.locator(".pos-toast")).toContainText("Li");
   await expect(phone.locator(".pos-floor")).toBeVisible();
 
-  phone.once("dialog", (dialog) => dialog.accept());
   await phone.getByRole("button", { name: "打开", exact: true }).click();
+  await answerForce(true);
   await expect(phone.locator(".pos-ticket h1")).toHaveText("桌 8");
   await counterCtx.close();
   await phoneCtx.close();
@@ -570,15 +572,17 @@ test("the manager cancels a receipt with a reason, closes the day, and exports a
   const records = page.locator(".pos-records");
 
   // The takeaway's receipt (the third today), cancelled by a storno of its own.
-  page.once("dialog", (dialog) => dialog.accept("wrong order"));
   await records.locator('.pos-receipts li[data-receipt="3"]').getByRole("button", { name: "冲销" }).click();
+  const reasonBox = page.getByRole("alertdialog");
+  await reasonBox.getByRole("textbox").fill("wrong order");
+  await reasonBox.getByRole("button").last().click();
   await expect(page.locator(".pos-toast")).toContainText("小票 3 已冲销");
   await expect(records.locator('.pos-receipts li[data-receipt="4"]')).toContainText("冲销小票 3 · wrong order");
   await expect(records.locator('.pos-receipts li[data-receipt="3"]')).toContainText("已冲销");
 
   await expect(records).toContainText("3 笔销售、1 笔冲销，小票 1–4");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "日结并打印" }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
   await expect(page.locator(".pos-toast")).toContainText("日结 Z 1 已完成");
 
   const download = page.waitForEvent("download");
