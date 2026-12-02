@@ -1868,3 +1868,7 @@ html[data-elder="true"] .bk-field-error {
   width: 20px;
   height: 20px;
 }
+
+html[data-elder="true"] .bk-check {
+  font-size: 18px;
+}

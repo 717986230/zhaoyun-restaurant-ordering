@@ -485,6 +485,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
       return;
     }
     if (mode === "register" && password !== repeat) {
+      setTried(true);
       setError(b(language, "passwordMismatch"));
       document.getElementById("bookingPasswordRepeat")?.focus();
       return;
@@ -530,7 +531,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
         </div>
       </label>
       <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type={showPassword ? "text" : "password"} required aria-invalid={(tried && noPassword) || undefined} aria-describedby={tried && noPassword ? "bookingSignInError" : undefined} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
-      {mode === "register" ? <label className="bk-field"><span>{b(language, "passwordRepeat")}</span><input id="bookingPasswordRepeat" type={showPassword ? "text" : "password"} required aria-invalid={(tried && noRepeat) || undefined} aria-describedby={tried && noRepeat ? "bookingSignInError" : undefined} maxLength={200} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} /></label> : null}
+      {mode === "register" ? <label className="bk-field"><span>{b(language, "passwordRepeat")}</span><input id="bookingPasswordRepeat" type={showPassword ? "text" : "password"} required aria-invalid={(tried && noRepeat) || (tried && repeat.length > 0 && repeat !== password) || undefined} aria-describedby={(tried && noRepeat) || (tried && repeat.length > 0 && repeat !== password) ? "bookingSignInError" : undefined} maxLength={200} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} /></label> : null}
       <label className="bk-check"><input type="checkbox" id="bookingShowPassword" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} /> <span>{b(language, "showPassword")}</span></label>
       {error ? <p className="bk-error" role="alert" id="bookingSignInError">{error}</p> : null}
       <button type="submit" className="bk-secondary" id="bookingSignInSubmit" disabled={busy}>{b(language, mode)}</button>
