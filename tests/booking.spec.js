@@ -115,6 +115,7 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await page.getByRole("tab", { name: "注册" }).click();
   await page.locator("#bookingEmailLogin").fill("mia@example.com");
   await page.locator("#bookingPassword").fill("secret123");
+  await page.locator("#bookingPasswordRepeat").fill("secret123");
   await page.locator("#bookingSignInSubmit").click();
   // The account is one tap away, in the dock at the bottom-right.
   await page.locator("#bookingDockAccount").click();
@@ -258,6 +259,7 @@ test("a guest signs up with a mobile number: no code asked for, the number is ho
   // A landline is refused before anything is sent; a mobile goes through.
   await page.locator("#bookingEmailLogin").fill("01 5877777");
   await page.locator("#bookingPassword").fill("secret123");
+  await page.locator("#bookingPasswordRepeat").fill("secret123");
   await page.locator("#bookingSignInSubmit").click();
   await expect(page.locator("#bookingSignIn .bk-error")).toHaveText("请填写手机号，不是座机号码。");
   await page.locator("#bookingEmailLogin").fill("0699 123 45 67");
