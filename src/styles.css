@@ -681,8 +681,25 @@ html.plt-android .screen.active {
   box-shadow: 0 0 0 1px var(--line-soft);
 }
 
+/* The language being read: an accent pill drawn 4px in from the segment's top and bottom, so it
+   reads as a pill inside the capsule rather than filling it edge to edge. */
 .flag.on {
+  background: transparent;
+}
+
+.flag.on::before {
+  display: block;
+  top: 4px;
+  bottom: 4px;
+  right: 0;
+  width: auto;
+  border-radius: 999px;
   background: var(--accent);
+}
+
+.flag img {
+  position: relative;
+  z-index: 1;
 }
 
 .icon-btn.scheme-toggle {
@@ -1492,13 +1509,13 @@ html.plt-android .screen.active {
 
 @media (max-width: 390px) {
   .topbar {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
     gap: 4px;
     padding: 0 max(10px, env(safe-area-inset-left)) 0 max(10px, env(safe-area-inset-right));
   }
 
   .topbar #searchBtn {
-    width: 40px;
+    width: 44px;
   }
 
   .flag,
