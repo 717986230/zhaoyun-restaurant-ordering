@@ -139,7 +139,8 @@ function ContactFields({
   onDialCode,
   onPhone,
   onEmail,
-  emailAutoComplete = "email"
+  emailAutoComplete = "email",
+  invalid = false
 }: {
   language: Language;
   dialCode: string;
@@ -149,6 +150,8 @@ function ContactFields({
   onPhone: (next: string) => void;
   onEmail: (next: string) => void;
   emailAutoComplete?: string;
+  /** Submitted with neither filled in: both are marked, the error says why. */
+  invalid?: boolean;
 }) {
   return <>
     <p className="cart-hint">{g(language, "contactEitherHint")}</p>
@@ -157,11 +160,11 @@ function ContactFields({
         <select className="dial-code-select" aria-label={g(language, "dialCode")} value={dialCode} onChange={(event) => onDialCode(event.target.value)}>
           {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
         </select>
-        <input name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="0660 1234567" value={phone} onChange={(event) => onPhone(event.target.value)} />
+        <input name="phone" type="tel" aria-invalid={invalid || undefined} aria-describedby={invalid ? "loginError" : undefined} autoComplete="tel" inputMode="tel" placeholder="0660 1234567" value={phone} onChange={(event) => onPhone(event.target.value)} />
       </div>
     </label>
     <label>{g(language, "email")}
-      <input name="email" type="email" autoComplete={emailAutoComplete} autoCapitalize="none" spellCheck={false} placeholder="name@example.com" value={email} onChange={(event) => onEmail(event.target.value)} />
+      <input name="email" type="email" aria-invalid={invalid || undefined} aria-describedby={invalid ? "loginError" : undefined} autoComplete={emailAutoComplete} autoCapitalize="none" spellCheck={false} placeholder="name@example.com" value={email} onChange={(event) => onEmail(event.target.value)} />
     </label>
   </>;
 }
@@ -176,9 +179,12 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showRepeat, setShowRepeat] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // A submit that found something missing: those fields are marked until they are filled.
+  const [tried, setTried] = useState(false);
   const registering = mode === "register";
   const tooShort = registering && password.length > 0 && password.length < PASSWORD_MIN;
   const mismatch = registering && repeat.length > 0 && password !== repeat;
@@ -187,6 +193,18 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const noContact = phone.trim().length === 0 && email.trim().length === 0;
+    const noPassword = password.length === 0;
+    const noRepeat = registering && repeat.length === 0;
+    if (noContact || noPassword || noRepeat) {
+      const missing = [noContact ? g(language, "missContact") : "", noPassword ? g(language, "missPassword") : "", noRepeat ? g(language, "missRepeat") : ""].filter(Boolean);
+      setTried(true);
+      setError(g(language, "fillPrefix") + missing.join(g(language, "listJoin")));
+      const form = event.currentTarget as HTMLFormElement;
+      const first = noContact ? "phone" : noPassword ? "password" : "password-repeat";
+      (form.elements.namedItem(first) as HTMLElement | null)?.focus();
+      return;
+    }
     const contacts = validateSeparatedContacts(language, phone, dialCode, email);
     if (!contacts.ok) {
       setError(contacts.error);
@@ -220,7 +238,7 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
     }
   }
 
-  return <><form className="guest-form" onSubmit={submit}>
+  return <><form className="guest-form" noValidate onSubmit={submit}>
     <div className="sheet-mode-row">
       <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
         {elder ? `Aa · ${g(language, "standardMode")}` : `Aa · ${g(language, "elderMode")}`}
@@ -242,20 +260,26 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
       onPhone={(next) => { setPhone(next); if (error) setError(""); }}
       onEmail={(next) => { setEmail(next); if (error) setError(""); }}
       emailAutoComplete={registering ? "email" : "username"}
+      invalid={tried && phone.trim().length === 0 && email.trim().length === 0}
     />
     {registering && <label>{g(language, "name")}<input name="name" autoComplete="nickname" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>}
     <label>{g(language, "password")}{registering && <small> · {g(language, "passwordHint")}</small>}
       <div className="password-input-wrap">
-        <input name="password" type={showPassword ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} required />
-        <button type="button" className="password-toggle" aria-pressed={showPassword} aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((on) => !on)}>{showPassword ? "🙈" : "👁"}</button>
+        <input name="password" type={showPassword ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"} aria-invalid={(tried && password.length === 0) || undefined} aria-describedby={tried && password.length === 0 ? "loginError" : undefined} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} required />
+        <button type="button" className="password-toggle" aria-pressed={showPassword} aria-label={g(language, showPassword ? "hidePassword" : "showPassword")} onClick={() => setShowPassword((on) => !on)}>{showPassword ? "🙈" : "👁"}</button>
       </div>
     </label>
-    {registering && <label>{g(language, "passwordRepeat")}<input name="password-repeat" type={showPassword ? "text" : "password"} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} required /></label>}
+    {registering && <label>{g(language, "passwordRepeat")}
+      <div className="password-input-wrap">
+        <input name="password-repeat" type={showRepeat ? "text" : "password"} autoComplete="new-password" aria-invalid={(tried && repeat.length === 0) || undefined} aria-describedby={tried && repeat.length === 0 ? "loginError" : undefined} value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} required />
+        <button type="button" className="password-toggle" aria-pressed={showRepeat} aria-label={g(language, showRepeat ? "hidePassword" : "showPassword")} onClick={() => setShowRepeat((on) => !on)}>{showRepeat ? "🙈" : "👁"}</button>
+      </div>
+    </label>}
     {registering && !tooShort && password.length >= PASSWORD_MIN && isCommonPassword(password) && <p className="cart-error">{g(language, "passwordCommon")}</p>}
     {tooShort && <p className="cart-error">{g(language, "passwordTooShort", { n: PASSWORD_MIN })}</p>}
     {mismatch && <p className="cart-error">{g(language, "passwordMismatch")}</p>}
-    {error && <p className="cart-error" role="alert">{error}</p>}
-    <button type="submit" className="primary" disabled={!ready || busy}>{busy ? "…" : g(language, registering ? "register" : "signIn")}</button>
+    {error && <p className="cart-error" role="alert" id="loginError">{error}</p>}
+    <button type="submit" className="primary" disabled={busy}>{busy ? "…" : g(language, registering ? "register" : "signIn")}</button>
     {registering && <p className="cart-hint">{g(language, "registerConsent", { privacy: g(language, "privacy") })}</p>}
     {registering && <PrivacyNotice language={language} restaurantName={restaurantName} />}
   </form>
@@ -343,7 +367,9 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   const { entering, muted, toggleMuted } = useTierEntry(visual?.theme ?? null);
   const realEmail = customer.email.includes("@") ? customer.email : "";
   const phoneNumber = customer.phone || (!customer.email.includes("@") ? customer.email : "");
-  const displayName = customer.name || (realEmail ? realEmail.split("@")[0] : phoneNumber) || customer.email;
+  // Nameless: a mobile-number member is "Member 1234" (never the whole number); an email one keeps the part before the @.
+  const lastFour = phoneNumber.replace(/\D/g, "").slice(-4);
+  const displayName = customer.name || (lastFour.length === 4 ? g(language, "memberNumbered", { n: lastFour }) : realEmail ? realEmail.split("@")[0] : "") || customer.email;
 
   return <div
     className={`guest-account${visual ? " member-themed" : ""}${visual?.skin ? ` tier-skin-${visual.skin}` : ""}${entering ? " tier-entering" : ""}`}
