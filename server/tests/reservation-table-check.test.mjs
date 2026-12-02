@@ -53,3 +53,32 @@ test("changing only the party size does not re-check the table", async () => {
     assert.equal((await store.reservations.update("a", { party: 3 })).party, 3);
   });
 });
+
+test("a cancelled booking brought back costs its points again, once per round, and not when the guest cannot pay", async () => {
+  await withDatabase(async (store, file) => {
+    const db = new DatabaseSync(file);
+    db.prepare("INSERT INTO customers (id, email, name, password_hash, password_salt, password_iterations, points, created_at, updated_at) VALUES ('c1', 'a@example.com', 'Anna', 'x', 'x', 1, 5, 'x', 'x')").run();
+    insert(db, { ...base, id: "r1", reference: "P00001", time: "19:00", status: "confirmed", customer_id: "c1" });
+    // The booking took 5 points (the guest had 10).
+    db.prepare("INSERT INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT tenant_id, 'booking-r1', 'c1', -5, 'adjust', 'r1', '', 'x' FROM reservations WHERE id = 'r1'").run();
+    db.prepare("INSERT INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT tenant_id, 'seed-c1', 'c1', 10, 'adjust', 'seed', '', 'w' FROM reservations WHERE id = 'r1'").run();
+    const points = () => db.prepare("SELECT points FROM customers WHERE id = 'c1'").get().points;
+    const status = () => db.prepare("SELECT status FROM reservations WHERE id = 'r1'").get().status;
+    db.prepare("UPDATE customers SET points = 5 WHERE id = 'c1'").run();
+
+    await store.reservations.update("r1", { status: "cancelled" });
+    assert.equal(points(), 10, "given back");
+    await store.reservations.update("r1", { status: "confirmed" });
+    assert.equal(points(), 5, "taken again on reopening");
+    await store.reservations.update("r1", { status: "cancelled" });
+    assert.equal(points(), 10, "given back again, once");
+
+    // Too few points to book again: refused, nothing changes.
+    db.prepare("INSERT INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT tenant_id, 'spent-c1', 'c1', -8, 'adjust', 'spent', '', 'y' FROM reservations WHERE id = 'r1'").run();
+    db.prepare("UPDATE customers SET points = 2 WHERE id = 'c1'").run();
+    await assert.rejects(store.reservations.update("r1", { status: "confirmed" }), (error) => error.code === "NEED_POINTS" && error.status === 409);
+    assert.equal(status(), "cancelled");
+    assert.equal(points(), 2);
+    db.close();
+  });
+});

@@ -16,6 +16,7 @@
 import { hashSessionToken, newSessionToken } from "./auth.mjs";
 import { now, uuid } from "./core.mjs";
 import {
+  bookingAgainStatements,
   bookingBackStatements,
   bookingPointsStatements,
   CUSTOMER_BY_ID_SQL,
@@ -173,7 +174,30 @@ export function createReservationStore(
           ACTIVE_RESERVATION_STATUSES.includes(row.status)
             ? bookingBackStatements(tenantId, row.id, at)
             : []),
+          // Brought back from cancelled or declined: the cost is taken again.
+          ...(["cancelled", "declined"].includes(row.status) &&
+          ACTIVE_RESERVATION_STATUSES.includes(status)
+            ? bookingAgainStatements(tenantId, row.id, at)
+            : []),
         ];
+    try {
+      await writeBatch(row, status, at, extra, points);
+    } catch (error) {
+      if (
+        ["cancelled", "declined"].includes(row.status) &&
+        ACTIVE_RESERVATION_STATUSES.includes(status) &&
+        /constraint|CHECK/i.test(String(error?.message))
+      )
+        throw reservationError(
+          "The guest does not have enough points to book again",
+          "NEED_POINTS",
+          409,
+        );
+      throw error;
+    }
+  }
+
+  async function writeBatch(row, status, at, extra, points) {
     await driver.batch([
       ...(extra.length
         ? extra

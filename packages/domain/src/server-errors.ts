@@ -34,6 +34,7 @@ const EXACT: Record<string, Text> = {
   "No such member": { zh: "找不到这个会员", de: "Mitglied nicht gefunden", en: "No such member" },
   "This top-up has been spent and cannot be cancelled": { zh: "这笔充值已被消费，不能撤销", de: "Diese Aufladung wurde schon ausgegeben und kann nicht storniert werden", en: "This top-up has been spent and cannot be cancelled" },
   "That table is booked at that time": { zh: "这张桌这个时段已被别的预约占用，请先换桌或换时间", de: "Dieser Tisch ist zu der Zeit schon vergeben – bitte anderen Tisch oder andere Zeit wählen", en: "That table is already booked at that time – pick another table or time" },
+  "The guest does not have enough points to book again": { zh: "客人的积分不够，无法恢复这张预约（预约需要扣积分）", de: "Dem Gast fehlen Punkte, um die Reservierung wieder aufzunehmen", en: "The guest does not have enough points to restore this booking" },
   "That is not a day in the month": { zh: "这个月没有这一天", de: "Diesen Tag gibt es in dem Monat nicht", en: "That is not a day in the month" }
 };
 
