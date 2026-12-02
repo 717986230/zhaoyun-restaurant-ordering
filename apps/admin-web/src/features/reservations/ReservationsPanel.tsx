@@ -40,7 +40,9 @@ function nextSteps(status: ReservationStatus): Array<[ReservationStatus, CopyKey
     case "pending": return [["confirmed", "resConfirm", "primary-action"], ["declined", "resDecline", "ghost-action"]];
     case "confirmed": return [["seated", "resSeat", "primary-action"], ["no_show", "resNoShow", "ghost-action"], ["cancelled", "resCancel", "ghost-action"]];
     case "seated": return [["completed", "resFinish", "ghost-action"]];
-    default: return [["confirmed", "resConfirm", "ghost-action"]];
+    // A finished visit stays finished: reopening it would throw off the day's counts and tables.
+    case "completed": return [];
+    default: return [["confirmed", "resReopen", "ghost-action"]];
   }
 }
 
@@ -84,6 +86,19 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     } catch (error) { failed(error); } finally { setBusy(false); }
   }
 
+  /** No-show and cancel (and bringing a closed booking back) are asked first: a stray tap would mark a guest absent. */
+  async function step(reservation: ApiReservation, status: ReservationStatus) {
+    const who = `${reservation.name} · ${reservation.time} · ${t("resPartyN", { n: reservation.party })}`;
+    if (status === "no_show") {
+      if (!await askConfirm({ message: t("resNoShowConfirm", { who }), details: [t("resNoShowCounts")], danger: true })) return;
+    } else if (status === "cancelled") {
+      if (!await askConfirm({ message: t("resCancelConfirm", { who }), danger: true })) return;
+    } else if (status === "confirmed" && reservation.status !== "pending") {
+      if (!await askConfirm({ message: t("resReopenConfirm", { who }) })) return;
+    }
+    await change(reservation, { status });
+  }
+
   async function erase(reservation: ApiReservation) {
     if (!await askConfirm({ message: t("resDeleteConfirm"), danger: true })) return;
     setBusy(true);
@@ -99,11 +114,13 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     const form = event.currentTarget;
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name) ?? "").trim();
+    // The counter may take a walk-in without a contact, but a booking made ahead needs a way to reach the guest.
+    if (!text("phone") && !text("email")) { notify(t("resContactNeeded"), "error"); return; }
     setBusy(true);
     try {
       const { reservation } = await api.createReservation({
         date: text("date"), time: text("time"), party: Number(text("party")), name: text("name"),
-        ...(text("phone") ? { phone: text("phone") } : {}), ...(text("notes") ? { notes: text("notes") } : {}), ...(text("table") ? { table: text("table") } : {})
+        ...(text("phone") ? { phone: text("phone") } : {}), ...(text("email") ? { email: text("email") } : {}), ...(text("notes") ? { notes: text("notes") } : {}), ...(text("table") ? { table: text("table") } : {})
       });
       notify(t("resCreated"));
       form.reset();
@@ -167,7 +184,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
           <label><span>{t("resTable")}</span><input name="table" maxLength={8} defaultValue={reservation.table ?? ""} key={`${reservation.id}-${reservation.table ?? ""}`} onBlur={(event) => event.currentTarget.form?.requestSubmit()} /></label>
         </form>
         <div className="res-actions">
-          {nextSteps(reservation.status).map(([status, label, className]) => <button key={status} type="button" className={className} data-action={status} disabled={busy} onClick={() => void change(reservation, { status })}>{t(label)}</button>)}
+          {nextSteps(reservation.status).map(([status, label, className]) => <button key={status} type="button" className={className} data-action={status} disabled={busy} onClick={() => void step(reservation, status)}>{t(label)}</button>)}
           {role === "manager" && <button type="button" className="ghost-action danger" disabled={busy} onClick={() => void erase(reservation)}>{t("resDelete")}</button>}
         </div>
       </article>)}
@@ -177,13 +194,17 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
       <summary><h2>{t("resNew")}</h2></summary>
       <form className="editor-form settings-body" id="resNewForm" onSubmit={(event) => void create(event)}>
         <div className="field-grid three">
-          <label><span>{t("reportDate")}</span><input name="date" type="date" required defaultValue={day} key={day} /></label>
+          <label><span>{t("reportDate")}</span><input name="date" type="date" required min={todayIn(timeZone)} defaultValue={day < todayIn(timeZone) ? todayIn(timeZone) : day} key={day} /></label>
           <label><span>{t("resTime")}</span><input name="time" type="time" required step={300} defaultValue="19:00" /></label>
-          <label><span>{t("resParty")}</span><input name="party" type="number" min={1} max={500} required defaultValue={2} /></label>
+          <label><span>{t("resParty")}</span><input name="party" type="number" min={1} max={100} required defaultValue={2} /></label>
         </div>
         <div className="field-grid">
           <label><span>{t("resName")}</span><input name="name" required maxLength={80} /></label>
           <label><span>{t("resPhone")}</span><input name="phone" type="tel" maxLength={30} /></label>
+        </div>
+        <div className="field-grid">
+          <label><span>{t("resEmail")}</span><input name="email" type="email" maxLength={254} /></label>
+          <p className="settings-hint">{t("resContactNeeded")}</p>
         </div>
         <div className="field-grid">
           <label><span>{t("resNotes")}</span><input name="notes" maxLength={500} /></label>
