@@ -131,6 +131,7 @@
   --light-danger: #a3472f;
   --light-danger-ink: #8f3c27;
   --light-shadow-1: 0 12px 26px rgba(20, 26, 24, 0.12);
+  --light-card-shadow: 0 6px 14px rgba(20, 26, 24, 0.12);
   --light-shadow-2: 0 18px 38px rgba(20, 26, 24, 0.16);
   --light-shadow-3: 0 26px 60px rgba(20, 26, 24, 0.22);
   --light-scrim: rgba(20, 26, 24, 0.26);
@@ -200,7 +201,7 @@
   --danger: var(--light-danger);
   --danger-ink: var(--light-danger-ink);
   --shadow-1: var(--light-shadow-1);
-  --card-shadow: 0 6px 14px rgba(20, 26, 24, 0.12);
+  --card-shadow: var(--light-card-shadow);
   --shadow-2: var(--light-shadow-2);
   --shadow-3: var(--light-shadow-3);
   --scrim: var(--light-scrim);
