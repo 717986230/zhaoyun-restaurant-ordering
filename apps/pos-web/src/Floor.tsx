@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "./Confirm";
 import type { FormEvent } from "react";
 import { ApiError } from "@zhaoyun/api-client";
 import type { TableOverview } from "@zhaoyun/api-client";
@@ -38,7 +39,7 @@ export async function openTable(pos: Pos, table: string, go: (screen: Screen) =>
     const holderOf = (list: PosClaim[]) => list.find((claim) => claim.table === table.toUpperCase())?.staffName;
     // A number typed in may be one the floor on screen did not know was taken yet.
     const holder = holderOf(claims) ?? holderOf(await api.floor().then((floor) => floor.claims, () => [])) ?? "?";
-    if (pos.staff.role !== "manager" || !window.confirm(pos.t("forceConfirm", { name: holder }))) {
+    if (pos.staff.role !== "manager" || !(await askConfirm({ message: pos.t("forceConfirm", { name: holder }), danger: true }))) {
       return pos.notify(pos.t("claimedBy", { table: table.toUpperCase(), name: holder }), "error");
     }
     try {

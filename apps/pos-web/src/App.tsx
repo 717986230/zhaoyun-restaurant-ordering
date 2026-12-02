@@ -8,6 +8,7 @@ import { formatEuro, initialLanguage, POS_LANGUAGES, translator } from "./i18n";
 import type { PosKey, PosLanguage } from "./i18n";
 import { OUTBOX_KEY, dismissDropped, enqueue, flushOutbox, readDropped, readOutbox, recordDropped } from "./offline-queue";
 import type { DroppedOrder } from "./offline-queue";
+import { askConfirm, ConfirmHost } from "./Confirm";
 import { Floor } from "./Floor";
 import { Kitchen } from "./Kitchen";
 import { OrderScreen } from "./OrderScreen";
@@ -255,10 +256,9 @@ export function App() {
       if (dx >= 68 && dy < 60 && dx > dy * 1.4) {
         if (screen.name === "pay") setScreen({ name: "order", table: screen.table });
         else if (screen.name === "order") {
-          if (!unsentRef.current || window.confirm(t("leaveUnsent"))) {
-            unsentRef.current = false;
-            setScreen({ name: "floor" });
-          }
+          const back = () => { unsentRef.current = false; setScreen({ name: "floor" }); };
+          if (!unsentRef.current) back();
+          else void askConfirm({ message: t("leaveUnsent") }).then((ok) => { if (ok) back(); });
         } else {
           setScreen({ name: "floor" });
         }
@@ -312,6 +312,7 @@ export function App() {
         }}>{t("signOut")}</button>}
       </span>
     </header>
+    <ConfirmHost okLabel={t("confirmOk")} cancelLabel={t("cancel")} />
     {updateReady && <UpdateBanner screenName={screen.name} t={t} />}
     {staff && dropped.length > 0 && <div className="pos-dropped-banner" role="alert">
       <div><strong>{t("droppedBannerTitle")}</strong> {dropped.map((entry) => t("queueDropped", { table: entry.table, count: entry.count, reason: entry.reason })).join(" · ")}</div>
@@ -474,6 +475,6 @@ function SignIn({ t, onSignedIn, onUnpair, failed }: { t: ReturnType<typeof tran
     </label>}
     {error && <p className="pos-error" role="alert">{error}</p>}
     <button type="submit" className="pos-primary" disabled={busy}>OK</button>
-    <button type="button" className="pos-link" onClick={() => { if (window.confirm(t("unpairConfirm"))) onUnpair(); }}>{t("unpair")}</button>
+    <button type="button" className="pos-link" onClick={() => { void askConfirm({ message: t("unpairConfirm"), danger: true }).then((ok) => { if (ok) onUnpair(); }); }}>{t("unpair")}</button>
   </form>;
 }

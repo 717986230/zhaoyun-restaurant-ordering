@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { askConfirm, askText } from "./Confirm";
 import type { ApiClosingTotals, ApiJournalExport, ApiReceipt, PaymentType, PosSettlement, PosStaff } from "@zhaoyun/contracts";
 import { api } from "./App";
 import type { Pos, Screen } from "./App";
@@ -59,7 +60,7 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
 
   async function storno(receipt: ApiReceipt) {
     if (busy) return;
-    const reason = window.prompt(t("stornoReason"))?.trim();
+    const reason = await askText({ message: t("stornoReason"), input: {}, danger: true });
     if (!reason) return;
     setBusy(true);
     try {
@@ -87,7 +88,7 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
   }
   async function closeDay() {
     if (busy) return;
-    if (!window.confirm(t("closeConfirm"))) return;
+    if (!(await askConfirm({ message: t("closeConfirm") }))) return;
     setBusy(true);
     try {
       const { closing: done } = await api.closeDay();

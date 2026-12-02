@@ -1,4 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { askConfirm } from "./Confirm";
 import type { CSSProperties, FormEvent } from "react";
 import type { ApiBill, PosClaim } from "@zhaoyun/contracts";
 import type { ModifierGroup, Product } from "@zhaoyun/domain";
@@ -334,10 +335,9 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
       go(next);
       return;
     }
-    if (!cart.length || window.confirm(t("leaveUnsent"))) {
-      pos.setUnsent(false);
-      go(next);
-    }
+    const proceed = () => { pos.setUnsent(false); go(next); };
+    if (!cart.length) proceed();
+    else void askConfirm({ message: t("leaveUnsent") }).then((ok) => { if (ok) proceed(); });
   };
   async function printBill() {
     try { await api.printBill(table); pos.notify(t("billPrinted")); } catch (error) { pos.failed(error); }

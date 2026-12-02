@@ -1391,3 +1391,8 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   .pos-menu-split { grid-template-columns: 84px minmax(0, 1fr); gap: 6px; }
   .pos-dishes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.pos-confirm { display: grid; gap: 14px; }
+.pos-confirm-message { margin: 0; font-size: 1.1rem; font-weight: 600; white-space: pre-line; }
+.pos-confirm input { min-height: 48px; }
+.pos-confirm .pos-modal-actions button { min-height: 52px; }
