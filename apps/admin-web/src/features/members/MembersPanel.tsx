@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import type { AdminApi, CustomerDetail } from "@zhaoyun/api-client";
 import type { ApiBirthdayPerk, ApiCustomer, ApiMemberReport, ApiMembership, ApiMemberTiers, ApiSettings, BalanceReason } from "@zhaoyun/contracts";
 import { TierChip } from "./TierChip";
@@ -318,8 +319,12 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
     }
   }
   async function submitResetPassword(customer: ApiCustomer) {
-    if (newPassword.length < 6) {
-      setAdjustError(t("gateTooShort", { min: 6 }));
+    if (newPassword.length < 8) {
+      setAdjustError(t("gateTooShort", { min: 8 }));
+      return;
+    }
+    if (isCommonPassword(newPassword)) {
+      setAdjustError(t("passwordCommon"));
       return;
     }
     setAdjustBusy(true);
@@ -409,12 +414,12 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
       </form>}
       {inlineAction?.customerId === customer.id && inlineAction.kind === "password" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitResetPassword(customer); }}>
         <div className="member-adjust-fields">
-          <label><span>{t("newPassword")}</span><input type="password" minLength={6} required autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoFocus /></label>
+          <label><span>{t("newPassword")}</span><input type="password" minLength={8} required autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoFocus /></label>
         </div>
         {adjustError && <p className="form-error" role="alert">{adjustError}</p>}
         <div className="member-adjust-actions">
           <button type="button" className="ghost-action" disabled={adjustBusy} onClick={() => setInlineAction(null)}>{t("promoCancel")}</button>
-          <button type="submit" className="primary-action" disabled={adjustBusy || newPassword.length < 6}>{t("resetCustomerPassword")}</button>
+          <button type="submit" className="primary-action" disabled={adjustBusy || newPassword.length < 8}>{t("resetCustomerPassword")}</button>
         </div>
       </form>}
       {open?.customer.id === customer.id && <div className="customer-history">

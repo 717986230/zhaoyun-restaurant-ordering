@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiBirthday, ApiMenuSettings } from "@zhaoyun/contracts";
 import { ApiError } from "@zhaoyun/api-client";
@@ -30,7 +31,7 @@ interface Props {
   signupPoints: number;
 }
 
-const PASSWORD_MIN = 6;
+const PASSWORD_MIN = 8;
 
 type Language = CustomerState["language"];
 
@@ -190,6 +191,10 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
       setError(g(language, "passwordTooShort", { n: PASSWORD_MIN }));
       return;
     }
+    if (registering && isCommonPassword(password)) {
+      setError(g(language, "passwordCommon"));
+      return;
+    }
     if (registering && password !== repeat) {
       setError(g(language, "passwordMismatch"));
       return;
@@ -241,6 +246,7 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
       </div>
     </label>
     {registering && <label>{g(language, "passwordRepeat")}<input name="password-repeat" type={showPassword ? "text" : "password"} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} required /></label>}
+    {registering && !tooShort && password.length >= PASSWORD_MIN && isCommonPassword(password) && <p className="cart-error">{g(language, "passwordCommon")}</p>}
     {tooShort && <p className="cart-error">{g(language, "passwordTooShort", { n: PASSWORD_MIN })}</p>}
     {mismatch && <p className="cart-error">{g(language, "passwordMismatch")}</p>}
     {error && <p className="cart-error" role="alert">{error}</p>}
@@ -564,11 +570,13 @@ function ProfileForm({ language, account, dispatch }: { language: CustomerState[
       onEmail={(val) => { setEmail(val); if (error) setError(""); }}
     />}
     {!deleting && <label>{g(language, "name")}<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>}
-    {!deleting && <label>{g(language, "newPassword")}<input type="password" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} /></label>}
+    {!deleting && <label>{g(language, "newPassword")}<input type="password" minLength={PASSWORD_MIN} autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} /></label>}
+    {!deleting && next.length > 0 && next.length < PASSWORD_MIN && <p className="cart-error">{g(language, "passwordTooShort", { n: PASSWORD_MIN })}</p>}
+    {!deleting && next.length >= PASSWORD_MIN && isCommonPassword(next) && <p className="cart-error">{g(language, "passwordCommon")}</p>}
     {deleting && <p className="cart-error">{g(language, "deleteConfirm")}</p>}
     <label>{g(language, "currentPassword")}<input type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} required /></label>
     {error && <p className="cart-error" role="alert">{error}</p>}
-    <button type="submit" className={deleting ? "danger" : "primary"} disabled={busy || !current || (!deleting && next.length > 0 && next.length < PASSWORD_MIN)}>
+    <button type="submit" className={deleting ? "danger" : "primary"} disabled={busy || !current || (!deleting && next.length > 0 && (next.length < PASSWORD_MIN || isCommonPassword(next)))}>
       {deleting ? g(language, "deleteAccount") : g(language, "save")}
     </button>
     <button type="button" className="link-button" onClick={() => { setDeleting(!deleting); setError(""); }}>{deleting ? t(language, "goBack") : g(language, "deleteAccount")}</button>

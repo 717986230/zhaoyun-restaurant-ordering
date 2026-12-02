@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ADMIN_PASSWORD_MIN, isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import type { RegisterCommand } from "@zhaoyun/contracts";
 import { useI18n } from "../../app/i18n";
 
@@ -17,7 +18,7 @@ export interface GatePanelProps {
   onRegister: (command: RegisterCommand) => void;
 }
 
-const PASSWORD_MIN = 8;
+const PASSWORD_MIN = ADMIN_PASSWORD_MIN;
 const LOGIN_PATTERN = /^[a-z0-9][a-z0-9._@-]{2,63}$/;
 
 export function GatePanel({ registered, busy, error, onSignIn, onRegister }: GatePanelProps) {
@@ -34,9 +35,10 @@ export function GatePanel({ registered, busy, error, onSignIn, onRegister }: Gat
   const invalidLogin = !registered && account.length > 0 && !LOGIN_PATTERN.test(account);
   const mismatch = !registered && repeat.length > 0 && password !== repeat;
   const tooShort = !registered && password.length > 0 && password.length < PASSWORD_MIN;
+  const common = !registered && password.length >= PASSWORD_MIN && isCommonPassword(password);
   const ready = registered
     ? account.length > 0 && password.length > 0
-    : LOGIN_PATTERN.test(account) && password.length >= PASSWORD_MIN && password === repeat;
+    : LOGIN_PATTERN.test(account) && password.length >= PASSWORD_MIN && !common && password === repeat;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -92,6 +94,7 @@ export function GatePanel({ registered, busy, error, onSignIn, onRegister }: Gat
 
       {invalidLogin && <p className="gate-note error" role="alert">{t("gateLoginHint")}</p>}
       {tooShort && <p className="gate-note">{t("gateTooShort", { min: PASSWORD_MIN })}</p>}
+      {common && <p className="gate-note">{t("passwordCommon")}</p>}
       {mismatch && <p className="gate-note">{t("gateMismatch")}</p>}
       {error && <p className="gate-note error" role="alert">{error}</p>}
 
