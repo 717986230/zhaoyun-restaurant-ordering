@@ -521,7 +521,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
           <input id="bookingEmailLogin" type="text" required aria-invalid={(tried && noContact) || undefined} aria-describedby={tried && noContact ? "bookingSignInError" : undefined} maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={b(language, "contactHint")} value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} />
         </div>
       </label>
-      <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required aria-invalid={(tried && noPassword) || undefined} aria-describedby={tried && noPassword ? "bookingSignInError" : undefined} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
+      <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required aria-invalid={(tried && noPassword) || undefined} aria-describedby={tried && noPassword ? "bookingSignInError" : undefined} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
       {error ? <p className="bk-error" role="alert" id="bookingSignInError">{error}</p> : null}
       <button type="submit" className="bk-secondary" id="bookingSignInSubmit" disabled={busy}>{b(language, mode)}</button>
     </form>
