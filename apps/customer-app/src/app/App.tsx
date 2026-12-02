@@ -48,7 +48,7 @@ import { AnnouncementPopup } from "../features/service/AnnouncementPopup";
  */
 export function App() {
   const { state, dispatch } = useCustomerState();
-  const { data: catalog, error: catalogError } = useCatalog();
+  const { data: catalog, error: catalogError, settled: catalogSettled } = useCatalog();
   const queryClient = useQueryClient();
   const handleAdminTap = useKiosk();
   const [scheme, toggleScheme] = useColorScheme(catalog.menu?.defaultScheme);
@@ -104,7 +104,9 @@ export function App() {
   // 公告弹窗: the owner's notice, within its hours (null: always). The popup
   // itself shows it once per guest until the text changes.
   const announcement = catalog.menu?.announcement ?? null;
-  const announcementOpen = announcement && isOpen(announcement.schedule ?? null);
+  // Only once the server has answered (or cannot): the phone's old copy may hold a
+  // text the owner has since changed, and showing that one and then the new one is two popups.
+  const announcementOpen = announcement && catalogSettled && isOpen(announcement.schedule ?? null);
   const products = useMemo(
     () => (setsOpen ? catalog.products : catalog.products.filter((product) => !product.bundleItems?.length)),
     [catalog.products, setsOpen]

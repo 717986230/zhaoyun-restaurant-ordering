@@ -21,11 +21,21 @@ function contentKey(announcement: Announcement): string {
 }
 
 const SEEN = "zy_announce_seen";
+const SEEN_LIST = "zy_announce_seen_list";
+/** The last few notices this phone has shown, so going back to an older text does not show it again. */
+const SEEN_KEEP = 10;
+function seenKeys(): string[] {
+  try {
+    const list: unknown = JSON.parse(window.localStorage.getItem(SEEN_LIST) || "[]");
+    // The one last key an earlier version kept counts as seen too.
+    return [...(Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : []), ...[window.localStorage.getItem(SEEN)].filter((item): item is string => Boolean(item))];
+  } catch { return []; }
+}
 function seen(key: string): boolean {
-  try { return window.localStorage.getItem(SEEN) === key; } catch { return false; }
+  return seenKeys().includes(key);
 }
 function markSeen(key: string): void {
-  try { window.localStorage.setItem(SEEN, key); } catch { /* private mode: it shows again next time */ }
+  try { window.localStorage.setItem(SEEN_LIST, JSON.stringify([...seenKeys().filter((item) => item !== key), key].slice(-SEEN_KEEP))); } catch { /* private mode: it shows again next time */ }
 }
 
 const EASE = [0.2, 0.7, 0.2, 1] as const;
