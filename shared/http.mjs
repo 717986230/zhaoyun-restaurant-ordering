@@ -445,7 +445,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         store.listProducts(true, settings.timeZone),
         suggestions?.enabled && !suggestions.productIds.length ? store.topDrinks(30, 3) : []
       ]);
-      const payload = { products, theme: settings.menuTheme, languages: settings.menuLanguages, menu: { ...menuSettingsView(settings), ...cartSuggestionsFor(suggestions, products, bestSellers) } };
+      const payload = { products, theme: settings.menuTheme, languages: settings.menuLanguages, menu: { ...menuSettingsView(settings), ...cartSuggestionsFor(suggestions, products, bestSellers), ...(mail && customerAccountsOn(settings) ? { emailVerification: true } : {}) } };
       const serialized = JSON.stringify(payload);
       if (stamp) state.catalogBodies.set(cacheKey, { menu: stamp.menu, dyn: stamp.dyn, today, at: Date.now(), body: serialized });
       return new Response(serialized, { status: 200, headers: { "content-type": "application/json; charset=utf-8", ...SECURITY_HEADERS } });
@@ -580,6 +580,14 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (path[0] === "api" && path[1] === "customer") {
       const customers = store.customers;
       const rest = path.slice(2).join("/");
+      // The sign-up bonus an email account waits for (see register). Only an account made within the last
+      // 30 days earns it: one from before the rule existed, verified later, is not back-paid. Once per account.
+      const signupBonusAfterProof = async (customerId) => {
+        const view = await customers.byIdView(customerId);
+        const age = Date.now() - Date.parse(view?.createdAt ?? "");
+        if (!(age >= 0 && age <= 30 * 24 * 3_600_000)) return false;
+        return store.reservations.signupBonus(customerId);
+      };
       // A guest who forgot their password: a code to their email, then the code and a new one.
       // Every request is answered the same way, so the page never says who has an account.
       if (method === "POST" && rest === "password-reset") {
@@ -609,10 +617,12 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const budget = await guessBudget(ctx, "reset", value.email);
         if (budget.denied) return budget.denied;
         try {
-          const done = await customers.confirmPasswordReset(value);
+          const { customerId, ...done } = await customers.confirmPasswordReset(value);
           throttle.pass();
           await budget.pass();
-          return json(done);
+          // Reading the mail proved the address, which is what an email sign-up waits for.
+          const bonus = await signupBonusAfterProof(customerId);
+          return json({ ...done, ...(bonus ? { signupBonus: true } : {}) });
         } catch (error) {
           if (error?.code === "CODE_INVALID") {
             throttle.fail();
@@ -740,7 +750,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           if (invalid) return invalid;
           const verified = await customers.verifyEmailCode(customer.id, value.code);
           // The sign-up bonus waits for this (see register): once per account, however often it is asked.
-          const bonus = await store.reservations.signupBonus(customer.id);
+          const bonus = await signupBonusAfterProof(customer.id);
           return json({ customer: bonus ? await customers.byIdView(customer.id) : verified, ...(bonus ? { signupBonus: true } : {}) });
         }
       } catch (error) {

@@ -92,6 +92,8 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   const [notFound, setNotFound] = useState(false);
   // The signed-in guest: booking needs one (against fake bookings), and their bookings are listed.
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
+  // The sign-up points an email account got on proving its address (shown once).
+  const [bonusGot, setBonusGot] = useState(0);
   const [mine, setMine] = useState<ApiGuestReservation[]>([]);
   // The guest's other bookings and their account open over the page from the dock.
   const [sheet, setSheet] = useState<"bookings" | "account" | null>(null);
@@ -234,8 +236,9 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
             ? <section className="bk-card bk-message" id="bookingOff"><p>{b(language, "off")}</p></section>
             : <>
               {/* Short of the points, said first: no picking a time that cannot be booked yet. */}
+              {customer && bonusGot > 0 ? <p className="bk-signup-bonus" id="bookingSignupBonusGot" role="status">{b(language, "signupBonusGot", { n: bonusGot })}</p> : null}
               {customer && shortOfPoints(info, customer) ? <MemberCard language={language} info={info} customer={customer} onRefreshed={setCustomer} /> : null}
-              <BookingForm language={language} info={info} customer={customer} recent={recent} onSignedIn={signedIn} onVerified={setCustomer} onBooked={booked} />
+              <BookingForm language={language} info={info} customer={customer} recent={recent} onSignedIn={signedIn} onVerified={(fresh, bonus) => { setCustomer(fresh); if (bonus) setBonusGot(fresh.points); }} onBooked={booked} />
             </>}
 
     {/* The guest's other bookings and their account: two round buttons, raised
@@ -375,7 +378,7 @@ function MyBookings({ language, bookings, info, onChange }: { language: BookingL
  * Proving the account's email before the first booking: a six-digit code
  * sent to it, typed back. Once proved, it stays so for that address.
  */
-function VerifyEmailCard({ language, customer, onVerified }: { language: BookingLanguage; customer: ApiCustomer; onVerified: (customer: ApiCustomer) => void }) {
+function VerifyEmailCard({ language, customer, onVerified }: { language: BookingLanguage; customer: ApiCustomer; onVerified: (customer: ApiCustomer, bonus?: boolean) => void }) {
   const [sentTo, setSentTo] = useState("");
   const [wait, setWait] = useState(0);
   const [code, setCode] = useState("");
@@ -413,7 +416,8 @@ function VerifyEmailCard({ language, customer, onVerified }: { language: Booking
     setBusy(true);
     setError("");
     try {
-      onVerified((await api.verifyEmail(code.replace(/\s/g, ""))).customer);
+      const done = await api.verifyEmail(code.replace(/\s/g, ""));
+      onVerified(done.customer, Boolean(done.signupBonus));
     } catch (failure) {
       setError(refusal(language, failure));
       if (failure instanceof ApiError && failure.code === "CODE_EXPIRED") setCode("");
@@ -488,7 +492,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
   return <section className="bk-card" id="bookingSignIn">
     <h2>{b(language, "signInTitle")}</h2>
     <p className="bk-muted">{b(language, "signInLead")}</p>
-    {info.signupPoints ? <p className="bk-signup-bonus" id="bookingSignupBonus">{b(language, "signupBonus", { n: info.signupPoints })}</p> : null}
+    {info.signupPoints ? <p className="bk-signup-bonus" id="bookingSignupBonus">{b(language, info.emailVerification ? "signupBonusVerify" : "signupBonus", { n: info.signupPoints })}</p> : null}
     <div className="bk-tabs" role="tablist">
       {(["signIn", "register"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={mode === key} className={mode === key ? "active" : ""} onClick={() => { setMode(key); setError(""); }}>{b(language, key)}</button>)}
     </div>
@@ -652,7 +656,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   language: BookingLanguage; info: ApiBookingInfo; customer: ApiCustomer | null;
   recent: { name: string; phone: string } | null;
   onSignedIn: (session: { token: string; customer: ApiCustomer }) => void;
-  onVerified: (customer: ApiCustomer) => void;
+  onVerified: (customer: ApiCustomer, bonus?: boolean) => void;
   onBooked: (reservation: ApiGuestReservation, token: string) => void;
 }) {
   const [party, setParty] = useState(2);

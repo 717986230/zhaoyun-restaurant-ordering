@@ -770,7 +770,7 @@ export function createCustomerStore(
       [DELETE_CUSTOMER_SESSIONS_SQL, [tenantId, row.id]],
       [VERIFY_EMAIL_SQL, [tenantId, row.id, row.email, at]],
     ]);
-    return { reset: true };
+    return { reset: true, customerId: row.id };
   }
 
   return {

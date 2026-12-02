@@ -2629,6 +2629,15 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const number = `0660 ${Date.now().toString().slice(-7)}`;
       const byPhone = await call("POST", "/api/customer/register", { body: { email: number, password: "tisch-9-uhr" } });
       assert.deepEqual([byPhone.status, byPhone.json.customer.points, byPhone.json.signupBonus], [201, 20, true], "no address to prove, so at once");
+      // Resetting the password by mail proves the address too: the bonus, once, there as well.
+      const forgot = `bonus-reset-${stamp}@example.com`;
+      assert.equal((await call("POST", "/api/customer/register", { body: { email: forgot, password: "tisch-9-uhr" } })).status, 201);
+      assert.equal((await call("POST", "/api/customer/password-reset", { body: { email: forgot } })).status, 202);
+      const mailed = (await call("GET", "/api/admin/mail/outbox?limit=50", { admin: true })).json.messages.filter((entry) => entry.to === forgot && /\b\d{6}\b/.test(entry.text));
+      const reset = await call("POST", "/api/customer/password-reset/confirm", { body: { email: forgot, code: mailed[0].text.match(/\b(\d{6})\b/)[1], password: "blau7Fenster" } });
+      assert.deepEqual([reset.status, reset.json.signupBonus], [200, true], JSON.stringify(reset.json));
+      const back = await call("POST", "/api/customer/sign-in", { body: { email: forgot, password: "blau7Fenster" } });
+      assert.equal(back.json.customer.points, 20);
       await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, signupPoints: 0 } } });
     }],
     ["a new account brings 20 points, once; each booking costs 5, back when it is cancelled or declined", async () => {
