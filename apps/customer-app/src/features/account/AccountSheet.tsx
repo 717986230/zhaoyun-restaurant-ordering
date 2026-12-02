@@ -259,12 +259,12 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
     {registering && <p className="cart-hint">{g(language, "registerConsent", { privacy: g(language, "privacy") })}</p>}
     {registering && <PrivacyNotice language={language} restaurantName={restaurantName} />}
   </form>
-  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), resend: g(language, "forgotResend"), resendIn: g(language, "forgotResendIn"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone")); }} />}
+  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), resend: g(language, "forgotResend"), resendIn: g(language, "forgotResendIn"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address, bonus) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone") + (bonus ? ` ${g(language, "signupBonusVerified", { n: bonus })}` : "")); }} />}
   {notice && <p className="cart-hint" role="status">{notice}</p>}
   </>;
 }
 
-function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName, emailVerification }: Props) {
+function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName, signupPoints, emailVerification }: Props) {
   const language = state.language;
   const [elder, toggleElder] = useElderMode();
   const customer = account.customer!;
@@ -392,7 +392,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       </div>}
     </div>
     {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusVerified ? "signupBonusVerified" : "signupBonusGot", { n: account.signupBonus })}</p>}
-    {emailVerification && realEmail && !customer.phone && customer.emailVerified === false && <VerifyEmail language={language} account={account} email={realEmail} />}
+    {emailVerification && realEmail && !customer.phone && customer.emailVerified === false && <VerifyEmail language={language} account={account} email={realEmail} promise={signupPoints > 0 && Date.now() - Date.parse(customer.createdAt) <= 30 * 24 * 3_600_000} />}
 
     {loyalty && <section className="guest-section">
       <h3>{g(language, "rewards")}</h3>
@@ -596,7 +596,7 @@ function ProfileForm({ language, account, dispatch }: { language: CustomerState[
  * does the same): it is where the sign-up points come from, so it sits on the
  * account page rather than waiting for a first booking.
  */
-function VerifyEmail({ language, account, email }: { language: Language; account: CustomerAccount; email: string }) {
+function VerifyEmail({ language, account, email, promise }: { language: Language; account: CustomerAccount; email: string; promise: boolean }) {
   const [sentTo, setSentTo] = useState("");
   const [wait, setWait] = useState(0);
   const [code, setCode] = useState("");
@@ -644,7 +644,7 @@ function VerifyEmail({ language, account, email }: { language: Language; account
   }
   return <section className="guest-section" id="accountVerify">
     <h3>{g(language, "acctVerifyTitle")}</h3>
-    <p className="cart-hint">{sentTo ? g(language, "acctCodeSent", { email: sentTo }) : g(language, "acctVerifyLead", { email })}</p>
+    <p className="cart-hint">{sentTo ? g(language, "acctCodeSent", { email: sentTo }) : g(language, promise ? "acctVerifyLead" : "acctVerifyLeadPlain", { email })}</p>
     {sentTo && <form className="guest-form" onSubmit={(event) => void verify(event)}>
       <label><span>{g(language, "acctCode")}</span>
         <input id="accountEmailCode" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} value={code} onChange={(event) => setCode(event.target.value.replace(/[^0-9 ]/g, ""))} />

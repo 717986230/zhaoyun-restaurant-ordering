@@ -828,10 +828,10 @@ export class RestaurantApi {
   myReservations(): Promise<{ reservations: ApiGuestReservation[] }> { return this.#request("/api/customer/reservations"); }
   /** A code to the signed-in guest's email; they type it back to book (shared/email-verify.mjs). */
   requestEmailCode(language?: string): Promise<{ sentTo: string; retryAfter: number }> { return this.#request("/api/customer/email-code", { method: "POST", body: JSON.stringify(language ? { language } : {}) }); }
-  verifyEmail(code: string): Promise<{ customer: ApiCustomer; signupBonus?: boolean }> { return this.#request("/api/customer/email-verify", { method: "POST", body: JSON.stringify({ code }) }); }
+  verifyEmail(code: string): Promise<{ customer: ApiCustomer; signupBonus?: boolean; signupBonusPoints?: number }> { return this.#request("/api/customer/email-verify", { method: "POST", body: JSON.stringify({ code }) }); }
   /** A guest who forgot their password: a code to their email (always answered alike), then the code and a new password. */
   requestPasswordReset(email: string, language?: string): Promise<{ sent: boolean; retryAfter: number }> { return this.#request("/api/customer/password-reset", { method: "POST", body: JSON.stringify({ email, ...(language ? { language } : {}) }) }); }
-  confirmPasswordReset(command: { email: string; code: string; password: string }): Promise<{ reset: boolean }> { return this.#request("/api/customer/password-reset/confirm", { method: "POST", body: JSON.stringify(command) }); }
+  confirmPasswordReset(command: { email: string; code: string; password: string }): Promise<{ reset: boolean; signupBonusPoints?: number }> { return this.#request("/api/customer/password-reset/confirm", { method: "POST", body: JSON.stringify(command) }); }
   cancelReservation(id: string, token: string): Promise<{ reservation: ApiGuestReservation }> {
     return this.#request(`/api/reservations/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: { "x-reservation-token": token } });
   }

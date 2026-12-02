@@ -238,7 +238,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
               {/* Short of the points, said first: no picking a time that cannot be booked yet. */}
               {customer && bonusGot > 0 ? <p className="bk-signup-bonus" id="bookingSignupBonusGot" role="status">{b(language, "signupBonusGot", { n: bonusGot })}</p> : null}
               {customer && shortOfPoints(info, customer) ? <MemberCard language={language} info={info} customer={customer} onRefreshed={setCustomer} /> : null}
-              <BookingForm language={language} info={info} customer={customer} recent={recent} onSignedIn={signedIn} onVerified={(fresh, bonus) => { setCustomer(fresh); if (bonus) setBonusGot(fresh.points); }} onBooked={booked} />
+              <BookingForm language={language} info={info} customer={customer} recent={recent} onSignedIn={signedIn} onVerified={(fresh, bonus) => { setCustomer(fresh); if (bonus) setBonusGot(bonus); }} onBooked={booked} />
             </>}
 
     {/* The guest's other bookings and their account: two round buttons, raised
@@ -378,7 +378,7 @@ function MyBookings({ language, bookings, info, onChange }: { language: BookingL
  * Proving the account's email before the first booking: a six-digit code
  * sent to it, typed back. Once proved, it stays so for that address.
  */
-function VerifyEmailCard({ language, customer, onVerified }: { language: BookingLanguage; customer: ApiCustomer; onVerified: (customer: ApiCustomer, bonus?: boolean) => void }) {
+function VerifyEmailCard({ language, customer, onVerified }: { language: BookingLanguage; customer: ApiCustomer; onVerified: (customer: ApiCustomer, bonus?: number) => void }) {
   const [sentTo, setSentTo] = useState("");
   const [wait, setWait] = useState(0);
   const [code, setCode] = useState("");
@@ -417,7 +417,7 @@ function VerifyEmailCard({ language, customer, onVerified }: { language: Booking
     setError("");
     try {
       const done = await api.verifyEmail(code.replace(/\s/g, ""));
-      onVerified(done.customer, Boolean(done.signupBonus));
+      onVerified(done.customer, done.signupBonus ? done.signupBonusPoints ?? 0 : 0);
     } catch (failure) {
       setError(refusal(language, failure));
       if (failure instanceof ApiError && failure.code === "CODE_EXPIRED") setCode("");
@@ -509,7 +509,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
       {error ? <p className="bk-error" role="alert">{error}</p> : null}
       <button type="submit" className="bk-secondary" id="bookingSignInSubmit" disabled={busy}>{b(language, mode)}</button>
     </form>
-    {mode === "signIn" ? <ForgotPassword api={api} language={language} initialEmail={email} className="bk-forgot" labels={{ link: b(language, "forgotLink"), title: b(language, "forgotTitle"), email: b(language, "forgotEmail"), send: b(language, "forgotSend"), sent: b(language, "forgotSent"), code: b(language, "forgotCode"), password: b(language, "forgotPassword"), save: b(language, "forgotSave"), done: b(language, "forgotDone"), off: b(language, "forgotOff"), wrong: b(language, "forgotWrong"), expired: b(language, "forgotExpired"), resend: b(language, "forgotResend"), resendIn: b(language, "forgotResendIn"), wait: b(language, "forgotWait"), short: b(language, "passwordHint"), common: b(language, "passwordCommon"), failed: b(language, "forgotFailed"), back: b(language, "forgotBack") }} onDone={(address) => { setEmail(address); setPassword(""); setError(""); setNotice(b(language, "forgotDone")); }} /> : null}
+    {mode === "signIn" ? <ForgotPassword api={api} language={language} initialEmail={email} className="bk-forgot" labels={{ link: b(language, "forgotLink"), title: b(language, "forgotTitle"), email: b(language, "forgotEmail"), send: b(language, "forgotSend"), sent: b(language, "forgotSent"), code: b(language, "forgotCode"), password: b(language, "forgotPassword"), save: b(language, "forgotSave"), done: b(language, "forgotDone"), off: b(language, "forgotOff"), wrong: b(language, "forgotWrong"), expired: b(language, "forgotExpired"), resend: b(language, "forgotResend"), resendIn: b(language, "forgotResendIn"), wait: b(language, "forgotWait"), short: b(language, "passwordHint"), common: b(language, "passwordCommon"), failed: b(language, "forgotFailed"), back: b(language, "forgotBack") }} onDone={(address, bonus) => { setEmail(address); setPassword(""); setError(""); setNotice(b(language, "forgotDone") + (bonus ? ` ${b(language, "signupBonusGot", { n: bonus })}` : "")); }} /> : null}
     {notice ? <p className="bk-muted" role="status">{notice}</p> : null}
   </section>;
 }
@@ -656,7 +656,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   language: BookingLanguage; info: ApiBookingInfo; customer: ApiCustomer | null;
   recent: { name: string; phone: string } | null;
   onSignedIn: (session: { token: string; customer: ApiCustomer }) => void;
-  onVerified: (customer: ApiCustomer, bonus?: boolean) => void;
+  onVerified: (customer: ApiCustomer, bonus?: number) => void;
   onBooked: (reservation: ApiGuestReservation, token: string) => void;
 }) {
   const [party, setParty] = useState(2);

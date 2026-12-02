@@ -2635,7 +2635,7 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal((await call("POST", "/api/customer/password-reset", { body: { email: forgot } })).status, 202);
       const mailed = (await call("GET", "/api/admin/mail/outbox?limit=50", { admin: true })).json.messages.filter((entry) => entry.to === forgot && /\b\d{6}\b/.test(entry.text));
       const reset = await call("POST", "/api/customer/password-reset/confirm", { body: { email: forgot, code: mailed[0].text.match(/\b(\d{6})\b/)[1], password: "blau7Fenster" } });
-      assert.deepEqual([reset.status, reset.json.signupBonus], [200, true], JSON.stringify(reset.json));
+      assert.deepEqual([reset.status, reset.json.signupBonus, reset.json.signupBonusPoints], [200, true, 20], JSON.stringify(reset.json));
       const back = await call("POST", "/api/customer/sign-in", { body: { email: forgot, password: "blau7Fenster" } });
       assert.equal(back.json.customer.points, 20);
       await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, signupPoints: 0 } } });

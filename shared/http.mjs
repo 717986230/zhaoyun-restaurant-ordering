@@ -583,10 +583,16 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       // The sign-up bonus an email account waits for (see register). Only an account made within the last
       // 30 days earns it: one from before the rule existed, verified later, is not back-paid. Once per account.
       const signupBonusAfterProof = async (customerId) => {
-        const view = await customers.byIdView(customerId);
-        const age = Date.now() - Date.parse(view?.createdAt ?? "");
-        if (!(age >= 0 && age <= 30 * 24 * 3_600_000)) return false;
-        return store.reservations.signupBonus(customerId);
+        // Never throws: a failure here must not undo what the caller just did (a verified address, a new password).
+        try {
+          const view = await customers.byIdView(customerId);
+          const age = Date.now() - Date.parse(view?.createdAt ?? "");
+          if (!(age >= 0 && age <= 30 * 24 * 3_600_000)) return 0;
+          if (!(await store.reservations.signupBonus(customerId))) return 0;
+          return (await customers.byIdView(customerId)).points - view.points;
+        } catch {
+          return 0;
+        }
       };
       // A guest who forgot their password: a code to their email, then the code and a new one.
       // Every request is answered the same way, so the page never says who has an account.
@@ -622,7 +628,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           await budget.pass();
           // Reading the mail proved the address, which is what an email sign-up waits for.
           const bonus = await signupBonusAfterProof(customerId);
-          return json({ ...done, ...(bonus ? { signupBonus: true } : {}) });
+          return json({ ...done, ...(bonus ? { signupBonus: true, signupBonusPoints: bonus } : {}) });
         } catch (error) {
           if (error?.code === "CODE_INVALID") {
             throttle.fail();
@@ -751,7 +757,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const verified = await customers.verifyEmailCode(customer.id, value.code);
           // The sign-up bonus waits for this (see register): once per account, however often it is asked.
           const bonus = await signupBonusAfterProof(customer.id);
-          return json({ customer: bonus ? await customers.byIdView(customer.id) : verified, ...(bonus ? { signupBonus: true } : {}) });
+          return json({ customer: bonus ? await customers.byIdView(customer.id) : verified, ...(bonus ? { signupBonus: true, signupBonusPoints: bonus } : {}) });
         }
       } catch (error) {
         return coded(error);

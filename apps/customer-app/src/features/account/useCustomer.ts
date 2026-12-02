@@ -93,7 +93,7 @@ export function useCustomer(enabled: boolean): CustomerAccount {
     async verifyEmail(code) {
       const done = await restaurantApi.verifyEmail(code);
       if (profile.data) set({ ...profile.data, customer: done.customer });
-      if (done.signupBonus) { setSignupBonus(done.customer.points); setBonusVerified(true); }
+      if (done.signupBonus) { setSignupBonus(done.signupBonusPoints ?? 0); setBonusVerified(true); }
       return Boolean(done.signupBonus);
     },
     async signIn(email, password) {
