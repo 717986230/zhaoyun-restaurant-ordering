@@ -803,7 +803,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
         {[2, 4, 6, 8].filter((n) => n <= info.maxParty).map((n) => <button key={n} type="button" className={party === n ? "active" : ""} aria-pressed={party === n}
           onClick={() => { setParty(n); setPartyText(String(n)); }}>{b(language, "partyOf", { n })}</button>)}
       </div>}
-      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst">{b(language, "signInFirst")}</p> : null}
+      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst">{b(language, "signInFirst")} <button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
       <div className="bk-times">
         <p className="bk-times-label">{b(language, "time")}</p>

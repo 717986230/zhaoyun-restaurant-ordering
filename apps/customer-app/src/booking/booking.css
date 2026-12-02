@@ -1838,3 +1838,4 @@ html[data-elder="true"] .bk-field-error {
 .bk-cal-foot { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .bk-signin-first { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
 .bk-cal-nav { min-width: 44px; min-height: 44px; }
+.bk-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
