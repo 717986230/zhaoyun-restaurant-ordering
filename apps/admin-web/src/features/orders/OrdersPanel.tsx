@@ -153,6 +153,7 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
         <header className="orders-detail-head">
           <h2>#{open.receiptNo} · {money(open.totalCents)}</h2>
           <small>{stamp(open.createdAt)}{open.table ? ` · ${t("ordersTable")} ${open.table}` : ""} · {open.staffName ?? t("reportConsole")}</small>
+          {open.orderNos?.length ? <small>{t("ordersOrderNos")} {open.orderNos.map((no) => `#${no}`).join(", ")}</small> : null}
           {open.type === "storno" && <p className="res-warn">{t("ordersTypeStorno")}{open.refersToNo ? ` #${open.refersToNo}` : ""}{open.reason ? ` · ${open.reason}` : ""}</p>}
           {open.type !== "storno" && open.cancelledBy && <p className="res-warn">{t("ordersCancelled")}</p>}
         </header>

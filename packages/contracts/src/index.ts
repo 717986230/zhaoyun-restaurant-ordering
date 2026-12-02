@@ -290,6 +290,8 @@ export interface ApiReceipt {
   }>;
   vat: Array<{ percent: number; grossCents: number; netCents: number; vatCents: number }>;
   totalCents: number;
+  /** Order numbers the lines came from (empty for top-ups and old receipts). */
+  orderNos?: Array<number | string>;
   /** `tipCents`: Trinkgeld paid with it, beside the amount and not in the total. */
   payments: Array<{ type: PaymentType; amountCents: number; tenderedCents?: number; changeCents?: number; voucherCode?: string; tipCents?: number; memberId?: string }>;
   refersTo: string | null;

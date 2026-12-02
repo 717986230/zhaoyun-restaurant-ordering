@@ -978,6 +978,9 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.deepEqual(a.vat, [{ percent: 10, grossCents: 1000, netCents: 909, vatCents: 91 }]);
       assert.equal(a.fiscalStatus, "unsigned", "no signature until fiskaly is connected");
       assert.equal(a.table, "K1");
+      assert.deepEqual(a.orderNos, [placed.no], "the receipt names the order the guest was told");
+      assert.deepEqual((await call("GET", `/api/admin/receipts/${a.id}`, staff)).json.receipt.orderNos, [placed.no]);
+      assert.deepEqual((await call("GET", "/api/admin/receipts?limit=50", staff)).json.receipts.find((entry) => entry.id === a.id).orderNos, [placed.no]);
       assert.equal((await lineOf("REG-N")).qty, 1, "the paid bowl is off the bill");
       assert.equal((await call("GET", "/api/admin/tables/overview", staff)).json.tables.find((entry) => entry.table === "K1").state, "seated", "the table is not paid yet");
 

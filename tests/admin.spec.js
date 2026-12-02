@@ -1583,6 +1583,22 @@ for (const locale of Object.keys(BILL_LABELS)) for (const width of [360, 390, 76
   });
 }
 
+test("the bill detail names the order numbers its lines came from", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+  const receipts = [bill("r1", 1, { orderNos: ["261202-AB12C", "261202-DE34F"] }), bill("r2", 2)];
+  await page.route("**/api/admin/receipts?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipts }) }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "账单", exact: true }).click();
+  const rows = page.locator(".orders-table tbody tr");
+  await rows.nth(0).getByRole("button", { name: "明细" }).click();
+  await expect(page.locator("#ordersRecord .orders-detail-head")).toContainText("订单号 #261202-AB12C, #261202-DE34F");
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await rows.nth(1).getByRole("button", { name: "明细" }).click();
+  await expect(page.locator("#ordersRecord .orders-detail-head")).not.toContainText("订单号");
+});
+
 const MORE_COPY = { "zh-CN": ["会员", "更多", "导出数据", "删除账户"], "en-US": ["Members", "More", "Export data", "Delete account"], "de-DE": ["Mitglieder", "Mehr", "Daten exportieren", "Konto löschen"] };
 for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_COPY)) {
   test.describe(`member row menu ${locale}`, () => {
