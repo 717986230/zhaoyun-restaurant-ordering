@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { ApiError } from "@zhaoyun/api-client";
 import type { AdminApi, ReservationList, StaffRole } from "@zhaoyun/api-client";
 import type { ApiMailStatus, ApiReservation, ApiReservationSettings, ApiSettings, ReservationStatus, ReservationUpdateCommand } from "@zhaoyun/contracts";
 import { useI18n } from "../../app/i18n";
@@ -346,17 +347,22 @@ function MailCard({ api, notify, failed }: { api: AdminApi; notify: Props["notif
       await api.sendTestMail(to.trim(), language);
       notify(t("mailTestSent"));
     } catch (error) {
-      failed(error);
+      if (error instanceof ApiError && error.status === 429) notify(t("mailTestWait"), "error");
+      else if (error instanceof ApiError && error.code === "MAIL_FAILED") {
+        const brevo = Number(error.details.brevoStatus ?? 0);
+        const key = ([0, 400, 401, 402, 403, 429].includes(brevo) ? `mailFail${brevo}` : "mailFailOther") as CopyKey;
+        notify(t("mailTestFailed", { reason: t(key), status: String(brevo), detail: String(error.details.brevoDetail ?? "") }), "error");
+      } else failed(error);
     } finally {
       setBusy(false);
     }
   }
   return <details className="settings-card settings-section" id="mailCard">
-    <summary><h2>{t("mailTitle")}</h2><span className="settings-summary">{t(status.configured ? "orderingOn" : "orderingOff")}</span></summary>
+    <summary><h2>{t("mailTitle")}</h2><span className={status.smtpKey ? "settings-summary settings-warning" : "settings-summary"}>{t(status.smtpKey ? "mailKeyWrong" : status.configured ? "orderingOn" : "orderingOff")}</span></summary>
     <div className="settings-body editor-form">
-      <p className={status.configured ? "settings-hint" : "settings-warning"} id="mailStatus">
+      {status.smtpKey ? null : <p className={status.configured ? "settings-hint" : "settings-warning"} id="mailStatus">
         {!status.configured ? t("mailOff") : status.provider === "outbox" ? t("mailOutbox") : t("mailOn", { sender: status.sender ?? "" })}
-      </p>
+      </p>}
       {status.smtpKey ? <p className="settings-warning" id="mailKeyWarning">{t("mailSmtpKey")}</p> : null}
       {status.configured ? <form className="res-inline" onSubmit={(event) => void sendTest(event)}>
         <label><span>{t("mailTestTo")}</span><input type="email" required maxLength={254} value={to} onChange={(event) => setTo(event.target.value)} /></label>
