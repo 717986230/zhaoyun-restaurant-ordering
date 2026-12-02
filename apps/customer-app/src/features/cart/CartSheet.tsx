@@ -127,7 +127,18 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
     }
   }
 
-  return <Sheet id="cartSheet" title={g(language, "cart")} closeLabel={t(language, "close")} onClose={() => dispatch({ type: "sheet", sheet: null })}>
+
+  const orderFooter = summary.lines.length ? <>
+    <div className="total"><span>{g(language, "total")}</span><b>{formatPrice(summary.totalCents, language)}</b></div>
+    {(tooMany || tooDear) && <p className="cart-error" role="alert">{refusal(language, "ORDER_TOO_LARGE")}</p>}
+    {!ordering.open && ordering.closed && <p className="cart-error" role="alert">{g(language, "closedNow")}</p>}
+    {error && <p className="cart-error" role="alert">{error}</p>}
+    <button id="placeOrder" type="button" className="primary" disabled={blocked || busy} onClick={() => void submit()}>
+      {busy ? g(language, "placing") : needsAccount ? g(language, "signIn") : `${g(language, "placeOrder")} · ${formatPrice(summary.totalCents, language)}`}
+    </button>
+  </> : null;
+
+  return <Sheet id="cartSheet" title={g(language, "cart")} closeLabel={t(language, "close")} onClose={() => dispatch({ type: "sheet", sheet: null })} footer={orderFooter}>
     {tableOrdering.data?.reserved
       ? <p className="cart-hint table-reserved" id="tableReserved" role="status">{g(language, "tableReserved", { time: tableOrdering.data.reserved.time })}</p>
       : tableOrdering.data?.checkedIn
@@ -184,16 +195,9 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
         <input value={note} maxLength={200} onChange={(event) => { setNote(event.target.value); saveCartMeta(event.target.value, channel); }} placeholder={g(language, "notePlaceholder")} />
       </label>
 
-      <div className="total"><span>{g(language, "total")}</span><b>{formatPrice(summary.totalCents, language)}</b></div>
       <p className="cart-hint">{g(language, "payInStore")} · {g(language, "limits", { items: ordering.maxItems, amount: formatPrice(ordering.maxOrderCents, language) })}</p>
       {summary.points > 0 && <p className={`cart-hint ${shortOfPoints ? "warn" : ""}`}>{g(language, "pointsNeeded", { points: summary.points })}{account.customer ? ` · ${g(language, "points")}: ${account.customer.points}` : ""}</p>}
-      {(tooMany || tooDear) && <p className="cart-error" role="alert">{refusal(language, "ORDER_TOO_LARGE")}</p>}
-      {!ordering.open && ordering.closed && <p className="cart-error" role="alert">{g(language, "closedNow")}</p>}
-      {error && <p className="cart-error" role="alert">{error}</p>}
       {needsAccount && <p className="cart-hint">{g(language, "pickupNeedsAccount")}</p>}
-      <button id="placeOrder" type="button" className="primary" disabled={blocked || busy} onClick={() => void submit()}>
-        {busy ? g(language, "placing") : needsAccount ? g(language, "signIn") : `${g(language, "placeOrder")} · ${formatPrice(summary.totalCents, language)}`}
-      </button>
     </>}
   </Sheet>;
 }
