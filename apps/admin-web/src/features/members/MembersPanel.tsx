@@ -381,7 +381,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
       </select></label>}
     </div>}
     {!customers.length ? <p className="settings-hint">{t(activeLevel ? "memberFilterEmpty" : "customersEmpty")}</p> : <ul className="staff-list">{shown.map((customer) => <li key={customer.id} data-customer={customer.email || customer.phone || customer.id}>
-      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.email && customer.phone)) && <small>{[customer.name, customer.email && customer.phone ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
+      <button type="button" className="customer-name" onClick={() => void show(customer)}><b>{customer.email || customer.phone || customer.name || customer.id}</b>{(customer.name || (customer.phone && customer.phone !== customer.email)) && <small>{[customer.name, customer.phone && customer.phone !== customer.email ? customer.phone : ""].filter(Boolean).join(" · ")}</small>}</button>
       <span className="customer-points">{customer.membership?.tierLevel ? <TierChip level={customer.membership.tierLevel} /> : null} {formatMoney(customer.balanceCents ?? 0, language)} · {t("customerPointsBadge", { n: customer.points })}</span>
       <span className="staff-actions">
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "balance")}>{t("adjustBalance")}</button>

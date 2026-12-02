@@ -164,14 +164,16 @@ function CategoryField({ products, current }: { products: Product[]; current: st
 /** A dish's picture at list size; a set shows up to four of its dishes. */
 function ProductThumb({ product, byId, mediaUrl }: { product: Product; byId: Map<string, Product>; mediaUrl: (path: string) => string }) {
   const { t } = useI18n();
-  const one = (dish: Product) => {
+  // In a set's collage a dish without a picture is a quiet blank tile: its one-character mark (菜, 杯)
+  // beside three photos reads as stray text, not as "no picture yet".
+  const one = (dish: Product, inCollage = false) => {
     const media = dish.media[0];
     return media?.type === "image"
       ? <img key={dish.id} src={mediaUrl(media.url)} alt="" width={42} height={42} loading="lazy" decoding="async" />
-      : <span key={dish.id} className="media-mark">{media?.type === "video" ? "▶" : dish.kind === "drink" ? "杯" : dish.kind === "sushi" ? "鮨" : "菜"}</span>;
+      : inCollage ? <span key={dish.id} className="media-blank" aria-hidden="true" /> : <span key={dish.id} className="media-mark">{media?.type === "video" ? "▶" : dish.kind === "drink" ? "杯" : dish.kind === "sushi" ? "鮨" : "菜"}</span>;
   };
   const parts = (product.bundleItems ?? []).flatMap((item) => byId.get(item.productId) ?? []).slice(0, 4);
-  if (parts.length > 1) return <span className={`product-thumb thumb-collage n${parts.length}`}>{parts.map(one)}</span>;
+  if (parts.length > 1) return <span className={`product-thumb thumb-collage n${parts.length}`}>{parts.map((dish) => one(dish, true))}</span>;
   // A single dish with no picture of its own: the owner removed the stock photo
   // and a real one is still to come, so the thumb says so rather than drawing a
   // generic mark. Sets (handled above) show their dishes' pictures instead.

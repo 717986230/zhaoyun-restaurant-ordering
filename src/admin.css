@@ -609,12 +609,16 @@ h2 {
   display: flex;
   grid-template-columns: auto 1fr;
   align-items: center;
+  gap: 8px;
+  /* The whole line is the target (the label wraps the box and its words): a finger's height, not the box's. */
+  min-height: 44px;
+  cursor: pointer;
 }
 
 .switch-row input,
 .checkline input {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .primary-action,
@@ -859,6 +863,12 @@ h2 {
 .media-mark {
   color: var(--a-accent-2);
   font: 18px Georgia, serif;
+}
+
+/* A set's collage cell with no picture: a plain tile in the line colour, no glyph. */
+.media-blank {
+  background: var(--a-line);
+  opacity: 0.55;
 }
 
 /* A dish still waiting for its photo: a dashed box with the word, so it reads
@@ -1895,12 +1905,14 @@ em.voided {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 40px;
   font-size: 13px;
+  cursor: pointer;
 }
 
 .allergen-picker input {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 /* 颜色标签: the dish's POS colour — a swatch row, or "default" to follow its category. */
