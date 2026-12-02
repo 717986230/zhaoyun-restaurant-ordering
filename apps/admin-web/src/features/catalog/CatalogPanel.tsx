@@ -151,7 +151,7 @@ function CategoryField({ products, current, navLabels }: { products: Product[]; 
         </small>
       )}
       {match.kind === "conflict" && (
-        <small className="settings-hint">{t("categoryConflictHint")}</small>
+        <small className="settings-hint">{t("categoryConflictHint", { codes: match.codes.join(", ") })}</small>
       )}
       {key === "ALLE" && (
         <small className="settings-hint">{t("categoryAlleHint")}</small>
@@ -521,7 +521,7 @@ export function CatalogPanel(props: Props) {
     // under its stored code; a name two categories share is the admin's call.
     const rawCategory = readText(data, "category");
     const resolved = resolveCategory(rawCategory, props.products.map((row) => row.category).filter(Boolean), props.navLabels);
-    if (resolved.kind === "conflict") { setFormError(t("categoryConflictHint")); return; }
+    if (resolved.kind === "conflict") { setFormError(t("categoryConflictHint", { codes: resolved.codes.join(", ") })); return; }
     const typedCategory = resolved.kind === "existing" ? resolved.code : rawCategory;
     setFormError("");
     const input: AdminProductInput = {
