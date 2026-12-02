@@ -24,7 +24,7 @@ describe("forgot password", () => {
     expect(api.confirmPasswordReset).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "blau7Fenster" } });
     fireEvent.click(screen.getByText("保存"));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("a@b.at", undefined));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("a@b.at", undefined, undefined));
     expect(api.confirmPasswordReset).toHaveBeenCalledWith({ email: "a@b.at", code: "123456", password: "blau7Fenster" });
   });
   it("points to the counter when the restaurant has no mail set up", async () => {

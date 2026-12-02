@@ -10,7 +10,7 @@ export interface ForgotLabels {
 
 interface Api {
   requestPasswordReset(email: string, language?: string): Promise<{ retryAfter?: number } | unknown>;
-  confirmPasswordReset(command: { email: string; code: string; password: string }): Promise<{ signupBonusPoints?: number } | unknown>;
+  confirmPasswordReset(command: { email: string; code: string; password: string }): Promise<{ signupBonusPoints?: number; signupBonusLimited?: boolean } | unknown>;
 }
 
 /**
@@ -19,7 +19,7 @@ interface Api {
  * and where the restaurant has no mail set up, it says so and points to the
  * counter instead of failing.
  */
-export function ForgotPassword({ api, labels, language, initialEmail = "", onDone, className = "" }: { api: Api; labels: ForgotLabels; language: string; initialEmail?: string; onDone: (email: string, bonusPoints?: number) => void; className?: string }) {
+export function ForgotPassword({ api, labels, language, initialEmail = "", onDone, className = "" }: { api: Api; labels: ForgotLabels; language: string; initialEmail?: string; onDone: (email: string, bonusPoints?: number, limited?: boolean) => void; className?: string }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState(initialEmail);
@@ -77,7 +77,8 @@ export function ForgotPassword({ api, labels, language, initialEmail = "", onDon
       setStep("email");
       setCode("");
       setPassword("");
-      onDone(email.trim(), (result as { signupBonusPoints?: number } | undefined)?.signupBonusPoints);
+      const outcome = result as { signupBonusPoints?: number; signupBonusLimited?: boolean } | undefined;
+      onDone(email.trim(), outcome?.signupBonusPoints, outcome?.signupBonusLimited);
     } catch (failure) {
       setError(explain(failure));
     } finally {

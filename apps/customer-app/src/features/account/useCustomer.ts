@@ -20,8 +20,10 @@ export interface CustomerAccount {
   refresh: () => void;
   /** The points just given for signing up from a table's code (0: none), to say so once. */
   signupBonus: number;
-  /** That bonus came on proving the email address (not at sign-up). */
-  bonusVerified: boolean;
+  /** How that bonus came: at sign-up, on proving the email address, or on a later sign-in. */
+  bonusKind: "register" | "verify" | "later";
+  /** The device's share of sign-up points was used up today: they come on a later sign-in. */
+  signupLimited: boolean;
   requestEmailCode: (language?: string) => Promise<{ sentTo: string; retryAfter: number }>;
   /** Proves the address; true when the sign-up points came with it. */
   verifyEmail: (code: string) => Promise<boolean>;
@@ -44,7 +46,8 @@ export function useCustomer(enabled: boolean): CustomerAccount {
   const queryClient = useQueryClient();
   const [token, setToken] = useState(customerToken);
   const [signupBonus, setSignupBonus] = useState(0);
-  const [bonusVerified, setBonusVerified] = useState(false);
+  const [bonusKind, setBonusKind] = useState<"register" | "verify" | "later">("register");
+  const [signupLimited, setSignupLimited] = useState(false);
   const remember = useCallback((next: string | null) => {
     setCustomerToken(next);
     setToken(next ?? "");
@@ -88,30 +91,38 @@ export function useCustomer(enabled: boolean): CustomerAccount {
     customer: profile.data?.customer ?? null,
     favorites: profile.data?.favorites ?? [],
     signupBonus,
-    bonusVerified,
+    bonusKind,
+    signupLimited,
     requestEmailCode: (language) => restaurantApi.requestEmailCode(language),
     async verifyEmail(code) {
       const done = await restaurantApi.verifyEmail(code);
       if (profile.data) set({ ...profile.data, customer: done.customer });
-      if (done.signupBonus) { setSignupBonus(done.signupBonusPoints ?? 0); setBonusVerified(true); }
+      setSignupLimited(Boolean(done.signupBonusLimited));
+      if (done.signupBonus) { setSignupBonus(done.signupBonusPoints ?? 0); setBonusKind("verify"); }
       return Boolean(done.signupBonus);
     },
     async signIn(email, password) {
       primeAudio();
       const session = await restaurantApi.signInCustomer(email, password);
+      // Points held back at sign-up (the device's daily share) can arrive on a later sign-in.
+      setSignupBonus(session.signupBonus ? session.signupBonusPoints ?? 0 : 0);
+      setBonusKind("later");
+      setSignupLimited(Boolean(session.signupBonusLimited));
       remember(session.token);
     },
     async register(command) {
       primeAudio();
       const session = await restaurantApi.registerCustomer(command);
       setSignupBonus(session.signupBonus ? session.customer.points : 0);
-      setBonusVerified(false);
+      setBonusKind("register");
+      setSignupLimited(Boolean(session.signupBonusLimited));
       remember(session.token);
     },
     async signOut() {
       await restaurantApi.signOutCustomer().catch(() => undefined);
       setSignupBonus(0);
-      setBonusVerified(false);
+      setBonusKind("register");
+      setSignupLimited(false);
       forgetEntrances();
       remember(null);
     },

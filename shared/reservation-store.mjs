@@ -928,16 +928,28 @@ export function createReservationStore(
       };
     },
 
-    /** A new account: the sign-up bonus, once per account. Returns whether this gave it. */
-    async signupBonus(customerId) {
+    /**
+     * A new account: the sign-up bonus, once per account. Returns true when this gave it, false when
+     * there is nothing to give (rule off, no such account, already given) and "limited" when `allow`
+     * — asked only once the points are really due, so an account that has them already never costs a
+     * share of any quota — said no.
+     */
+    async signupBonus(customerId, allow) {
       const { rules } = await context();
       if (!rules.signupPoints) return false;
+      const given = await driver.first(
+        "SELECT 1 AS given FROM points_ledger WHERE tenant_id = ? AND id = ?",
+        tenantId,
+        `signup-${customerId}`,
+      );
+      if (given) return false;
       const before = await driver.first(
         "SELECT points FROM customers WHERE tenant_id = ? AND id = ?",
         tenantId,
         String(customerId),
       );
       if (!before) return false;
+      if (allow && !(await allow())) return "limited";
       await driver.batch(
         signupPointsStatements(
           tenantId,

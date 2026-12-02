@@ -94,6 +94,8 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
   // The sign-up points an email account got on proving its address (shown once).
   const [bonusGot, setBonusGot] = useState(0);
+  // The device's share of sign-up points was used up today (they come on a later sign-in).
+  const [bonusLimited, setBonusLimited] = useState(false);
   const [mine, setMine] = useState<ApiGuestReservation[]>([]);
   // The guest's other bookings and their account open over the page from the dock.
   const [sheet, setSheet] = useState<"bookings" | "account" | null>(null);
@@ -128,7 +130,9 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
     api.customer().then(({ customer: fresh }) => setCustomer(fresh)).catch(() => { /* What is on screen stays. */ });
   };
 
-  const signedIn = (session: { token: string; customer: ApiCustomer }) => {
+  const signedIn = (session: { token: string; customer: ApiCustomer; signupBonus?: boolean; signupBonusPoints?: number; signupBonusLimited?: boolean }) => {
+    setBonusLimited(Boolean(session.signupBonusLimited));
+    if (session.signupBonus && session.signupBonusPoints) setBonusGot(session.signupBonusPoints);
     setCustomerToken(session.token);
     setCustomer(session.customer);
     void loadMine();
@@ -236,9 +240,10 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
             ? <section className="bk-card bk-message" id="bookingOff"><p>{b(language, "off")}</p></section>
             : <>
               {/* Short of the points, said first: no picking a time that cannot be booked yet. */}
+              {customer && bonusLimited ? <p className="bk-muted" id="bookingSignupLimited" role="status">{b(language, "signupLimited")}</p> : null}
               {customer && bonusGot > 0 ? <p className="bk-signup-bonus" id="bookingSignupBonusGot" role="status">{b(language, "signupBonusGot", { n: bonusGot })}</p> : null}
               {customer && shortOfPoints(info, customer) ? <MemberCard language={language} info={info} customer={customer} onRefreshed={setCustomer} /> : null}
-              <BookingForm language={language} info={info} customer={customer} recent={recent} onSignedIn={signedIn} onVerified={(fresh, bonus) => { setCustomer(fresh); if (bonus) setBonusGot(bonus); }} onBooked={booked} />
+              <BookingForm language={language} info={info} customer={customer} recent={recent} onSignedIn={signedIn} onVerified={(fresh, bonus, limited) => { setCustomer(fresh); if (bonus) setBonusGot(bonus); setBonusLimited(Boolean(limited)); }} onBooked={booked} />
             </>}
 
     {/* The guest's other bookings and their account: two round buttons, raised
@@ -378,7 +383,7 @@ function MyBookings({ language, bookings, info, onChange }: { language: BookingL
  * Proving the account's email before the first booking: a six-digit code
  * sent to it, typed back. Once proved, it stays so for that address.
  */
-function VerifyEmailCard({ language, customer, onVerified }: { language: BookingLanguage; customer: ApiCustomer; onVerified: (customer: ApiCustomer, bonus?: number) => void }) {
+function VerifyEmailCard({ language, customer, onVerified }: { language: BookingLanguage; customer: ApiCustomer; onVerified: (customer: ApiCustomer, bonus?: number, limited?: boolean) => void }) {
   const [sentTo, setSentTo] = useState("");
   const [wait, setWait] = useState(0);
   const [code, setCode] = useState("");
@@ -417,7 +422,7 @@ function VerifyEmailCard({ language, customer, onVerified }: { language: Booking
     setError("");
     try {
       const done = await api.verifyEmail(code.replace(/\s/g, ""));
-      onVerified(done.customer, done.signupBonus ? done.signupBonusPoints ?? 0 : 0);
+      onVerified(done.customer, done.signupBonus ? done.signupBonusPoints ?? 0 : 0, done.signupBonusLimited);
     } catch (failure) {
       setError(refusal(language, failure));
       if (failure instanceof ApiError && failure.code === "CODE_EXPIRED") setCode("");
@@ -683,7 +688,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   language: BookingLanguage; info: ApiBookingInfo; customer: ApiCustomer | null;
   recent: { name: string; phone: string } | null;
   onSignedIn: (session: { token: string; customer: ApiCustomer }) => void;
-  onVerified: (customer: ApiCustomer, bonus?: number) => void;
+  onVerified: (customer: ApiCustomer, bonus?: number, limited?: boolean) => void;
   onBooked: (reservation: ApiGuestReservation, token: string) => void;
 }) {
   const [party, setParty] = useState(2);

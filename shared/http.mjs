@@ -72,6 +72,9 @@ const ALERT_COOLDOWN_MS = 10 * 60_000;
  * passwords and tokens, and for placing orders and calling the service. One
  * per server; a Worker keeps one per isolate (shared/rate-limit.mjs).
  */
+/** Accounts per device (address) per day that may earn the sign-up points. */
+const SIGNUP_BONUSES_PER_DAY = 20;
+
 export function createApiState({ publicWindowMs = 60_000, orderMax = 60, serviceMax = 20 } = {}) {
   return {
     authFailures: new Map(),
@@ -582,17 +585,48 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       const rest = path.slice(2).join("/");
       // The sign-up bonus an email account waits for (see register). Only an account made within the last
       // 30 days earns it: one from before the rule existed, verified later, is not back-paid. Once per account.
-      const signupBonusAfterProof = async (customerId) => {
-        // Never throws: a failure here must not undo what the caller just did (a verified address, a new password).
+      // Points for signing up are given to a handful of accounts per device per day: a script making
+      // accounts by the hundred gets the accounts, not the points. Generous enough for a table of friends
+      // on the restaurant's wifi (one address for them all). The account is made either way, and the points
+      // still come the next time it signs in (see `owedSignupBonus`) once the device's share is free again.
+      // The share is taken only for points that are really due — the store asks after it has checked.
+      const signupBonusAllowed = async () => !(await store.getSettings()).reservations?.signupPoints || (await throttleShared(ctx, "signup-bonus", SIGNUP_BONUSES_PER_DAY, 24 * 3_600_000, "")) === null;
+      const SIGNUP_BONUS_WINDOW_MS = 30 * 24 * 3_600_000;
+      /** What the sign-up bonus did for this account: `{ points }` when given, `{ limited: true }` when the device's share was used up, `{}` when nothing was due. Never throws. */
+      const grantSignupBonus = async (customerId, { recentOnly = false } = {}) => {
         try {
           const view = await customers.byIdView(customerId);
-          const age = Date.now() - Date.parse(view?.createdAt ?? "");
-          if (!(age >= 0 && age <= 30 * 24 * 3_600_000)) return 0;
-          if (!(await store.reservations.signupBonus(customerId))) return 0;
-          return (await customers.byIdView(customerId)).points - view.points;
+          if (recentOnly) {
+            const age = Date.now() - Date.parse(view?.createdAt ?? "");
+            if (!(age >= 0 && age <= SIGNUP_BONUS_WINDOW_MS)) return {};
+          }
+          const result = await store.reservations.signupBonus(customerId, signupBonusAllowed);
+          if (result === "limited") return { limited: true };
+          if (!result) return {};
+          return { points: (await customers.byIdView(customerId)).points - view.points };
         } catch {
-          return 0;
+          return {};
         }
+      };
+      // An account whose points were held back, or never asked for (older than the proof it waited for),
+      // gets them on a later sign-in within the 30 days — if its address is proved where that is needed.
+      const owedSignupBonus = async (session) => {
+        if (!session?.customer) return session;
+        const age = Date.now() - Date.parse(session.customer.createdAt ?? "");
+        if (!(age >= 0 && age <= SIGNUP_BONUS_WINDOW_MS)) return session;
+        try {
+          // The sign-in's own view says nothing of the proof; the account's row does.
+          const customer = await customers.byIdView(session.customer.id);
+          if (!customer) return session;
+          const byEmail = Boolean(customer.email) && !customer.phone;
+          if (mail && byEmail && !customer.emailVerified) return session;
+        } catch {
+          return session;
+        }
+        const customer = session.customer;
+        const got = await grantSignupBonus(customer.id);
+        if (got.points) return { ...session, customer: await customers.byIdView(customer.id), signupBonus: true, signupBonusPoints: got.points };
+        return got.limited ? { ...session, signupBonusLimited: true } : session;
       };
       // A guest who forgot their password: a code to their email, then the code and a new one.
       // Every request is answered the same way, so the page never says who has an account.
@@ -627,8 +661,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           throttle.pass();
           await budget.pass();
           // Reading the mail proved the address, which is what an email sign-up waits for.
-          const bonus = await signupBonusAfterProof(customerId);
-          return json({ ...done, ...(bonus ? { signupBonus: true, signupBonusPoints: bonus } : {}) });
+          const bonus = await grantSignupBonus(customerId, { recentOnly: true });
+          return json({ ...done, ...(bonus.points ? { signupBonus: true, signupBonusPoints: bonus.points } : {}), ...(bonus.limited ? { signupBonusLimited: true } : {}) });
         } catch (error) {
           if (error?.code === "CODE_INVALID") {
             throttle.fail();
@@ -655,10 +689,9 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             // when the address is proved (the code, or the reset), so a made-up address earns nothing.
             const byEmail = Boolean(session.customer.email) && !session.customer.phone;
             if (mail && byEmail) return json({ ...session, signupBonusPending: true }, 201);
-            if (await store.reservations.signupBonus(session.customer.id)) {
-              return json({ ...session, customer: await customers.byIdView(session.customer.id), signupBonus: true }, 201);
-            }
-            return json(session, 201);
+            const bonus = await grantSignupBonus(session.customer.id);
+            if (bonus.points) return json({ ...session, customer: await customers.byIdView(session.customer.id), signupBonus: true }, 201);
+            return json(bonus.limited ? { ...session, signupBonusLimited: true } : session, 201);
           } catch (error) {
             return coded(error);
           }
@@ -687,7 +720,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         }
         throttle.pass();
         await budget.pass();
-        return json(session);
+        return json(await owedSignupBonus(session));
       }
       if (method === "POST" && rest === "sign-out") {
         await customers.signOut(request.headers.get("x-customer-token"));
@@ -756,8 +789,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           if (invalid) return invalid;
           const verified = await customers.verifyEmailCode(customer.id, value.code);
           // The sign-up bonus waits for this (see register): once per account, however often it is asked.
-          const bonus = await signupBonusAfterProof(customer.id);
-          return json({ customer: bonus ? await customers.byIdView(customer.id) : verified, ...(bonus ? { signupBonus: true, signupBonusPoints: bonus } : {}) });
+          const bonus = await grantSignupBonus(customer.id, { recentOnly: true });
+          return json({ customer: bonus.points ? await customers.byIdView(customer.id) : verified, ...(bonus.points ? { signupBonus: true, signupBonusPoints: bonus.points } : {}), ...(bonus.limited ? { signupBonusLimited: true } : {}) });
         }
       } catch (error) {
         return coded(error);
