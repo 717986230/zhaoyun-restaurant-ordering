@@ -2442,11 +2442,12 @@ em.voided {
   column-span: all;
 }
 
-/* Below two columns' width (2 × 420px + the gap) the page is one column anyway, so
+/* Below two columns' width (2 × 420px + the gap, plus the page's own side padding of
+   about 50px, so measured on the viewport) the page is one column anyway, so
    drop multicol there. On a phone, Safari/WebKit paints a tall open card a second time
    on the other side of a span-all card (the promotions card) — the same bug the members
    page works around below — and the stray copy has no switch and cut-off text. */
-@media (max-width: 851px) {
+@media (max-width: 906px) {
   .settings-grid {
     columns: auto;
     display: block;
