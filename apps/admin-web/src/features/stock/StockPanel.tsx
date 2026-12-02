@@ -4,6 +4,8 @@ import { matchesTextOrPinyin } from "@zhaoyun/domain";
 import type { Product } from "@zhaoyun/domain";
 import { useI18n } from "../../app/i18n";
 import { productToInput } from "../catalog/CatalogPanel";
+import { categoryName } from "../catalog/categoryName";
+import type { NavLabels } from "@zhaoyun/contracts";
 
 interface Props {
   api: AdminApi;
@@ -11,6 +13,8 @@ interface Props {
   onRefresh: () => Promise<void>;
   notify: (message: string) => void;
   failed: (error: unknown) => void;
+  /** The shop's own category names from Settings. */
+  navLabels?: NavLabels | undefined;
 }
 
 const THRESHOLDS = [3, 5, 10, 20];
@@ -27,7 +31,7 @@ function nameOf(product: Product, language: "zh" | "de" | "en") {
   return product.names[language] || product.names.zh || product.names.en || product.names.de || product.sku;
 }
 
-export function StockPanel({ api, products, onRefresh, notify, failed }: Props) {
+export function StockPanel({ api, products, onRefresh, notify, failed, navLabels }: Props) {
   const { t, language } = useI18n();
   const [threshold, setThreshold] = useState(readThreshold);
   const [query, setQuery] = useState("");
@@ -126,7 +130,7 @@ export function StockPanel({ api, products, onRefresh, notify, failed }: Props) 
         const edit = editOf(product);
         const changed = edit.limit !== (product.dailyLimit != null ? String(product.dailyLimit) : "") || edit.left !== (product.leftToday != null ? String(product.leftToday) : "");
         return <tr key={product.id} data-status={status}>
-          <td><b>{nameOf(product, language)}</b><small className="inv-sub"> · {product.sku} · {product.category}</small></td>
+          <td><b>{nameOf(product, language)}</b><small className="inv-sub"> · {product.sku} · {categoryName(product.category, language, navLabels)}</small></td>
           <td><span className={`inv-pill inv-${status}`}>{statusLabel[status]}</span></td>
           <td><input className="inv-num" type="number" min={1} max={9999} inputMode="numeric" placeholder={t("invUnlimited")} value={edit.limit} onChange={(event) => setEdit(product.id, { limit: event.target.value })} aria-label={t("invColLimit")} /></td>
           <td><input className="inv-num" type="number" min={0} max={9999} inputMode="numeric" placeholder={t("invUnlimited")} value={edit.left} onChange={(event) => setEdit(product.id, { left: event.target.value })} aria-label={t("invColLeft")} /></td>
