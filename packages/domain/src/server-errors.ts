@@ -33,6 +33,7 @@ const EXACT: Record<string, Text> = {
   "Less cash was handed over than it pays": { zh: "收到的现金少于应付金额", de: "Weniger Bargeld erhalten als zu zahlen", en: "Less cash was handed over than it pays" },
   "No such member": { zh: "找不到这个会员", de: "Mitglied nicht gefunden", en: "No such member" },
   "This top-up has been spent and cannot be cancelled": { zh: "这笔充值已被消费，不能撤销", de: "Diese Aufladung wurde schon ausgegeben und kann nicht storniert werden", en: "This top-up has been spent and cannot be cancelled" },
+  "That table is booked at that time": { zh: "这张桌这个时段已被别的预约占用，请先换桌或换时间", de: "Dieser Tisch ist zu der Zeit schon vergeben – bitte anderen Tisch oder andere Zeit wählen", en: "That table is already booked at that time – pick another table or time" },
   "That is not a day in the month": { zh: "这个月没有这一天", de: "Diesen Tag gibt es in dem Monat nicht", en: "That is not a day in the month" }
 };
 
@@ -43,6 +44,14 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => Text]> = [
       zh: `桌 ${m[1]} 已有未结账单，要合并请用「并台」`,
       de: `Tisch ${m[1]} hat eine offene Rechnung – zum Vereinen bitte zusammenlegen`,
       en: `Table ${m[1]} already has an open bill — merge the tables to combine them`,
+    }),
+  ],
+  [
+    /^A (\w+) booking cannot become (\w+)$/,
+    (m) => ({
+      zh: m[1] === "completed" ? "已完成的预约不能再修改状态" : "这张预约当前的状态不能这样改",
+      de: m[1] === "completed" ? "Eine abgeschlossene Reservierung lässt sich nicht mehr ändern" : "Diese Änderung ist bei dem Status nicht möglich",
+      en: m[1] === "completed" ? "A completed booking cannot be changed any more" : "That change is not possible from the booking's current status",
     }),
   ],
   [/^At most (\d+) member tiers$/, (m) => ({ zh: `最多 ${m[1]} 个会员等级`, de: `Höchstens ${m[1]} Stufen`, en: `At most ${m[1]} member tiers` })],

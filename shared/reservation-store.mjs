@@ -820,6 +820,15 @@ export function createReservationStore(
       if (!current) return null;
       const next = normalizeReservationUpdate(input, current);
       const { now: clock, rules } = await context();
+      // Bringing a booking back (or moving it) must not double-book its table.
+      const wasActive = ACTIVE_RESERVATION_STATUSES.includes(current.status);
+      const isActive = ACTIVE_RESERVATION_STATUSES.includes(next.status);
+      const moved = next.table !== (current.table_no || "") || next.date !== current.date || next.time !== current.time;
+      if (isActive && next.table && (!wasActive || moved)) {
+        const others = await seatedOn(next.date, current.id);
+        if (!tableFree(others, next.table, toMinutes(next.time), rules.durationMinutes))
+          throw reservationError("That table is booked at that time", "TABLE_TAKEN", 409);
+      }
       await writeStatus(current, next.status, rules, [
         [
           "UPDATE reservations SET date = ?, time = ?, party = ?, name = ?, phone = ?, email = ?, notes = ?, status = ?, table_no = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",

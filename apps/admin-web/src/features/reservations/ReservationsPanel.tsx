@@ -83,7 +83,11 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
       }
       notify(t(done));
       await load();
-    } catch (error) { failed(error); } finally { setBusy(false); }
+    } catch (error) {
+      failed(error);
+      // Someone else took the table, or moved the booking, while this page was open: show how it stands now.
+      await load();
+    } finally { setBusy(false); }
   }
 
   /** No-show and cancel (and bringing a closed booking back) are asked first: a stray tap would mark a guest absent. */

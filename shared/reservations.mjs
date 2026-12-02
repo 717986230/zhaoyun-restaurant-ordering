@@ -466,6 +466,21 @@ export function guestMayCancel(row, now) {
   return ahead * 1440 + toMinutes(row.time) > now.minute;
 }
 
+/**
+ * Where a booking may go from each status. A finished visit stays finished
+ * (the day's counts and the tables hang on it); a cancelled or declined one may only be brought back to confirmed;
+ * a no-show may also be set right when the guest turned up after all.
+ */
+export const RESERVATION_TRANSITIONS = {
+  pending: ["confirmed", "declined", "cancelled", "seated", "no_show"],
+  confirmed: ["pending", "seated", "no_show", "cancelled", "declined"],
+  seated: ["confirmed", "completed"],
+  completed: [],
+  cancelled: ["confirmed"],
+  declined: ["confirmed"],
+  no_show: ["confirmed", "seated", "completed"],
+};
+
 /** Changes the staff make to a booking; only what is sent changes. */
 export function normalizeReservationUpdate(input, current) {
   const merged = {
@@ -483,6 +498,8 @@ export function normalizeReservationUpdate(input, current) {
   if (input.status !== undefined) {
     if (!RESERVATION_STATUSES.includes(input.status)) throw reservationError("Unknown reservation status", "INVALID");
     status = input.status;
+    if (status !== current.status && !(RESERVATION_TRANSITIONS[current.status] ?? []).includes(status))
+      throw reservationError(`A ${current.status} booking cannot become ${status}`, "BAD_TRANSITION", 409);
   }
   const table = input.table !== undefined ? reservationTable(input.table) : current.table_no || "";
   return { ...clean, status, table };
