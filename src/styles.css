@@ -5377,7 +5377,6 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 }
 
 /* ── Elder / Senior Ultra-Minimal Mode across Menu & Member ─────────────── */
-.menu-mode-bar,
 .sheet-mode-row {
   display: flex;
   justify-content: flex-end;
@@ -5385,11 +5384,38 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
   gap: 8px;
 }
 
-.menu-mode-bar {
-  max-width: var(--page);
+/* The categories and the large-text switch share one row: the categories scroll, the "Aa" stays. */
+.chips-row {
+  display: flex;
+  align-items: flex-start;
   width: 100%;
+  max-width: var(--page);
   margin: 0 auto;
-  padding: 4px max(18px, env(safe-area-inset-right)) 2px max(18px, env(safe-area-inset-left));
+}
+
+.chips-row .chips {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+
+.elder-pill.elder-pill-compact {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin-right: max(12px, env(safe-area-inset-right));
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+html[data-elder="true"] .elder-pill.elder-pill-compact {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 17px;
 }
 
 .elder-pill {
