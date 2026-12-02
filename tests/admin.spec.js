@@ -1638,3 +1638,21 @@ for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_
     });
   });
 }
+
+test("a failing members overview is asked for once, not again and again", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+  let asked = 0;
+  await page.route("**/api/admin/reports/members?*", (route) => { asked += 1; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) }); });
+  await page.route("**/api/admin/customers?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ customers: [] }) }));
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "会员", exact: true }).click();
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
+  await page.waitForTimeout(2500);
+  expect(asked).toBeLessThanOrEqual(2);
+  // The same for the system page, whose staff list loads on open.
+  let staff = 0;
+  await page.route("**/api/admin/staff", (route) => { staff += 1; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) }); });
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.waitForTimeout(2500);
+  expect(staff).toBeLessThanOrEqual(3);
+});
