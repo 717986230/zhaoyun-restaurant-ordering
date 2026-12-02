@@ -635,7 +635,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             // `table` is what older menus still send; the bonus no longer depends on it.
             const { table: _table, ...account } = value;
             const session = await customers.register(account);
-            // A new account: the sign-up bonus, once.
+            // A new account: the sign-up bonus, once. Where email goes out, an email account earns it
+            // when the address is proved (the code, or the reset), so a made-up address earns nothing.
+            const byEmail = Boolean(session.customer.email) && !session.customer.phone;
+            if (mail && byEmail) return json({ ...session, signupBonusPending: true }, 201);
             if (await store.reservations.signupBonus(session.customer.id)) {
               return json({ ...session, customer: await customers.byIdView(session.customer.id), signupBonus: true }, 201);
             }
@@ -722,7 +725,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         // Proving the account's email before booking: a code to it, and the code back.
         if (rest === "email-code" && method === "POST") {
           if (!mail) return json({ error: "Email verification is not set up", code: "VERIFICATION_OFF" }, 409);
-          const limited = await throttleShared(ctx, "mail", 10, 60_000, "Too many codes from this device");
+          const limited = await throttleShared(ctx, "mail", 20, 60_000, "Too many codes from this device");
           if (limited) return limited;
           const { value, invalid } = await body(request, EmailCodeBody);
           if (invalid) return invalid;
@@ -735,7 +738,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         if (rest === "email-verify" && method === "POST") {
           const { value, invalid } = await body(request, EmailVerifyBody);
           if (invalid) return invalid;
-          return json({ customer: await customers.verifyEmailCode(customer.id, value.code) });
+          const verified = await customers.verifyEmailCode(customer.id, value.code);
+          // The sign-up bonus waits for this (see register): once per account, however often it is asked.
+          const bonus = await store.reservations.signupBonus(customer.id);
+          return json({ customer: bonus ? await customers.byIdView(customer.id) : verified, ...(bonus ? { signupBonus: true } : {}) });
         }
       } catch (error) {
         return coded(error);
