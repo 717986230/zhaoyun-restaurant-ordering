@@ -51,9 +51,9 @@ export function App() {
   const { data: catalog, error: catalogError, settled: catalogSettled, usingBundledMenu } = useCatalog();
   // A first visit has only the menu the app ships with (other language, title and
   // chips) until the server answers; showing it and then swapping it moves everything.
-  // The page stays unpainted until the answer (or a failure, or 4 s) instead.
+  // The page stays unpainted until the answer (or a failure, or 3.2 s) instead.
   const [waitedLong, setWaitedLong] = useState(false);
-  useEffect(() => { const timer = window.setTimeout(() => setWaitedLong(true), 4000); return () => window.clearTimeout(timer); }, []);
+  useEffect(() => { const timer = window.setTimeout(() => setWaitedLong(true), 3200); return () => window.clearTimeout(timer); }, []);
   const awaitingFirstMenu = usingBundledMenu && !catalogSettled && !waitedLong;
   const queryClient = useQueryClient();
   const handleAdminTap = useKiosk();
