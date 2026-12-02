@@ -5017,6 +5017,15 @@ button.report-tile-link:hover {
   color: var(--a-muted);
 }
 
+.orders-detail-head .orders-detail-orders {
+  display: block;
+  margin-top: 2px;
+}
+
+.orders-order-no {
+  white-space: nowrap;
+}
+
 .orders-lines {
   list-style: none;
   margin: 0 0 12px;

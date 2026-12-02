@@ -1597,6 +1597,27 @@ test("the bill detail names the order numbers its lines came from", async ({ pag
   await page.mouse.click(5, 5);
   await rows.nth(1).getByRole("button", { name: "明细" }).click();
   await expect(page.locator("#ordersRecord .orders-detail-head")).not.toContainText("订单号");
+  // Twelve orders, on the narrowest screen: three shown and a count, on a line of their own, no number broken in two.
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const many = Array.from({ length: 12 }, (_, index) => `261202-A${String(index).padStart(4, "0")}`);
+  receipts[1].orderNos = many;
+  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await rows.nth(1).getByRole("button", { name: "明细" }).click();
+  const line = page.locator("#ordersRecord .orders-detail-orders");
+  await expect(line).toContainText("等 9 个");
+  const shape = await line.evaluate((el) => {
+    const parts = [...el.querySelectorAll(".orders-order-no")].map((part) => new Set([...part.getClientRects()].map((r) => Math.round(r.top))).size);
+    const small = el.previousElementSibling;
+    return { block: getComputedStyle(el).display, parts, below: el.getBoundingClientRect().top >= small.getBoundingClientRect().bottom - 1, lines: Math.round(el.getBoundingClientRect().height / (parseFloat(getComputedStyle(el).fontSize) * 1.4)) };
+  });
+  expect(shape.block).toBe("block");
+  expect(shape.below).toBe(true);
+  for (const rects of shape.parts) expect(rects, "an order number is never split over two lines").toBe(1);
+  expect(shape.lines).toBeLessThanOrEqual(3);
 });
 
 const MORE_COPY = { "zh-CN": ["会员", "更多", "导出数据", "删除账户"], "en-US": ["Members", "More", "Export data", "Delete account"], "de-DE": ["Mitglieder", "Mehr", "Daten exportieren", "Konto löschen"] };
