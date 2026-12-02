@@ -77,6 +77,8 @@ export function useCatalog() {
     initialDataUpdatedAt: 0,
     staleTime: 30_000,
     retry: 1,
+    // A failed first try is retried at once-ish: the page may be waiting on it (App.tsx).
+    retryDelay: 400,
     networkMode: "offlineFirst"
   });
 
