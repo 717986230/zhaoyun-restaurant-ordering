@@ -355,7 +355,8 @@ function Pair({ t, onPaired }: { t: (key: PosKey) => string; onPaired: () => voi
     <label><span>{t("accountLogin")}</span><input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
     <label><span>{t("managerPassword")}</span><input name="password" type="password" required autoComplete="current-password" /></label>
     <details>
-      <summary className="pos-link">{t("pairAdvanced")}</summary>
+      <summary className="pos-link" title={t("pairAdvancedHint")}>{t("pairAdvanced")}</summary>
+      <p className="pos-muted">{t("pairAdvancedHint")}</p>
       <label><span>{t("deviceName")}</span><input name="name" maxLength={32} placeholder="POS" /></label>
       <label><span>{t("apiBase")}</span><input name="base" inputMode="url" placeholder="https://…" /></label>
     </details>

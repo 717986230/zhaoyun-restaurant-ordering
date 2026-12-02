@@ -8,8 +8,9 @@ export const POS_LANGUAGES: PosLanguage[] = ["zh", "de", "en"];
 
 const zh = {
   pairTitle: "配对这台设备",
-  pairLead: "首次用管理账户绑定本设备，之后跑堂输入用户名即可登录。",
-  pairAdvanced: "高级（设备名、服务器地址，一般不用填）",
+  pairLead: "首次用管理账户绑定本设备，之后跑堂输入用户名即可登录。跑堂账号请先在管理台「员工」里创建。",
+  pairAdvanced: "高级设置",
+  pairAdvancedHint: "设备名、服务器地址，一般不用填",
   appUpdateConfirm: "当前页面可能有还没提交的内容，更新会重新载入页面。仍要更新吗？",
   apiBase: "服务器地址（留空用默认）",
   accountLogin: "账户名",
@@ -396,8 +397,9 @@ type Copy = typeof zh;
 
 const de: Copy = {
   pairTitle: "Gerät koppeln",
-  pairLead: "Einmal mit dem Verwaltungskonto koppeln; danach genügt für Kellner der Benutzername.",
-  pairAdvanced: "Erweitert (Gerätename, Serveradresse — meist nicht nötig)",
+  pairLead: "Einmal mit dem Verwaltungskonto koppeln; danach genügt für Kellner der Benutzername. Kellnerkonten zuerst in der Verwaltung unter „Personal“ anlegen.",
+  pairAdvanced: "Erweitert",
+  pairAdvancedHint: "Gerätename, Serveradresse — meist nicht nötig",
   appUpdateConfirm: "Die Seite wird neu geladen; nicht abgeschickte Eingaben könnten verloren gehen. Trotzdem aktualisieren?",
   apiBase: "Serveradresse (leer: Standard)",
   accountLogin: "Kontoname",
@@ -782,8 +784,9 @@ const de: Copy = {
 
 const en: Copy = {
   pairTitle: "Pair this device",
-  pairLead: "Pair this device once with the admin account; waiters then sign in with their username.",
-  pairAdvanced: "Advanced (device name, server address — usually not needed)",
+  pairLead: "Pair this device once with the admin account; waiters then sign in with their username. Create waiter accounts in the admin console under Staff first.",
+  pairAdvanced: "Advanced",
+  pairAdvancedHint: "Device name, server address — usually not needed",
   appUpdateConfirm: "The page will reload and anything not yet sent may be lost. Update anyway?",
   apiBase: "Server address (empty: default)",
   accountLogin: "Account name",

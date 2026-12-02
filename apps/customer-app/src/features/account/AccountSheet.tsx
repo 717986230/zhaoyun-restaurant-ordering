@@ -176,6 +176,7 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showRepeat, setShowRepeat] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -187,6 +188,10 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (!ready) {
+      setError(g(language, "fillRequired"));
+      return;
+    }
     const contacts = validateSeparatedContacts(language, phone, dialCode, email);
     if (!contacts.ok) {
       setError(contacts.error);
@@ -247,15 +252,20 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
     <label>{g(language, "password")}{registering && <small> · {g(language, "passwordHint")}</small>}
       <div className="password-input-wrap">
         <input name="password" type={showPassword ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} required />
-        <button type="button" className="password-toggle" aria-pressed={showPassword} aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((on) => !on)}>{showPassword ? "🙈" : "👁"}</button>
+        <button type="button" className="password-toggle" aria-pressed={showPassword} aria-label={g(language, showPassword ? "hidePassword" : "showPassword")} onClick={() => setShowPassword((on) => !on)}>{showPassword ? "🙈" : "👁"}</button>
       </div>
     </label>
-    {registering && <label>{g(language, "passwordRepeat")}<input name="password-repeat" type={showPassword ? "text" : "password"} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} required /></label>}
+    {registering && <label>{g(language, "passwordRepeat")}
+      <div className="password-input-wrap">
+        <input name="password-repeat" type={showRepeat ? "text" : "password"} autoComplete="new-password" value={repeat} onChange={(event) => { setRepeat(event.target.value); if (error) setError(""); }} required />
+        <button type="button" className="password-toggle" aria-pressed={showRepeat} aria-label={g(language, showRepeat ? "hidePassword" : "showPassword")} onClick={() => setShowRepeat((on) => !on)}>{showRepeat ? "🙈" : "👁"}</button>
+      </div>
+    </label>}
     {registering && !tooShort && password.length >= PASSWORD_MIN && isCommonPassword(password) && <p className="cart-error">{g(language, "passwordCommon")}</p>}
     {tooShort && <p className="cart-error">{g(language, "passwordTooShort", { n: PASSWORD_MIN })}</p>}
     {mismatch && <p className="cart-error">{g(language, "passwordMismatch")}</p>}
     {error && <p className="cart-error" role="alert">{error}</p>}
-    <button type="submit" className="primary" disabled={!ready || busy}>{busy ? "…" : g(language, registering ? "register" : "signIn")}</button>
+    <button type="submit" className="primary" disabled={busy}>{busy ? "…" : g(language, registering ? "register" : "signIn")}</button>
     {registering && <p className="cart-hint">{g(language, "registerConsent", { privacy: g(language, "privacy") })}</p>}
     {registering && <PrivacyNotice language={language} restaurantName={restaurantName} />}
   </form>
@@ -343,7 +353,9 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   const { entering, muted, toggleMuted } = useTierEntry(visual?.theme ?? null);
   const realEmail = customer.email.includes("@") ? customer.email : "";
   const phoneNumber = customer.phone || (!customer.email.includes("@") ? customer.email : "");
-  const displayName = customer.name || (realEmail ? realEmail.split("@")[0] : phoneNumber) || customer.email;
+  // Nameless: a mobile-number member is "Member 1234" (never the whole number); an email one keeps the part before the @.
+  const lastFour = phoneNumber.replace(/\D/g, "").slice(-4);
+  const displayName = customer.name || (lastFour.length === 4 ? g(language, "memberNumbered", { n: lastFour }) : realEmail ? realEmail.split("@")[0] : "") || customer.email;
 
   return <div
     className={`guest-account${visual ? " member-themed" : ""}${visual?.skin ? ` tier-skin-${visual.skin}` : ""}${entering ? " tier-entering" : ""}`}
