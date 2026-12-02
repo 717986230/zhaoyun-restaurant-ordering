@@ -1582,3 +1582,37 @@ for (const locale of Object.keys(BILL_LABELS)) for (const width of [360, 390, 76
     });
   });
 }
+
+const MORE_COPY = { "zh-CN": ["会员", "更多", "导出数据", "删除账户"], "en-US": ["Members", "More", "Export data", "Delete account"], "de-DE": ["Mitglieder", "Mehr", "Daten exportieren", "Konto löschen"] };
+for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_COPY)) {
+  test.describe(`member row menu ${locale}`, () => {
+    test.use({ locale });
+    test("the delete button waits in the row's More menu, behind its typed confirmation", async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+      await page.route("**/api/admin/customers?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ customers: [{ id: "c1", email: "guest@example.at", name: "Gast", points: 12, createdAt: new Date().toISOString(), balanceCents: 500 }] }) }));
+      await page.route("**/api/admin/reports/members?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ report: { from: "2026-12-01", to: "2026-12-02", timeZone: "Europe/Vienna", members: { total: 1, new: 0, active: 0 }, balance: { outstandingCents: 500, topUpCents: 0, bonusCents: 0, spentCents: 0 }, points: { outstanding: 12, earned: 0, redeemed: 0 }, repeat: { buyers: 0, repeatBuyers: 0, ratePct: 0 }, topBalance: [], topPoints: [] } }) }));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/admin.html");
+      await page.getByRole("button", { name: tab, exact: true }).click();
+      const row = page.locator("[data-customer='guest@example.at']");
+      await expect(row).toBeVisible();
+      // Not on the row itself any more.
+      await expect(row.getByRole("button", { name: deleteName })).toHaveCount(0);
+      await row.getByRole("button", { name: new RegExp(`^${more}`) }).click();
+      const menu = row.getByRole("menu");
+      await expect(menu.getByRole("menuitem", { name: exportName })).toBeVisible();
+      const box = await menu.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= 390, "the menu is inside the screen").toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await row.getByRole("button", { name: new RegExp(`^${more}`) }).click();
+      await row.getByRole("menuitem", { name: deleteName }).click();
+      // Still behind the typed confirmation: nothing is deleted by this tap.
+      const dialog = page.getByRole("dialog", { name: deleteName });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("button", { name: deleteName })).toBeDisabled();
+      await dialog.getByRole("button", { name: /^(取消|Cancel|Abbrechen)$/ }).click();
+      await expect(dialog).toHaveCount(0);
+    });
+  });
+}

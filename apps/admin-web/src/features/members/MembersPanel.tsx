@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import type { AdminApi, CustomerDetail } from "@zhaoyun/api-client";
 import type { ApiBirthdayPerk, ApiCustomer, ApiMemberReport, ApiMembership, ApiMemberTiers, ApiSettings, BalanceReason } from "@zhaoyun/contracts";
@@ -20,6 +20,28 @@ function statRange(preset: StatPreset, timeZone: string): [string, string] {
   if (preset === "today") return [today, today];
   if (preset === "week") return [isoDay(at - 6 * DAY_MS), today];
   return [`${today.slice(0, 8)}01`, today];
+}
+
+/**
+ * A row's "More" button: the rarely used and destructive actions wait in a small
+ * menu instead of sitting on the row as buttons a thumb can hit by mistake.
+ * Closes on a tap elsewhere, Escape, or choosing an item.
+ */
+function RowMore({ label, children }: { label: string; children: (close: () => void) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (event: PointerEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return <span className="row-more" ref={wrap}>
+    <button type="button" className="ghost-action" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label} ▾</button>
+    {open && <span className="row-more-menu" role="menu">{children(() => setOpen(false))}</span>}
+  </span>;
 }
 
 interface Props {
@@ -394,8 +416,12 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "balance")}>{t("adjustBalance")}</button>
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "points")}>{t("adjustPoints")}</button>
         <button type="button" className="ghost-action" onClick={() => toggleAction(customer, "password")}>{t("resetCustomerPassword")}</button>
-        <button type="button" className="ghost-action" onClick={() => void exportMember(customer)}>{t("exportCustomer")}</button>
-        <button type="button" className="ghost-action danger" onClick={() => setPendingDelete(customer)}>{t("deleteCustomer")}</button>
+        <RowMore label={t("moreActions")}>
+          {(close) => <>
+            <button type="button" role="menuitem" onClick={() => { close(); void exportMember(customer); }}>{t("exportCustomer")}</button>
+            <button type="button" role="menuitem" className="danger" onClick={() => { close(); setPendingDelete(customer); }}>{t("deleteCustomer")}</button>
+          </>}
+        </RowMore>
       </span>
       {inlineAction?.customerId === customer.id && inlineAction.kind === "balance" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitAdjustBalance(customer); }}>
         <div className="member-adjust-fields">
