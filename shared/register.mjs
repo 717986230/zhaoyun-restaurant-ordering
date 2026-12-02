@@ -778,7 +778,7 @@ export const INSERT_RECEIPT_SQL = `INSERT INTO receipts (id, receipt_no, client_
 export const INSERT_JOURNAL_SQL = "INSERT INTO journal (tenant_id, seq, at, kind, ref, payload_json, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
 /** A receipt as the console and the printer read it. */
-export function receiptView(row, { cancelledBy = null, referredNo = null } = {}) {
+export function receiptView(row, { cancelledBy = null, referredNo = null, orderNos = [] } = {}) {
   if (!row) return null;
   return {
     id: row.id,
@@ -792,6 +792,8 @@ export function receiptView(row, { cancelledBy = null, referredNo = null } = {})
     payments: parseJson(row.payments_json, []),
     refersTo: row.refers_to,
     refersToNo: referredNo,
+    /** The kitchen order numbers the lines came from (what a guest was told). */
+    orderNos,
     reason: row.reason,
     cancelledBy,
     fiscalStatus: row.fiscal_status,

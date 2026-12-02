@@ -691,7 +691,33 @@ export function createStore(driver, options = {}) {
     if (!row) return null;
     const storno = await first("SELECT id FROM receipts WHERE tenant_id = ? AND refers_to = ?", tenantId, row.id);
     const referred = row.refers_to ? await first("SELECT receipt_no FROM receipts WHERE tenant_id = ? AND id = ?", tenantId, row.refers_to) : null;
-    return receiptView(row, { cancelledBy: storno?.id ?? null, referredNo: referred?.receipt_no ?? null });
+    const orderNos = (await orderNosByReceipt([row])).get(row.id) ?? [];
+    return receiptView(row, { cancelledBy: storno?.id ?? null, referredNo: referred?.receipt_no ?? null, orderNos });
+  }
+
+  /** Which order numbers each receipt's lines belong to: receipt id -> sorted numbers. */
+  async function orderNosByReceipt(rows) {
+    const itemIds = new Map();
+    for (const row of rows) {
+      let lines = [];
+      try { lines = JSON.parse(row.lines_json ?? "[]"); } catch { /* an unreadable receipt just shows no numbers */ }
+      const ids = [...new Set((Array.isArray(lines) ? lines : []).map((line) => line?.orderItemId).filter(Boolean).map(String))];
+      if (ids.length) itemIds.set(row.id, ids);
+    }
+    const all_ids = [...new Set([...itemIds.values()].flat())];
+    if (!all_ids.length) return new Map();
+    const found = await selectByIds(
+      "SELECT order_items.id AS item_id, orders.order_no AS order_no FROM order_items JOIN orders ON orders.id = order_items.order_id WHERE order_items.tenant_id = ? AND order_items.id IN (?)",
+      all_ids, tenantId,
+    );
+    const numberOf = new Map(found.map((row) => [row.item_id, row.order_no]));
+    const result = new Map();
+    for (const [receiptId, ids] of itemIds) {
+      const numbers = [...new Set(ids.map((id) => numberOf.get(id)).filter((no) => no !== undefined && no !== null))];
+      numbers.sort((a, b) => (String(a).localeCompare(String(b), undefined, { numeric: true })));
+      result.set(receiptId, numbers);
+    }
+    return result;
   }
 
   /**
@@ -711,7 +737,9 @@ export function createStore(driver, options = {}) {
       ? await selectByIds("SELECT id, receipt_no FROM receipts WHERE tenant_id = ? AND id IN (?)", referredIds, tenantId)
       : [];
     const referredNo = new Map(referred.map((row) => [row.id, row.receipt_no]));
+    const orderNos = await orderNosByReceipt(rows);
     return rows.map((row) => receiptView(row, {
+      orderNos: orderNos.get(row.id) ?? [],
       cancelledBy: cancelledBy.get(row.id) ?? null,
       referredNo: row.refers_to ? (referredNo.get(row.refers_to) ?? null) : null,
     }));

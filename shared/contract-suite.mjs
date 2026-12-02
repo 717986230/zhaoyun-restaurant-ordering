@@ -954,6 +954,31 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       await call("DELETE", "/api/admin/tables/V1", { admin: true });
     }],
 
+    ["a receipt names every order it paid, and an order split over receipts is named on each", async () => {
+      const staff = { role: "staff" };
+      const dish = async (sku, price) => (await call("POST", "/api/admin/products", { admin: true, body: { sku, names: { zh: sku, de: sku, en: sku }, kind: "food", category: "ORDNOS", price, printStation: "kitchen", published: true, available: true } })).json.product;
+      const a = await dish("ON-A", 5);
+      const b = await dish("ON-B", 6);
+      const token = (await call("POST", "/api/admin/tables", { admin: true, body: { table: "ON1" } })).json.table.token;
+      const order = async (id, items) => (await call("POST", "/api/orders", { tableToken: token, body: { clientRequestId: id, table: "ON1", note: "", items } })).json.order;
+      const one = await order("ordnos-1", [{ id: a.id, qty: 2 }]);
+      const two = await order("ordnos-2", [{ id: b.id, qty: 1 }]);
+      const bill = async () => (await call("GET", "/api/admin/tables/ON1/bill", staff)).json.bill.items;
+      const pay = async (items, amount) => (await call("POST", "/api/admin/checkout", { ...staff, body: { table: "ON1", items: items.map((item) => ({ orderItemId: item.orderItemId, quantity: item.quantity ?? item.qty })), payments: [{ type: "card", amount }] } })).json.receipt;
+      // One bowl of the first order alone: that order only.
+      const items = await bill();
+      const bowl = items.find((item) => item.name === "ON-A");
+      const split = await pay([{ orderItemId: bowl.orderItemId, quantity: 1 }], 5);
+      assert.deepEqual(split.orderNos, [one.no]);
+      // The rest of both orders in one receipt: both numbers, and the first order is named again.
+      const rest = await bill();
+      const merged = await pay(rest, 11);
+      assert.deepEqual([...merged.orderNos].sort(), [one.no, two.no].sort());
+      assert.deepEqual((await call("GET", "/api/admin/receipts?limit=50", staff)).json.receipts.find((entry) => entry.id === merged.id).orderNos.slice().sort(), [one.no, two.no].sort());
+      for (const product of [a, b]) await call("DELETE", `/api/admin/products/${product.id}`, { admin: true });
+      await call("DELETE", "/api/admin/tables/ON1", { admin: true });
+    }],
+
     ["the register: split receipts, cash change, vouchers, storno, the day's closing and a journal that shows any change", async () => {
       const staff = { role: "staff" };
       const checkout = (body, auth = staff) => call("POST", "/api/admin/checkout", { ...auth, body });
@@ -978,6 +1003,9 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.deepEqual(a.vat, [{ percent: 10, grossCents: 1000, netCents: 909, vatCents: 91 }]);
       assert.equal(a.fiscalStatus, "unsigned", "no signature until fiskaly is connected");
       assert.equal(a.table, "K1");
+      assert.deepEqual(a.orderNos, [placed.no], "the receipt names the order the guest was told");
+      assert.deepEqual((await call("GET", `/api/admin/receipts/${a.id}`, staff)).json.receipt.orderNos, [placed.no]);
+      assert.deepEqual((await call("GET", "/api/admin/receipts?limit=50", staff)).json.receipts.find((entry) => entry.id === a.id).orderNos, [placed.no]);
       assert.equal((await lineOf("REG-N")).qty, 1, "the paid bowl is off the bill");
       assert.equal((await call("GET", "/api/admin/tables/overview", staff)).json.tables.find((entry) => entry.table === "K1").state, "seated", "the table is not paid yet");
 
@@ -1040,6 +1068,7 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(e.refersToNo, b.receiptNo);
       assert.equal(e.totalCents, -1400);
       assert.equal(e.reason, "wrong table");
+      assert.deepEqual(e.orderNos, [placed.no], "a storno names the order of the receipt it cancels");
       assert.deepEqual(e.lines.map((line) => line.quantity), b.lines.map((line) => -line.quantity));
       assert.equal((await call("GET", `/api/admin/receipts/${b.id}`, staff)).json.receipt.cancelledBy, e.id);
       assert.equal((await call("POST", `/api/admin/receipts/${b.id}/storno`, { admin: true, body: { reason: "twice" } })).status, 409);
@@ -1114,6 +1143,7 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(first.status, 201, JSON.stringify(first.json));
       assert.equal(first.json.member.balanceCents, 5000);
       assert.equal(first.json.receipt.lines[0].kind, "topup");
+      assert.deepEqual(first.json.receipt.orderNos, [], "a top-up belongs to no order");
       assert.deepEqual(first.json.receipt.vat, [{ percent: 0, grossCents: 5000, netCents: 5000, vatCents: 0 }]);
       assert.equal(first.json.receipt.totalCents, 5000);
       assert.equal((await topUp({ memberId: member.id, amount: 50, payments: [{ type: "cash", amount: 50 }], clientRequestId: "topup-a" })).json.receipt.id, first.json.receipt.id, "a retried top-up is the same receipt");
