@@ -505,30 +505,32 @@ export const CategoryVatBody = Type.Object({ category: Category, vatPercent: Typ
 // one `assertPassword` enforces — stated twice on purpose, so a too-short
 // password is refused at the edge with a 400 rather than further in. The
 // account name's own pattern is the shared rule's (normalizeLogin).
-const Password = Type.String({ minLength: 6, maxLength: 200 });
+const Password = Type.String({ minLength: 8, maxLength: 200 });
+// The console's accounts hold the restaurant's books: ten at least (ADMIN_PASSWORD_MIN, shared/password-rules.mjs).
+const AdminPassword = Type.String({ minLength: 10, maxLength: 200 });
 const Login = Type.String({ minLength: 3, maxLength: 64 });
 const AccountName = Type.String({ maxLength: 40 });
 
-export const RegisterBody = Type.Object({ login: Login, name: Type.Optional(AccountName), password: Password }, { additionalProperties: false });
+export const RegisterBody = Type.Object({ login: Login, name: Type.Optional(AccountName), password: AdminPassword }, { additionalProperties: false });
 export const AccountSignInBody = Type.Object({ login: Type.String({ maxLength: 64 }), password: Type.String({ maxLength: 200 }) }, { additionalProperties: false });
 // Every change is made against the password in force.
 export const AccountUpdateBody = Type.Object({
   currentPassword: Type.String({ maxLength: 200 }),
   login: Type.Optional(Login),
   name: Type.Optional(AccountName),
-  password: Type.Optional(Password)
+  password: Type.Optional(AdminPassword)
 }, { additionalProperties: false });
 // ADMIN_TOKEN's way back in: a new password, and a new account name if wanted.
-export const AccountRecoverBody = Type.Object({ login: Type.Optional(Login), name: Type.Optional(AccountName), password: Password }, { additionalProperties: false });
+export const AccountRecoverBody = Type.Object({ login: Type.Optional(Login), name: Type.Optional(AccountName), password: AdminPassword }, { additionalProperties: false });
 
 // The owner's invitation: a new admin for a tenant, who sets their own
 // password through the one-time link (shared/tenant.mjs, account_tokens).
 export const InviteBody = Type.Object({ tenantId: Type.Optional(Type.String({ maxLength: 64 })), login: Login, name: Type.Optional(AccountName), email: Type.Optional(Type.String({ maxLength: 254 })) }, { additionalProperties: false });
 // Spending a one-time link: the token it carries, and the password it sets.
-export const SetPasswordBody = Type.Object({ token: Type.String({ minLength: 1, maxLength: 512 }), password: Password }, { additionalProperties: false });
+export const SetPasswordBody = Type.Object({ token: Type.String({ minLength: 1, maxLength: 512 }), password: AdminPassword }, { additionalProperties: false });
 export const ForgotPasswordBody = Type.Object({ login: Type.String({ maxLength: 64 }) }, { additionalProperties: false });
 // The owner changing a user's password directly.
-export const OwnerPasswordBody = Type.Object({ password: Password }, { additionalProperties: false });
+export const OwnerPasswordBody = Type.Object({ password: AdminPassword }, { additionalProperties: false });
 // A new restaurant: its slug, name and per-tenant config (shared/tenant.mjs).
 export const TenantBody = Type.Object({ slug: Type.String({ minLength: 1, maxLength: 64 }), name: Type.Optional(Type.String({ maxLength: 40 })), config: Type.Optional(Type.Any()) }, { additionalProperties: false });
 

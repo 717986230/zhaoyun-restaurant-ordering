@@ -13,7 +13,7 @@ const COMMON = new Set([
   "administrator", "abcd1234", "abc12345", "abcdefgh", "abcdefghi", "monkey123", "dragon123", "football", "baseball", "sunshine",
   "restaurant", "restaurant1", "zhaoyun", "zhaoyun1", "zhaoyun123", "chirikitchen", "12345678", "123456789", "1234567890", "12345678910",
   "87654321", "987654321", "11111111", "00000000", "88888888", "66666666", "99999999", "12341234", "11223344", "1q2w3e4r", "1qaz2wsx",
-  "a1234567", "aa123456", "123123123", "666666666", "888888888", "5201314520", "woaini1314", "woaini123",
+  "a1234567", "aa123456", "11112222", "12121212", "qwerty12", "qwerty1234", "asdf1234", "zaq12wsx", "q1w2e3r4", "password!", "pass1234", "passw0rd", "p@ssw0rd", "iloveyou1", "12344321", "1234abcd", "abcd12345", "123123123", "666666666", "888888888", "5201314520", "woaini1314", "woaini123",
 ]);
 
 /** Whether `value` is a password everyone guesses: on the list, one character repeated, or a straight run (12345678, abcdefgh). */

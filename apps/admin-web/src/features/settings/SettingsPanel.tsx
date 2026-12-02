@@ -1,4 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
+import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useState } from "react";
 import type { AdminApi, AdminStorage, AuditEntry, StaffRole } from "@zhaoyun/api-client";
 import type { AccountUpdateCommand, ApiAccount, ApiSettings, ColorScheme, MenuLanguage, NavLabels, VatPercent } from "@zhaoyun/contracts";
@@ -430,6 +431,10 @@ export function SettingsPanel(props: Props) {
       setPasswordNote(t("gateMismatch"));
       return;
     }
+    if (next && isCommonPassword(next)) {
+      setPasswordNote(t("passwordCommon"));
+      return;
+    }
     setPasswordNote("");
     const saved = await props.onUpdateAccount({
       currentPassword: String(data.get("currentPassword") || ""),
@@ -449,6 +454,10 @@ export function SettingsPanel(props: Props) {
     const next = String(data.get("nextPassword") || "");
     if (next !== String(data.get("repeatPassword") || "")) {
       setPasswordNote(t("gateMismatch"));
+      return;
+    }
+    if (next && isCommonPassword(next)) {
+      setPasswordNote(t("passwordCommon"));
       return;
     }
     setPasswordNote("");
@@ -677,7 +686,7 @@ export function SettingsPanel(props: Props) {
         {props.account ? <form className="editor-form account-form" key={props.account.id + props.account.login + props.account.name} onSubmit={(event) => void saveAccount(event)}>
           <label><span>{t("gateLogin")}</span><input name="login" required minLength={3} maxLength={64} pattern="[a-zA-Z0-9][a-zA-Z0-9._@\-]{2,63}" autoComplete="username" autoCapitalize="none" defaultValue={props.account.login} /></label>
           <label><span>{t("gateName")}</span><input name="accountName" maxLength={40} autoComplete="name" defaultValue={props.account.name} /></label>
-          <label><span>{t("newPassword")}</span><input name="nextPassword" minLength={10} type="password" autoComplete="new-password" /></label>
+          <label><span>{t("newPassword")}</span><small className="settings-hint">{t("passwordRule", { min: 10 })}</small><input name="nextPassword" minLength={10} type="password" autoComplete="new-password" /></label>
           <label><span>{t("gateRepeat")}</span><input name="repeatPassword" minLength={10} type="password" autoComplete="new-password" /></label>
           <label><span>{t("currentPassword")}</span><input name="currentPassword" required type="password" autoComplete="current-password" /></label>
           {passwordNote && <p className="gate-note error" role="alert">{passwordNote}</p>}
@@ -685,7 +694,7 @@ export function SettingsPanel(props: Props) {
         </form> : <form className="editor-form account-recover" onSubmit={(event) => void recoverAccount(event)}>
           <p className="settings-hint">{t("accountTokenOnly")}</p>
           <label><span>{t("gateLogin")}</span><input name="login" minLength={3} maxLength={64} autoComplete="username" autoCapitalize="none" placeholder={t("accountKeepLogin")} /></label>
-          <label><span>{t("newPassword")}</span><input name="nextPassword" required minLength={10} type="password" autoComplete="new-password" /></label>
+          <label><span>{t("newPassword")}</span><small className="settings-hint">{t("passwordRule", { min: 10 })}</small><input name="nextPassword" required minLength={10} type="password" autoComplete="new-password" /></label>
           <label><span>{t("gateRepeat")}</span><input name="repeatPassword" required minLength={10} type="password" autoComplete="new-password" /></label>
           {passwordNote && <p className="gate-note error" role="alert">{passwordNote}</p>}
           <button className="primary-action" type="submit">{t("accountRecover")}</button>
