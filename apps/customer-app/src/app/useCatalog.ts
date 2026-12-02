@@ -82,5 +82,10 @@ export function useCatalog() {
 
   // Identity, not contents: a served catalogue is a fresh array even when it
   // happens to be identical to the one we ship.
-  return { ...query, usingBundledMenu: query.data?.products === bundledCatalog };
+  // Whether what is on screen is the server's answer of this visit (or the server
+  // cannot be reached, so the phone's copy is all there is), not just the copy
+  // kept from the last one. A notice must wait for this: the copy may hold a
+  // text the owner has since changed, and showing it and then the new one is two popups.
+  const settled = query.isFetchedAfterMount || query.isError;
+  return { ...query, usingBundledMenu: query.data?.products === bundledCatalog, settled };
 }
