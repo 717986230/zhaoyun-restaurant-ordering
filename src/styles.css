@@ -858,7 +858,8 @@ html.plt-android .screen.active {
 
 .dish-card {
   min-height: 72px;
-  margin: 0 0 -7px;
+  /* A small gap: the cards used to overlap by 7px, so one's border and shadow ran under the next. */
+  margin: 0 0 6px;
   position: relative;
   border-radius: 7px;
 }
