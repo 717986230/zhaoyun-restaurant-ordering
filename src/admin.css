@@ -6497,3 +6497,49 @@ button.report-tile-link:hover {
   gap: 2px;
   font-size: 12px;
 }
+
+/* On a phone the bill list is a stack of small cards, one per bill, with the
+   Details / Reprint buttons under each: a wide table would hide them off to
+   the right with nothing to say they are there. */
+@media (max-width: 640px) {
+  .orders-table,
+  .orders-table tbody,
+  .orders-table tr,
+  .orders-table td {
+    display: block;
+  }
+
+  .orders-table thead {
+    display: none;
+  }
+
+  .orders-table tr {
+    margin-bottom: 10px;
+    padding: 8px 12px 12px;
+    border: 1px solid var(--a-line-2);
+    border-radius: var(--r-xs);
+    background: var(--a-card);
+  }
+
+  .orders-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .orders-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--a-muted);
+    text-align: left;
+  }
+
+  .orders-table td.orders-row-actions {
+    justify-content: flex-start;
+    padding-top: 8px;
+  }
+}

@@ -1537,3 +1537,28 @@ for (const [locale, [reportsTab, membersTab]] of Object.entries(PERIOD_TABS)) fo
     });
   });
 }
+
+test("on a phone the bill list is cards with Details and Reprint inside the screen", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+  const receipt = (id, no) => ({
+    id, receiptNo: no, cashRegisterId: "reg", type: "sale", table: "A3",
+    lines: [{ kind: "item", name: "汤面", quantity: 2, unitPriceCents: 500, totalCents: 1000, vatSplit: [{ percent: 10, cents: 91 }] }],
+    vat: [{ percent: 10, grossCents: 1000, netCents: 909, vatCents: 91 }],
+    totalCents: 1000, payments: [{ type: "cash", amountCents: 1000 }],
+    refersTo: null, refersToNo: null, reason: null, cancelledBy: null,
+    fiscalStatus: "unsigned", staffRole: "manager", staffId: "s1", staffName: "阿花",
+    createdAt: new Date().toISOString()
+  });
+  await page.route("**/api/admin/receipts?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipts: [receipt("r1", 1), receipt("r2", 2)] }) }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "账单", exact: true }).click();
+  const rows = page.locator(".orders-table tbody tr");
+  await expect(rows).toHaveCount(2);
+  for (const name of ["明细", "重打"]) {
+    const box = await rows.first().getByRole("button", { name }).boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 390, `${name} is inside the screen`).toBe(true);
+  }
+  // Nothing makes the page scroll sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
