@@ -1537,3 +1537,48 @@ for (const [locale, [reportsTab, membersTab]] of Object.entries(PERIOD_TABS)) fo
     });
   });
 }
+
+const BILL_LABELS = { "zh-CN": "账单", "en-US": "Bills", "de-DE": "Belege" };
+const bill = (id, no, over = {}) => ({
+  id, receiptNo: no, cashRegisterId: "reg", type: "sale", table: "A3",
+  lines: [{ kind: "item", name: "汤面", quantity: 2, unitPriceCents: 500, totalCents: 1000, vatSplit: [{ percent: 10, cents: 91 }] }],
+  vat: [{ percent: 10, grossCents: 1000, netCents: 909, vatCents: 91 }],
+  totalCents: 1000, payments: [{ type: "cash", amountCents: 1000 }],
+  refersTo: null, refersToNo: null, reason: null, cancelledBy: null,
+  fiscalStatus: "unsigned", staffRole: "manager", staffId: "s1", staffName: "阿花",
+  createdAt: new Date().toISOString(), ...over
+});
+
+for (const locale of Object.keys(BILL_LABELS)) for (const width of [360, 390, 768, 1024, 1280]) {
+  test.describe(`bill list ${locale} ${width}px`, () => {
+    test.use({ locale });
+    test("Details and Reprint are always reachable without sideways scrolling to find them", async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+      const receipts = [
+        bill("r1", 1),
+        bill("r2", 2, { staffName: "Maximiliane Schwarzenberger-Kowalczyk von und zu Hohenlohe-Waldenburg-Schillingsfürst der Dritte" }),
+        bill("r3", 3, { type: "storno", refersTo: "r1", refersToNo: 1, reason: "x" }),
+        bill("r4", 4, { cancelledBy: "r3" })
+      ];
+      await page.route("**/api/admin/receipts?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipts }) }));
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin.html");
+      await page.getByRole("button", { name: BILL_LABELS[locale], exact: true }).click();
+      const rows = page.locator(".orders-table tbody tr");
+      await expect(rows).toHaveCount(4);
+      const info = await page.evaluate(() => {
+        const wrap = document.querySelector(".res-table-wrap");
+        const table = document.querySelector(".orders-table");
+        const buttons = [...document.querySelectorAll(".orders-table tbody tr:first-child button")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; });
+        const first = [...document.querySelectorAll(".orders-table tbody tr")].map((row) => row.firstElementChild.children.length);
+        const edge = wrap.getBoundingClientRect().right;
+        return { edge, wrap: wrap.clientWidth, table: table.scrollWidth, buttons, first, page: document.documentElement.scrollWidth <= window.innerWidth };
+      });
+      console.log(`bills ${locale} ${width}: wrap=${info.wrap} table=${info.table} buttons=${JSON.stringify(info.buttons)}`);
+      expect(info.page).toBe(true);
+      for (const [, right] of info.buttons) expect(right, "button inside the wrapper").toBeLessThanOrEqual(info.edge + 1);
+      // The number and its Storno / cancelled tag are one item, so the card's first line stays aligned.
+      for (const count of info.first) expect(count).toBe(1);
+    });
+  });
+}

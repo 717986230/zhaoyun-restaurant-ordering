@@ -132,15 +132,15 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
 
     <p className="settings-hint" aria-live="polite">{t("ordersCount", { n: receipts.length })}</p>
 
-    {!receipts.length ? <div className="admin-empty">{busy ? "…" : t("ordersEmpty")}</div> : <div className="res-table-wrap"><table className="report-table res-records-table">
+    {!receipts.length ? <div className="admin-empty">{busy ? "…" : t("ordersEmpty")}</div> : <div className="res-table-wrap"><table className="report-table res-records-table orders-table">
       <thead><tr><th>{t("ordersNo")}</th><th>{t("ordersTime")}</th><th>{t("ordersTable")}</th><th>{t("ordersTotal")}</th><th>{t("ordersPayment")}</th><th>{t("reportStaff")}</th><th aria-label={t("ordersActions")}></th></tr></thead>
       <tbody>{receipts.map((receipt) => <tr key={receipt.id} data-storno={receipt.type === "storno" ? "1" : undefined}>
-        <td>#{receipt.receiptNo}{receipt.type === "storno" ? <em className="res-warn"> · {t("ordersTypeStorno")}</em> : receipt.cancelledBy ? <em className="res-warn"> · {t("ordersCancelled")}</em> : null}</td>
-        <td>{stamp(receipt.createdAt)}</td>
-        <td>{receipt.table ?? "—"}</td>
-        <td>{money(receipt.totalCents)}</td>
-        <td>{paySummary(receipt)}</td>
-        <td>{receipt.staffName ?? t("reportConsole")}</td>
+        <td data-label={t("ordersNo")}><span>#{receipt.receiptNo}{receipt.type === "storno" ? <em className="res-warn"> · {t("ordersTypeStorno")}</em> : receipt.cancelledBy ? <em className="res-warn"> · {t("ordersCancelled")}</em> : null}</span></td>
+        <td data-label={t("ordersTime")}>{stamp(receipt.createdAt)}</td>
+        <td data-label={t("ordersTable")}>{receipt.table ?? "—"}</td>
+        <td data-label={t("ordersTotal")}>{money(receipt.totalCents)}</td>
+        <td data-label={t("ordersPayment")}>{paySummary(receipt)}</td>
+        <td data-label={t("reportStaff")}>{receipt.staffName ?? t("reportConsole")}</td>
         <td className="orders-row-actions">
           <button type="button" className="ghost-action" onClick={() => { setOpen(receipt); setStornoOpen(false); setStornoReason(""); }}>{t("ordersDetail")}</button>
           <button type="button" className="ghost-action" disabled={reprinting === receipt.id} onClick={() => void reprint(receipt)}>{t("ordersReprint")}</button>
