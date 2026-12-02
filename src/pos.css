@@ -353,7 +353,11 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-dishes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: minmax(96px, auto);
+  /* max-content, not minmax(96px, auto): with many dishes the rows overflow the
+     scrolling grid, and an auto track then stops at its 96px base instead of
+     growing to its text, which clipped two-line names under the price. The
+     96px floor stays on the tiles themselves. */
+  grid-auto-rows: max-content;
   gap: 8px;
   min-width: 0;
   height: 100%;
