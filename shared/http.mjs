@@ -27,7 +27,7 @@ import {
 } from "./http-response.mjs";
 
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
-import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
+import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
 import { isTakeaway } from "./pos.mjs";
@@ -1676,9 +1676,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           if (!mail) return json({ error: "Mail is not set up", code: "VERIFICATION_OFF" }, 409);
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.to)) return fail("That is not an email address");
           const settings = await store.getSettings();
-          return (await sendMail({ to: value.to.trim(), ...testMessage({ language: value.language, restaurant: settings.restaurantName }) }))
+          const result = await sendMail.detailed({ to: value.to.trim(), ...testMessage({ language: value.language, restaurant: settings.restaurantName }) });
+          return result.ok
             ? json({ sent: true })
-            : json({ error: "The email could not be sent — check the Brevo key, the sender and the authorised IPs", code: "MAIL_FAILED" }, 502);
+            : json({ error: `邮件没有发出去：${mailFailureHint(result.failure) || "请检查 Brevo 密钥、发件人和授权 IP"}`, code: "MAIL_FAILED" }, 502);
         }
         if (path.length === 4 && path[3] === "outbox" && method === "GET") {
           if (mail?.provider !== "outbox") return fail("Not found", 404);
