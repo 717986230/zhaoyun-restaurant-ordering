@@ -108,6 +108,15 @@ function localized(names: { zh: string; de: string; en: string }, language: Cust
  */
 const decodedMedia = new Set<string>();
 
+/** The first letter or character worth showing in a placeholder: whole graphemes
+ *  (not half an emoji or an accent), skipping digits, SKUs and punctuation. */
+export function artInitial(name: string): string {
+  const segments = typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name), (part) => part.segment)
+    : Array.from(name);
+  return segments.find((piece) => /[\p{L}]/u.test(piece)) ?? "";
+}
+
 export function ProductMedia({ product, language, size = "feature", named = true }: { product: Product; language: CustomerState["language"]; size?: "feature" | "thumb"; named?: boolean }) {
   const media = product.media[0];
   const imgRef = useRef<HTMLImageElement>(null);
@@ -115,7 +124,7 @@ export function ProductMedia({ product, language, size = "feature", named = true
   // app ships with and then from the server, and a photo that is replaced
   // gets a new URL — neither may inherit the old one's failure.
   const reduced = useReducedMotion();
-  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties}>{!named ? null : size === "thumb" ? <span className="art-initial" aria-hidden="true">{Array.from(productName(product, language))[0] ?? ""}</span> : <span className="art-name">{productName(product, language)}</span>}</div>;
+  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties}>{!named ? null : size === "thumb" ? <span className="art-initial" aria-hidden="true">{artInitial(productName(product, language))}</span> : <span className="art-name">{productName(product, language)}</span>}</div>;
   const source = media ? restaurantApi.mediaUrl(media.url) : null;
   const [loaded, setLoaded] = useState<string | null>(() => (source && decodedMedia.has(source) ? source : null));
   const [failed, setFailed] = useState<string | null>(null);
