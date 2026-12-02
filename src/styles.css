@@ -5401,21 +5401,40 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
   margin: 0;
 }
 
+/* "Aa 大字": the word is always there (even on the narrowest phone), and an accent outline sets
+   the switch apart from the category chips beside it. */
 .elder-pill.elder-pill-compact {
   flex: 0 0 auto;
-  width: 44px;
+  gap: 4px;
   height: 44px;
-  padding: 0;
+  padding: 0 12px;
+  margin-left: 4px;
   margin-right: max(12px, env(safe-area-inset-right));
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent-strong, var(--accent));
   font-size: 15px;
   letter-spacing: 0;
 }
 
+.elder-pill.elder-pill-compact.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.elder-pill.elder-pill-compact small {
+  font-size: 12px;
+  font-weight: 600;
+}
+
 html[data-elder="true"] .elder-pill.elder-pill-compact {
-  width: 48px;
   height: 48px;
-  padding: 0;
+  padding: 0 14px;
   font-size: 17px;
+}
+
+html[data-elder="true"] .elder-pill.elder-pill-compact small {
+  font-size: 14px;
 }
 
 .elder-pill {
