@@ -67,6 +67,8 @@
   --danger-ink: #efc7ba;
 
   --shadow-1: 0 16px 30px rgba(0, 0, 0, 0.4);
+  /* A dish row's own, lighter shadow: the rows overlap, so each one's shadow is painted over the row before, and a big soft blur costs a low-end phone frames in a fling. */
+  --card-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 20px 44px rgba(0, 0, 0, 0.5);
   --shadow-3: 0 30px 70px rgba(0, 0, 0, 0.72);
   --inset-art: inset 0 0 35px rgba(0, 0, 0, 0.72);
@@ -198,6 +200,7 @@
   --danger: var(--light-danger);
   --danger-ink: var(--light-danger-ink);
   --shadow-1: var(--light-shadow-1);
+  --card-shadow: 0 6px 14px rgba(20, 26, 24, 0.12);
   --shadow-2: var(--light-shadow-2);
   --shadow-3: var(--light-shadow-3);
   --scrim: var(--light-scrim);
@@ -4895,7 +4898,7 @@ button:focus-visible,
    each row a fling brought on screen. */
 .dish-card {
   background: var(--panel);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--card-shadow);
 }
 
 /* Nothing over the list blurs it: the buttons floating on it were frosted
