@@ -1618,6 +1618,15 @@ test("the bill detail names the order numbers its lines came from", async ({ pag
   expect(shape.below).toBe(true);
   for (const rects of shape.parts) expect(rects, "an order number is never split over two lines").toBe(1);
   expect(shape.lines).toBeLessThanOrEqual(3);
+  // Exactly four are all shown; only more than four fold.
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  receipts[1].orderNos = many.slice(0, 4);
+  await page.reload();
+  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await rows.nth(1).getByRole("button", { name: "明细" }).click();
+  await expect(page.locator("#ordersRecord .orders-detail-orders")).toContainText(`#${many[3]}`);
+  await expect(page.locator("#ordersRecord .orders-detail-orders")).not.toContainText("等");
 });
 
 const MORE_COPY = { "zh-CN": ["会员", "更多", "导出数据", "删除账户"], "en-US": ["Members", "More", "Export data", "Delete account"], "de-DE": ["Mitglieder", "Mehr", "Daten exportieren", "Konto löschen"] };

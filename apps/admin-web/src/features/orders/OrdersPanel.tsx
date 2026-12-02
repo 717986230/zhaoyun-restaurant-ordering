@@ -153,7 +153,7 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
         <header className="orders-detail-head">
           <h2>#{open.receiptNo} · {money(open.totalCents)}</h2>
           <small>{stamp(open.createdAt)}{open.table ? ` · ${t("ordersTable")} ${open.table}` : ""} · {open.staffName ?? t("reportConsole")}</small>
-          {open.orderNos?.length ? <small className="orders-detail-orders">{t("ordersOrderNos")}{open.orderNos.slice(0, 3).map((no, index, shown) => <Fragment key={no}> <span className="orders-order-no">#{no}{index < shown.length - 1 || open.orderNos!.length > 3 ? "," : ""}</span></Fragment>)}{open.orderNos.length > 3 ? <> <span className="orders-order-no">{t("ordersOrderMore", { n: open.orderNos.length - 3 })}</span></> : null}</small> : null}
+          {open.orderNos?.length ? <small className="orders-detail-orders">{t("ordersOrderNos")}{(open.orderNos.length > 4 ? open.orderNos.slice(0, 3) : open.orderNos).map((no, index, shown) => <Fragment key={no}> <span className="orders-order-no">#{no}{index < shown.length - 1 || open.orderNos!.length > 4 ? "," : ""}</span></Fragment>)}{open.orderNos.length > 4 ? <> <span className="orders-order-no">{t("ordersOrderMore", { n: open.orderNos.length - 3 })}</span></> : null}</small> : null}
           {open.type === "storno" && <p className="res-warn">{t("ordersTypeStorno")}{open.refersToNo ? ` #${open.refersToNo}` : ""}{open.reason ? ` · ${open.reason}` : ""}</p>}
           {open.type !== "storno" && open.cancelledBy && <p className="res-warn">{t("ordersCancelled")}</p>}
         </header>
