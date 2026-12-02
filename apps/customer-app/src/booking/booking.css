@@ -1853,3 +1853,18 @@ html[data-elder="true"] .bk-field-error {
 .bk-forgot .forgot-error { margin: 0; color: var(--danger); font-size: 14px; }
 .bk-forgot .forgot-resend { min-height: 44px; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .bk-forgot .forgot-resend:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+
+/* "Show password" under the sign-in form's password boxes: a plain row, a target a thumb can hit. */
+.bk-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.bk-check input {
+  width: 20px;
+  height: 20px;
+}
