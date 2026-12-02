@@ -135,7 +135,7 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
     {!receipts.length ? <div className="admin-empty">{busy ? "…" : t("ordersEmpty")}</div> : <div className="res-table-wrap"><table className="report-table res-records-table orders-table">
       <thead><tr><th>{t("ordersNo")}</th><th>{t("ordersTime")}</th><th>{t("ordersTable")}</th><th>{t("ordersTotal")}</th><th>{t("ordersPayment")}</th><th>{t("reportStaff")}</th><th aria-label={t("ordersActions")}></th></tr></thead>
       <tbody>{receipts.map((receipt) => <tr key={receipt.id} data-storno={receipt.type === "storno" ? "1" : undefined}>
-        <td data-label={t("ordersNo")}>#{receipt.receiptNo}{receipt.type === "storno" ? <em className="res-warn"> · {t("ordersTypeStorno")}</em> : receipt.cancelledBy ? <em className="res-warn"> · {t("ordersCancelled")}</em> : null}</td>
+        <td data-label={t("ordersNo")}><span>#{receipt.receiptNo}{receipt.type === "storno" ? <em className="res-warn"> · {t("ordersTypeStorno")}</em> : receipt.cancelledBy ? <em className="res-warn"> · {t("ordersCancelled")}</em> : null}</span></td>
         <td data-label={t("ordersTime")}>{stamp(receipt.createdAt)}</td>
         <td data-label={t("ordersTable")}>{receipt.table ?? "—"}</td>
         <td data-label={t("ordersTotal")}>{money(receipt.totalCents)}</td>
