@@ -6505,8 +6505,8 @@ button.report-tile-link:hover {
 .orders-table td.orders-row-actions {
   position: sticky;
   right: 0;
-  background: var(--a-card, #fff);
-  box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.18);
+  background: var(--a-card);
+  box-shadow: -8px 0 8px -8px var(--a-shadow-1);
 }
 
 /* On a phone the bill list is a stack of small cards, one per bill, with the
