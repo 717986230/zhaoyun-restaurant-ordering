@@ -1091,6 +1091,12 @@ export function bookingPointsStatements(
   ];
 }
 
+/** `APPLY_NEW_POINTS_SQL` for one ledger row by its exact id (D1 refuses a LIKE pattern of 50 bytes or more, and these ids are longer). Parameters: at, tenant, tenant, id. */
+const APPLY_POINTS_BY_ID_SQL = `UPDATE customers SET
+  points = COALESCE((SELECT SUM(delta) FROM points_ledger WHERE points_ledger.tenant_id = customers.tenant_id AND points_ledger.customer_id = customers.id), 0),
+  updated_at = ?
+  WHERE customers.tenant_id = ? AND id IN (SELECT customer_id FROM points_ledger WHERE points_ledger.tenant_id = ? AND points_ledger.id = ?)`;
+
 /** What a booking's cost still stands at in the ledger: the booking itself, less what was given back, plus what was taken again. */
 const BOOKING_OUTSTANDING_SQL =
   "(SELECT COALESCE(SUM(delta), 0) FROM points_ledger AS held WHERE held.tenant_id = ? AND held.ref = ? AND (held.id = 'booking-' || held.ref OR held.id LIKE 'bookingback-%' OR held.id LIKE 'bookingagain-%'))";
@@ -1105,7 +1111,7 @@ export function bookingBackStatements(tenantId, reservationId, at) {
       `INSERT OR IGNORE INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT ?, ?, customer_id, -delta, 'adjust', ref, '', ? FROM points_ledger WHERE tenant_id = ? AND id = 'booking-' || ? AND ${BOOKING_STATUS_SQL("'cancelled', 'declined'")} AND ${BOOKING_OUTSTANDING_SQL} < 0`,
       [tenantId, id, at, tenantId, reservationId, tenantId, reservationId],
     ],
-    [APPLY_NEW_POINTS_SQL, applyNewParams(tenantId, id, reservationId, at)],
+    [APPLY_POINTS_BY_ID_SQL, [at, tenantId, tenantId, id]],
   ];
 }
 
@@ -1121,7 +1127,7 @@ export function bookingAgainStatements(tenantId, reservationId, at) {
       `INSERT OR IGNORE INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT ?, ?, customer_id, delta, 'adjust', ref, '', ? FROM points_ledger WHERE tenant_id = ? AND id = 'booking-' || ? AND ${BOOKING_STATUS_SQL("'pending', 'confirmed', 'seated'")} AND ${BOOKING_OUTSTANDING_SQL} >= 0`,
       [tenantId, id, at, tenantId, reservationId, tenantId, reservationId],
     ],
-    [APPLY_NEW_POINTS_SQL, applyNewParams(tenantId, id, reservationId, at)],
+    [APPLY_POINTS_BY_ID_SQL, [at, tenantId, tenantId, id]],
   ];
 }
 
