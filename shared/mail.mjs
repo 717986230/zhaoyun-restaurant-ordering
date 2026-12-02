@@ -272,29 +272,44 @@ export function reminderMessage(reservation, { language = "de", restaurant = "" 
  * it could not; never throws.
  */
 export function createMailer({ mail, store, send = (...args) => fetch(...args) }) {
-  const sendMail = async function sendMail(message) {
-    sendMail.lastFailure = null;
-    if (!mail) return false;
+  /** One send; says why when it fails, so the owner's test button can show Brevo's own answer. */
+  async function attempt(message) {
+    if (!mail) return { ok: false, failure: null };
     if (mail.provider === "outbox") {
       await store.customers.recordOutbox(message);
-      return true;
+      return { ok: true, failure: null };
     }
     const { url: address, init } = brevoRequest(mail, message, (await store.getSettings()).restaurantName);
+    let failure;
     try {
       const response = await send(address, init);
-      if (response.ok) return true;
-      const detail = (await response.text()).slice(0, 300);
-      sendMail.lastFailure = { status: response.status, detail };
-      console.error(JSON.stringify({ level: "error", msg: "mail not sent", status: response.status, detail }));
+      if (response.ok) return { ok: true, failure: null };
+      failure = { status: response.status, detail: (await response.text()).slice(0, 300) };
+      console.error(JSON.stringify({ level: "error", msg: "mail not sent", status: failure.status, detail: failure.detail }));
     } catch (error) {
-      sendMail.lastFailure = { status: 0, detail: String(error?.message ?? error).slice(0, 300) };
-      console.error(JSON.stringify({ level: "error", msg: "mail not sent", error: sendMail.lastFailure.detail }));
+      failure = { status: 0, detail: String(error?.message ?? error).slice(0, 300) };
+      console.error(JSON.stringify({ level: "error", msg: "mail not sent", error: failure.detail }));
     }
-    return false;
-  };
-  /** Why the last send failed (Brevo's status and message), for the owner's test button only. */
-  sendMail.lastFailure = null;
+    return { ok: false, failure };
+  }
+  const sendMail = async (message) => (await attempt(message)).ok;
+  sendMail.detailed = attempt;
   return sendMail;
+}
+
+/** A plain-words reason for a Brevo refusal, for the owner (Chinese first, as the console is). */
+export function mailFailureHint(failure) {
+  if (!failure) return "";
+  const reasons = {
+    0: "连不上 Brevo（网络问题）",
+    400: "发件人邮箱未在 Brevo 验证，或请求内容有误",
+    401: "API 密钥无效，或 Brevo 的「授权 IP」限制拦住了 Cloudflare（请关闭 IP 限制），请用 xkeysib- 开头的 API v3 密钥",
+    402: "Brevo 账户额度或付款有问题",
+    403: "Brevo 账户未激活发信权限",
+    429: "发信太频繁，请稍后再试"
+  };
+  const reason = reasons[failure.status] ?? "Brevo 拒绝了这封邮件";
+  return `${reason}（Brevo ${failure.status}：${failure.detail}）`;
 }
 
 /** "Your table is ready" for a party on the walk-in waitlist (shared/waitlist.mjs). */
