@@ -19,7 +19,7 @@
 3. **Senders**：添加发件邮箱，比如 `noreply@你的域名`，发件人名称填餐厅名。
 4. **SMTP & API → API Keys → Generate a new API key**：复制密钥，它只显示一次。
 5. **Security → Authorised IPs**：关掉「阻止未知 IP」。Worker 的出口 IP 会变，开着会被 Brevo 拒绝。
-6. 把下面几项设成 Worker 的加密变量（Cloudflare 后台 → Workers & Pages → ck → Settings → Variables and Secrets，类型选 Secret），或者用命令行：
+6. 在 Cloudflare 后台（Workers & Pages → ck → Settings → Variables and Secrets）设置下面几项：`BREVO_API_KEY` 选 Secret（加密），`BREVO_SENDER_EMAIL`、`BREVO_SENDER_NAME` 用「普通变量」（Text）即可。加完要点「Deploy」才生效；自动部署带 `--keep-vars`，不会清掉后台变量。也可以用命令行：
 
    ```
    npx wrangler secret put BREVO_API_KEY        # 第 4 步的密钥
@@ -53,4 +53,4 @@
 - 只用手机号注册的账户没有邮箱，仍然到前台由工作人员重设。
 - 没配置 Brevo 时，接口返回 `RESET_OFF`，页面提示「到前台，工作人员可以帮你重设」。
 
-变量：`BREVO_API_KEY`（Secret）、`BREVO_SENDER_EMAIL`、可选 `BREVO_SENDER_NAME`。发件人用 Gmail 地址容易被退信或进垃圾箱，建议后续换成店铺自有域名邮箱并在 Brevo 里验证域名（上面第 2、3 步）。
+变量：`BREVO_API_KEY`（Secret）、`BREVO_SENDER_EMAIL`（普通变量）、可选 `BREVO_SENDER_NAME`（普通变量）。发件人用 Gmail 地址容易被退信或进垃圾箱，建议后续换成店铺自有域名邮箱并在 Brevo 里验证域名（上面第 2、3 步）。
