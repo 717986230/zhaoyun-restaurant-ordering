@@ -72,6 +72,9 @@ const ALERT_COOLDOWN_MS = 10 * 60_000;
  * passwords and tokens, and for placing orders and calling the service. One
  * per server; a Worker keeps one per isolate (shared/rate-limit.mjs).
  */
+/** Accounts per device (address) per day that may earn the sign-up points. */
+const SIGNUP_BONUSES_PER_DAY = 20;
+
 export function createApiState({ publicWindowMs = 60_000, orderMax = 60, serviceMax = 20 } = {}) {
   return {
     authFailures: new Map(),
@@ -582,12 +585,17 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       const rest = path.slice(2).join("/");
       // The sign-up bonus an email account waits for (see register). Only an account made within the last
       // 30 days earns it: one from before the rule existed, verified later, is not back-paid. Once per account.
+      // Points for signing up are given to a handful of accounts per device per day: a script making
+      // accounts by the hundred gets the accounts, not the points. Generous enough for a table of friends
+      // on the restaurant's wifi (one address for them all). The account is made either way.
+      const signupBonusAllowed = async () => !(await store.getSettings()).reservations?.signupPoints || (await throttleShared(ctx, "signup-bonus", SIGNUP_BONUSES_PER_DAY, 24 * 3_600_000, "")) === null;
       const signupBonusAfterProof = async (customerId) => {
         // Never throws: a failure here must not undo what the caller just did (a verified address, a new password).
         try {
           const view = await customers.byIdView(customerId);
           const age = Date.now() - Date.parse(view?.createdAt ?? "");
           if (!(age >= 0 && age <= 30 * 24 * 3_600_000)) return 0;
+          if (!(await signupBonusAllowed())) return 0;
           if (!(await store.reservations.signupBonus(customerId))) return 0;
           return (await customers.byIdView(customerId)).points - view.points;
         } catch {
@@ -655,7 +663,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             // when the address is proved (the code, or the reset), so a made-up address earns nothing.
             const byEmail = Boolean(session.customer.email) && !session.customer.phone;
             if (mail && byEmail) return json({ ...session, signupBonusPending: true }, 201);
-            if (await store.reservations.signupBonus(session.customer.id)) {
+            if ((await signupBonusAllowed()) && (await store.reservations.signupBonus(session.customer.id))) {
               return json({ ...session, customer: await customers.byIdView(session.customer.id), signupBonus: true }, 201);
             }
             return json(session, 201);
