@@ -1091,22 +1091,43 @@ export function bookingPointsStatements(
   ];
 }
 
-/** A booking cancelled or declined before it was kept: what it cost, given back, once. */
+/** `APPLY_NEW_POINTS_SQL` for one ledger row by its exact id (D1 refuses a LIKE pattern of 50 bytes or more, and these ids are longer). Parameters: at, tenant, tenant, id. */
+const APPLY_POINTS_BY_ID_SQL = `UPDATE customers SET
+  points = COALESCE((SELECT SUM(delta) FROM points_ledger WHERE points_ledger.tenant_id = customers.tenant_id AND points_ledger.customer_id = customers.id), 0),
+  updated_at = ?
+  WHERE customers.tenant_id = ? AND id IN (SELECT customer_id FROM points_ledger WHERE points_ledger.tenant_id = ? AND points_ledger.id = ?)`;
+
+/** What a booking's cost still stands at in the ledger: the booking itself, less what was given back, plus what was taken again. */
+const BOOKING_OUTSTANDING_SQL =
+  "(SELECT COALESCE(SUM(delta), 0) FROM points_ledger AS held WHERE held.tenant_id = ? AND held.ref = ? AND (held.id = 'booking-' || held.ref OR held.id LIKE 'bookingback-%' OR held.id LIKE 'bookingagain-%'))";
+const BOOKING_STATUS_SQL = (statuses) =>
+  `EXISTS (SELECT 1 FROM reservations WHERE reservations.tenant_id = points_ledger.tenant_id AND reservations.id = points_ledger.ref AND reservations.status IN (${statuses}))`;
+
+/** A booking cancelled or declined before it was kept: what it cost, given back — once for each time it was taken. */
 export function bookingBackStatements(tenantId, reservationId, at) {
+  const id = `bookingback-${reservationId}-${at}`;
   return [
     [
-      "INSERT OR IGNORE INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT ?, 'bookingback-' || ref, customer_id, -delta, 'adjust', ref, '', ? FROM points_ledger WHERE tenant_id = ? AND id = 'booking-' || ? AND EXISTS (SELECT 1 FROM reservations WHERE reservations.tenant_id = points_ledger.tenant_id AND reservations.id = points_ledger.ref AND reservations.status IN ('cancelled', 'declined'))",
-      [tenantId, at, tenantId, reservationId],
+      `INSERT OR IGNORE INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT ?, ?, customer_id, -delta, 'adjust', ref, '', ? FROM points_ledger WHERE tenant_id = ? AND id = 'booking-' || ? AND ${BOOKING_STATUS_SQL("'cancelled', 'declined'")} AND ${BOOKING_OUTSTANDING_SQL} < 0`,
+      [tenantId, id, at, tenantId, reservationId, tenantId, reservationId],
     ],
+    [APPLY_POINTS_BY_ID_SQL, [at, tenantId, tenantId, id]],
+  ];
+}
+
+/**
+ * A cancelled or declined booking brought back: what it costs, taken again —
+ * or the whole batch refused (CHECK points >= 0) when the guest has too few.
+ * Only where the cost was given back and not yet taken again.
+ */
+export function bookingAgainStatements(tenantId, reservationId, at) {
+  const id = `bookingagain-${reservationId}-${at}`;
+  return [
     [
-      APPLY_NEW_POINTS_SQL,
-      applyNewParams(
-        tenantId,
-        `bookingback-${reservationId}`,
-        reservationId,
-        at,
-      ),
+      `INSERT OR IGNORE INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT ?, ?, customer_id, delta, 'adjust', ref, '', ? FROM points_ledger WHERE tenant_id = ? AND id = 'booking-' || ? AND ${BOOKING_STATUS_SQL("'pending', 'confirmed', 'seated'")} AND ${BOOKING_OUTSTANDING_SQL} >= 0`,
+      [tenantId, id, at, tenantId, reservationId, tenantId, reservationId],
     ],
+    [APPLY_POINTS_BY_ID_SQL, [at, tenantId, tenantId, id]],
   ];
 }
 

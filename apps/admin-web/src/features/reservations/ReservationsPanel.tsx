@@ -95,6 +95,8 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     const who = `${reservation.name} · ${reservation.time} · ${t("resPartyN", { n: reservation.party })}`;
     if (status === "no_show") {
       if (!await askConfirm({ message: t("resNoShowConfirm", { who }), details: [t("resNoShowCounts")], danger: true })) return;
+    } else if (status === "completed") {
+      if (!await askConfirm({ message: t("resFinishConfirm", { who }), details: [t("resFinishNote")] })) return;
     } else if (status === "cancelled") {
       if (!await askConfirm({ message: t("resCancelConfirm", { who }), danger: true })) return;
     } else if (status === "confirmed" && reservation.status !== "pending") {

@@ -16,6 +16,7 @@
 import { hashSessionToken, newSessionToken } from "./auth.mjs";
 import { now, uuid } from "./core.mjs";
 import {
+  bookingAgainStatements,
   bookingBackStatements,
   bookingPointsStatements,
   CUSTOMER_BY_ID_SQL,
@@ -173,7 +174,45 @@ export function createReservationStore(
           ACTIVE_RESERVATION_STATUSES.includes(row.status)
             ? bookingBackStatements(tenantId, row.id, at)
             : []),
+          // Brought back from cancelled or declined: the cost is taken again.
+          ...(["cancelled", "declined"].includes(row.status) &&
+          ACTIVE_RESERVATION_STATUSES.includes(status)
+            ? bookingAgainStatements(tenantId, row.id, at)
+            : []),
         ];
+    // Brought back from cancelled: can the guest pay for it again? Said plainly, not left to a failed write.
+    if (
+      row.customer_id &&
+      ["cancelled", "declined"].includes(row.status) &&
+      ACTIVE_RESERVATION_STATUSES.includes(status)
+    ) {
+      const cost = await driver.first(
+        "SELECT delta FROM points_ledger WHERE tenant_id = ? AND id = ?",
+        tenantId,
+        `booking-${row.id}`,
+      );
+      const held = await driver.first(
+        "SELECT COALESCE(SUM(delta), 0) AS net FROM points_ledger WHERE tenant_id = ? AND ref = ? AND (id = ? OR id LIKE 'bookingback-%' OR id LIKE 'bookingagain-%')",
+        tenantId,
+        row.id,
+        `booking-${row.id}`,
+      );
+      const guest = await driver.first(
+        "SELECT points FROM customers WHERE tenant_id = ? AND id = ?",
+        tenantId,
+        row.customer_id,
+      );
+      if (cost && Number(held?.net ?? 0) >= 0 && Number(guest?.points ?? 0) + Number(cost.delta) < 0)
+        throw reservationError(
+          "The guest does not have enough points to book again",
+          "NEED_POINTS",
+          409,
+        );
+    }
+    await writeBatch(row, status, at, extra, points);
+  }
+
+  async function writeBatch(row, status, at, extra, points) {
     await driver.batch([
       ...(extra.length
         ? extra
