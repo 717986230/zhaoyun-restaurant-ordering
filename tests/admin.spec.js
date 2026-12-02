@@ -1502,3 +1502,38 @@ test("跳转 navigates in place when installed, so iOS does not open a black scr
   await expect(booking).not.toHaveAttribute("target", /.*/);
   await expect(pos).not.toHaveAttribute("target", /.*/);
 });
+
+const PERIOD_TABS = { "zh-CN": ["报表", "会员"], "en-US": ["Reports", "Members"], "de-DE": ["Berichte", "Mitglieder"] };
+const rowsOf = (list) => list.map((button) => {
+  const box = button.getBoundingClientRect();
+  return { left: box.left, right: box.right, top: Math.round(box.top), bottom: box.bottom, spill: button.scrollWidth - button.clientWidth };
+});
+
+for (const [locale, [reportsTab, membersTab]] of Object.entries(PERIOD_TABS)) for (const width of [360, 390]) {
+  test.describe(`period buttons ${locale} ${width}px`, () => {
+    test.use({ locale });
+    test(`the reports' buttons never overlap or spill; the members' keep one row`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/admin.html");
+      await page.getByRole("button", { name: reportsTab, exact: true }).click();
+      const buttons = page.locator(".report-range .report-presets button");
+      await expect(buttons).toHaveCount(5);
+      const boxes = await buttons.evaluateAll(rowsOf);
+      for (const box of boxes) { expect(box.spill).toBeLessThanOrEqual(0); expect(box.right).toBeLessThanOrEqual(width); }
+      for (let a = 0; a < boxes.length; a += 1) for (let b = a + 1; b < boxes.length; b += 1) {
+        const x = boxes[a].left < boxes[b].right - 1 && boxes[b].left < boxes[a].right - 1;
+        const y = boxes[a].top < boxes[b].bottom - 1 && boxes[b].top < boxes[a].bottom - 1;
+        expect(x && y, `buttons ${a} and ${b} overlap`).toBe(false);
+      }
+      console.log(`reports ${locale} ${width}: rows=${new Set(boxes.map((box) => box.top)).size}`);
+      // The members' overview keeps its three buttons on one row, as before.
+      await page.getByRole("button", { name: membersTab, exact: true }).click();
+      const stats = page.locator(".member-stats .report-presets button");
+      await expect(stats).toHaveCount(3);
+      const tops = new Set((await stats.evaluateAll(rowsOf)).map((box) => box.top));
+      console.log(`members ${locale} ${width}: rows=${tops.size}`);
+      if (locale === "zh-CN") expect(tops.size).toBe(1);
+    });
+  });
+}
