@@ -18,9 +18,19 @@ export function categoryNames(category: string, navLabels?: NavLabels): string[]
   return [...names];
 }
 
-/** The existing category a typed name belongs to (code or any translated name), or null. */
-export function matchCategory(typed: string, categories: string[], navLabels?: NavLabels): string | null {
+/**
+ * What a typed category name means. An exact stored code always wins; otherwise
+ * a translated or custom name that fits exactly one existing category joins it;
+ * a name that fits several is a conflict, never a silent pick.
+ */
+export type CategoryMatch = { kind: "new" } | { kind: "existing"; code: string } | { kind: "conflict"; codes: string[] };
+
+export function resolveCategory(typed: string, categories: string[], navLabels?: NavLabels): CategoryMatch {
   const key = typed.trim().replace(/\s+/g, " ").toUpperCase();
-  if (!key) return null;
-  return categories.find((category) => categoryNames(category, navLabels).some((name) => name.toUpperCase() === key)) ?? null;
+  if (!key) return { kind: "new" };
+  const exact = categories.find((category) => category.toUpperCase() === key);
+  if (exact) return { kind: "existing", code: exact };
+  const codes = categories.filter((category) => categoryNames(category, navLabels).some((name) => name.toUpperCase() === key));
+  if (codes.length === 1) return { kind: "existing", code: codes[0]! };
+  return codes.length ? { kind: "conflict", codes } : { kind: "new" };
 }

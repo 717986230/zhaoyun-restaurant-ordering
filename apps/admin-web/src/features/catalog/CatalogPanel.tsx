@@ -5,7 +5,7 @@ import { TAG_COLORS } from "../../../../../src/tag-colors.js";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product, ProductMedia, VatPercent } from "@zhaoyun/domain";
 import { matchesTextOrPinyin } from "@zhaoyun/domain";
 import type { NavLabels } from "@zhaoyun/contracts";
-import { categoryName, categoryNames, matchCategory } from "./categoryName";
+import { categoryName, categoryNames, resolveCategory } from "./categoryName";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import type { ProductFilter } from "../../app/types";
 import { formatMoney, useI18n } from "../../app/i18n";
@@ -142,13 +142,16 @@ function CategoryField({ products, current, navLabels }: { products: Product[]; 
     // What the server will file it under, so a merge is known before it is
     // sent: "ramen" joins RAMEN, and ALLE is the all-dishes page, not a name.
     const key = typed.trim().replace(/\s+/g, " ").toUpperCase();
-    const existing = matchCategory(typed, categories, navLabels);
+    const match = resolveCategory(typed, categories, navLabels);
     return <label><span>{t("fieldCategory")}</span>
       <input name="category" required autoFocus placeholder="RAMEN" value={typed} onChange={(event) => setTyped(event.target.value.toUpperCase())} />
-      {existing && (
+      {match.kind === "existing" && (
         <small className="settings-hint">
-          {t("categoryMergeHint", { category: categoryName(existing, language, navLabels) })}
+          {t("categoryMergeHint", { category: categoryName(match.code, language, navLabels) })}
         </small>
+      )}
+      {match.kind === "conflict" && (
+        <small className="settings-hint">{t("categoryConflictHint")}</small>
       )}
       {key === "ALLE" && (
         <small className="settings-hint">{t("categoryAlleHint")}</small>
@@ -514,11 +517,17 @@ export function CatalogPanel(props: Props) {
       setFormError(error instanceof Error ? error.message : t("modifiersInvalid"));
       return;
     }
+    // A new category typed by a translated or custom name joins the existing one
+    // under its stored code; a name two categories share is the admin's call.
+    const rawCategory = readText(data, "category");
+    const resolved = resolveCategory(rawCategory, props.products.map((row) => row.category).filter(Boolean), props.navLabels);
+    if (resolved.kind === "conflict") { setFormError(t("categoryConflictHint")); return; }
+    const typedCategory = resolved.kind === "existing" ? resolved.code : rawCategory;
     setFormError("");
     const input: AdminProductInput = {
       sku: readText(data, "sku"),
       kind: readText(data, "kind") as AdminProductInput["kind"],
-      category: readText(data, "category"),
+      category: typedCategory,
       names: { zh: readText(data, "nameZh"), de: readText(data, "nameDe"), en: readText(data, "nameEn") },
       description: readText(data, "description"),
       price: Number(data.get("price")),
