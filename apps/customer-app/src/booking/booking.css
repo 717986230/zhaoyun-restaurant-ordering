@@ -1789,10 +1789,15 @@ html[data-elder="true"] .bk-slot {
   font-size: 18px;
 }
 
-html[data-elder="true"] .bk-note,
-html[data-elder="true"] .bk-privacy,
-html[data-elder="true"] #bookingForm .bk-field:has(#bookingNotes) {
+/* Only the long fine print goes; the way back from a forgotten password and
+   the notes field (allergies, a baby chair) stay, in the larger type. */
+html[data-elder="true"] .bk-note {
   display: none;
+}
+
+html[data-elder="true"] .bk-privacy {
+  font-size: 16px;
+  line-height: 1.5;
 }
 
 html[data-elder="true"] .bk-field input,

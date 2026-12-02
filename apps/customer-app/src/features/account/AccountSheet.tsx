@@ -233,7 +233,7 @@ function SignInForm({ language, account, restaurantName, signupPoints }: { langu
       onEmail={(next) => { setEmail(next); if (error) setError(""); }}
       emailAutoComplete={registering ? "email" : "username"}
     />
-    {registering && !elder && <label>{g(language, "name")}<input name="name" autoComplete="nickname" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    {registering && <label>{g(language, "name")}<input name="name" autoComplete="nickname" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>}
     <label>{g(language, "password")}{registering && <small> · {g(language, "passwordHint")}</small>}
       <div className="password-input-wrap">
         <input name="password" type={showPassword ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} required />
@@ -418,7 +418,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       <button type="button" className="secondary" onClick={() => void account.signOut()}>{g(language, "signOut")}</button>
     </div>
 
-    {!elder && <details className="guest-preferences">
+    <details className="guest-preferences">
       <summary>
         <span>{g(language, "preferences")}</span>
         {saved && birthdayPerk && <small>🎂 {saved.month}/{saved.day}</small>}
@@ -451,7 +451,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
         <MarketingToggle language={language} dispatch={dispatch} />
         <ProfileForm language={language} account={account} dispatch={dispatch} />
       </div>
-    </details>}
+    </details>
     <div className="guest-privacy">
       <button type="button" className="link-button" onClick={() => void downloadMyData(language, dispatch)}>⬇ {g(language, "downloadData")}</button>
       <PrivacyNotice language={language} restaurantName={restaurantName} />
