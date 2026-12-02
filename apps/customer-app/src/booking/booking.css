@@ -51,6 +51,8 @@ html.bk-root body {
   color: var(--muted);
   font: inherit;
   font-size: 13px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 6px 10px;
   border-radius: 999px;
   cursor: pointer;
@@ -1468,8 +1470,8 @@ html.bk-root body {
   gap: 6px;
 }
 .bk-party-btn {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1488,7 +1490,7 @@ html.bk-root body {
 }
 .bk-party-stepper input#bookingParty {
   width: 56px;
-  height: 38px;
+  height: 44px;
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1513,7 +1515,7 @@ html.bk-root body {
 .bk-party-presets button {
   flex: 1 1 0;
   min-width: 64px;
-  height: 34px;
+  height: 44px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
@@ -1582,7 +1584,7 @@ html.bk-root body {
   visibility: hidden;
 }
 .bk-cal-day {
-  min-height: 42px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1831,3 +1833,8 @@ html[data-elder="true"] .bk-field-error {
 .bk-modal .bk-form > .bk-card {
   animation: none;
 }
+
+.bk-restaurant { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: var(--ink); }
+.bk-cal-foot { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.bk-signin-first { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
+.bk-cal-nav { min-width: 44px; min-height: 44px; }
