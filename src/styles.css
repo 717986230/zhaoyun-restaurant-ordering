@@ -643,9 +643,8 @@ html.plt-android .screen.active {
   transition: background var(--dur-fast) var(--ease-out);
 }
 
-/* The hairline between two segments, hidden beside the selected one so the
-   pill reads as one shape. */
-.flag + .flag::before,
+/* The hairline before the theme toggle, hidden beside the selected language so the
+   pill reads as one shape. The language segments themselves have no line between them. */
 .flags + .scheme-toggle::before {
   content: "";
   position: absolute;
@@ -667,8 +666,6 @@ html.plt-android .screen.active {
   inset: -8px -2px;
 }
 
-.flag.on::before,
-.flag.on + .flag::before,
 .flags:has(.flag.on:last-child) + .scheme-toggle::before {
   display: none;
 }
@@ -858,8 +855,8 @@ html.plt-android .screen.active {
 
 .dish-card {
   min-height: 72px;
-  /* A small gap: the cards used to overlap by 7px, so one's border and shadow ran under the next. */
-  margin: 0 0 6px;
+  /* Deliberate design: the cards stack, each overlapping the next by 7px. Not a spacing bug — do not add a gap. */
+  margin: 0 0 -7px;
   position: relative;
   border-radius: 7px;
 }
