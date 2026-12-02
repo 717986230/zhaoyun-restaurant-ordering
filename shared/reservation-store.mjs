@@ -180,21 +180,36 @@ export function createReservationStore(
             ? bookingAgainStatements(tenantId, row.id, at)
             : []),
         ];
-    try {
-      await writeBatch(row, status, at, extra, points);
-    } catch (error) {
-      if (
-        ["cancelled", "declined"].includes(row.status) &&
-        ACTIVE_RESERVATION_STATUSES.includes(status) &&
-        /constraint|CHECK/i.test(String(error?.message))
-      )
+    // Brought back from cancelled: can the guest pay for it again? Said plainly, not left to a failed write.
+    if (
+      row.customer_id &&
+      ["cancelled", "declined"].includes(row.status) &&
+      ACTIVE_RESERVATION_STATUSES.includes(status)
+    ) {
+      const cost = await driver.first(
+        "SELECT delta FROM points_ledger WHERE tenant_id = ? AND id = ?",
+        tenantId,
+        `booking-${row.id}`,
+      );
+      const held = await driver.first(
+        "SELECT COALESCE(SUM(delta), 0) AS net FROM points_ledger WHERE tenant_id = ? AND ref = ? AND (id = ? OR id LIKE 'bookingback-%' OR id LIKE 'bookingagain-%')",
+        tenantId,
+        row.id,
+        `booking-${row.id}`,
+      );
+      const guest = await driver.first(
+        "SELECT points FROM customers WHERE tenant_id = ? AND id = ?",
+        tenantId,
+        row.customer_id,
+      );
+      if (cost && Number(held?.net ?? 0) >= 0 && Number(guest?.points ?? 0) + Number(cost.delta) < 0)
         throw reservationError(
           "The guest does not have enough points to book again",
           "NEED_POINTS",
           409,
         );
-      throw error;
     }
+    await writeBatch(row, status, at, extra, points);
   }
 
   async function writeBatch(row, status, at, extra, points) {

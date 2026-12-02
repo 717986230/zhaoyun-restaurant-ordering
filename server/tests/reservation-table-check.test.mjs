@@ -82,3 +82,28 @@ test("a cancelled booking brought back costs its points again, once per round, a
     db.close();
   });
 });
+
+test("bookings made before the new ledger ids still round-trip, and r1 is not confused with r10", async () => {
+  await withDatabase(async (store, file) => {
+    const db = new DatabaseSync(file);
+    db.prepare("INSERT INTO customers (id, email, name, password_hash, password_salt, password_iterations, points, created_at, updated_at) VALUES ('c1', 'a@example.com', 'Anna', 'x', 'x', 1, 20, 'x', 'x')").run();
+    for (const id of ["r1", "r10"]) insert(db, { ...base, id, reference: id === "r1" ? "LEG001" : "LEG010", time: id === "r1" ? "19:00" : "21:00", status: "cancelled", customer_id: "c1" });
+    const ledger = (id, delta, ref) => db.prepare("INSERT INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at) SELECT tenant_id, ?, 'c1', ?, 'adjust', ?, '', 'x' FROM reservations WHERE id = 'r1'").run(id, delta, ref);
+    ledger("seed", 20, "seed");
+    // The old format: the cost, and the old single give-back row.
+    ledger("booking-r1", -5, "r1"); ledger("bookingback-r1", 5, "r1");
+    ledger("booking-r10", -7, "r10"); ledger("bookingback-r10", 7, "r10");
+    db.prepare("UPDATE customers SET points = 20 WHERE id = 'c1'").run();
+    const points = () => db.prepare("SELECT points FROM customers WHERE id = 'c1'").get().points;
+
+    await store.reservations.update("r1", { status: "confirmed" });
+    assert.equal(points(), 15, "r1 costs its 5 again, not r10's 7");
+    await store.reservations.update("r1", { status: "cancelled" });
+    assert.equal(points(), 20, "and gives exactly that back");
+    await store.reservations.update("r10", { status: "confirmed" });
+    assert.equal(points(), 13);
+    await store.reservations.update("r10", { status: "cancelled" });
+    assert.equal(points(), 20, "net unchanged, to the point");
+    db.close();
+  });
+});
