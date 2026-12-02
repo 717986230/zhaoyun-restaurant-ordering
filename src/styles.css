@@ -5528,12 +5528,6 @@ html[data-elder="true"] .detail-buy .qty button {
   height: 52px;
 }
 
-html[data-elder="true"] .flag,
-html[data-elder="true"] .icon-btn.scheme-toggle {
-  width: 44px;
-  height: 36px;
-}
-
 html[data-elder="true"] .row-text h3 {
   font-size: 20px;
   line-height: 1.3;
