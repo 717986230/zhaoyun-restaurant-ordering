@@ -108,14 +108,14 @@ function localized(names: { zh: string; de: string; en: string }, language: Cust
  */
 const decodedMedia = new Set<string>();
 
-export function ProductMedia({ product, language, size = "feature" }: { product: Product; language: CustomerState["language"]; size?: "feature" | "thumb" }) {
+export function ProductMedia({ product, language, size = "feature", named = true }: { product: Product; language: CustomerState["language"]; size?: "feature" | "thumb"; named?: boolean }) {
   const media = product.media[0];
   const imgRef = useRef<HTMLImageElement>(null);
   // Remembered per URL, not per row: the menu first draws from the copy the
   // app ships with and then from the server, and a photo that is replaced
   // gets a new URL — neither may inherit the old one's failure.
   const reduced = useReducedMotion();
-  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties}>{size === "thumb" ? null : <span className="art-name">{productName(product, language)}</span>}</div>;
+  const art = <div className={`art ${size === "thumb" ? "art-thumb " : ""}${product.appearance.pattern}`} style={{ "--art": product.appearance.art } as React.CSSProperties}>{!named ? null : size === "thumb" ? <span className="art-initial" aria-hidden="true">{Array.from(productName(product, language))[0] ?? ""}</span> : <span className="art-name">{productName(product, language)}</span>}</div>;
   const source = media ? restaurantApi.mediaUrl(media.url) : null;
   const [loaded, setLoaded] = useState<string | null>(() => (source && decodedMedia.has(source) ? source : null));
   const [failed, setFailed] = useState<string | null>(null);
@@ -228,7 +228,7 @@ function DishPicture({ product, byId, language, size = "feature" }: { product: P
   if (dishes.length < 2) return <ProductMedia product={product} language={language} size={size} />;
   const shown = dishes.slice(0, 4);
   return <div className={`set-collage n${shown.length} ${size === "thumb" ? "set-collage-thumb" : ""}`} aria-label={shown.map((dish) => dish.names.de || dish.names.zh).join(", ")}>
-    {shown.map((dish) => <ProductMedia key={dish.id} product={dish} language={language} />)}
+    {shown.map((dish) => <ProductMedia key={dish.id} product={dish} language={language} named={false} />)}
     {dishes.length > 4 && <span className="set-collage-more">+{dishes.length - 4}</span>}
   </div>;
 }
