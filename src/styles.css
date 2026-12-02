@@ -5401,3 +5401,15 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 .forgot-actions button { min-height: 44px; }
 .forgot-resend { min-height: 44px; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .forgot-resend:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+
+/* While a sheet is open the menu's floating buttons (cart bar, call the
+   waiter, back to top) step out of sight, so nothing of them shows through
+   the glass beneath the sheet's own text. */
+.cartbar.hushed,
+.call-waiter.hushed,
+.to-top.hushed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0s 0.2s;
+}
