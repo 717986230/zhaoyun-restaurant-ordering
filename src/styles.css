@@ -4181,6 +4181,11 @@ button:focus-visible,
   color: var(--ink);
 }
 
+.guest-form input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
 .guest-form h3,
 .guest-section h3 {
   margin: 8px 0 4px;

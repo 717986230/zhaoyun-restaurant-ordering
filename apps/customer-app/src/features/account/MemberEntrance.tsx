@@ -48,7 +48,9 @@ export function MemberEntrance({ customer, language }: { customer: ApiCustomer |
   }, [customer?.id, visual?.theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open || !customer || !visual) return null;
-  const name = customer.name || (customer.email ? customer.email.split("@")[0] : customer.phone) || customer.phone || "";
+  // Nameless: a mobile-number member is "Member 1234" (as on the account page), an email one the part before the @.
+  const phoneDigits = (customer.phone || (customer.email.includes("@") ? "" : customer.email)).replace(/\D/g, "");
+  const name = customer.name || (phoneDigits.length >= 4 ? String(g(language, "memberNumbered", { n: phoneDigits.slice(-4) })) : customer.email ? customer.email.split("@")[0] ?? "" : "");
   return (
     <div
       className={`member-entrance tier-skin-${visual.skin ?? "plain"}${leaving ? " is-leaving" : ""}`}
