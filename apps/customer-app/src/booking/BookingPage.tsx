@@ -12,7 +12,6 @@ import { CalendarIcon, PersonIcon, QrIcon, RefreshIcon } from "../components/Lin
 import { b, bookingError, formatDay, formatMonth, initialLanguage, weekdayInitials } from "./booking-i18n";
 import type { BookingErrorKey, BookingLanguage } from "./booking-i18n";
 import { COUNTRY_DIAL_CODES, validateEmailOrPhone } from "../app/contactInput";
-import { useElderMode } from "../app/useElderMode";
 import { broadcastCustomerChange, CUSTOMER_SYNC_EVENT } from "../features/account/useCustomer";
 
 // The guest's session is the menu's own (the same account, the same phone); the table this phone scanned, if any, for the sign-up bonus.
@@ -215,15 +214,11 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   const latest = mine.find((entry) => entry.phone);
   const recent = useMemo(() => (latest ? { name: latest.name, phone: latest.phone } : null), [latest?.name, latest?.phone]);
 
-  const [elder, toggleElder] = useElderMode();
   return <Sheet id="bookingModal" className="bk-modal" title={booking ? b(language, "myBooking") : b(language, "title")} closeLabel={b(language, "close")} onClose={onClose}>
   <div className="bk-page">
     {info?.restaurantName ? <p className="bk-restaurant">{info.restaurantName}</p> : null}
     <div className="sheet-mode-row">
       {standalone && languages.length > 1 && <div className="bk-languages" role="group" aria-label="Language">{languages.map((code) => <button key={code} type="button" className={language === code ? "active" : ""} onClick={() => setLanguage(code)}>{code.toUpperCase()}</button>)}</div>}
-      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
-        {elder ? `Aa · ${b(language, "standardMode")}` : `Aa · ${b(language, "elderMode")}`}
-      </button>
     </div>
     {notFound && !booking ? <section className="bk-card bk-message" id="bookingNotFound">
       <p>{b(language, "notFound")}</p>
