@@ -60,9 +60,9 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
 
   async function storno(receipt: ApiReceipt) {
     if (busy) return;
-    const reason = await askText({ message: t("stornoReason"), input: {}, danger: true });
-    if (!reason) return;
     setBusy(true);
+    const reason = await askText({ message: t("stornoReason"), input: {}, danger: true });
+    if (!reason) { setBusy(false); return; }
     try {
       await api.stornoReceipt(receipt.id, reason);
       pos.notify(t("stornoDone", { no: receipt.receiptNo }));
@@ -88,8 +88,8 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
   }
   async function closeDay() {
     if (busy) return;
-    if (!(await askConfirm({ message: t("closeConfirm") }))) return;
     setBusy(true);
+    if (!(await askConfirm({ message: t("closeConfirm"), danger: true }))) { setBusy(false); return; }
     try {
       const { closing: done } = await api.closeDay();
       pos.notify(t("closed", { no: done.closingNo }));

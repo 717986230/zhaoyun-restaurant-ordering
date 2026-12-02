@@ -118,7 +118,9 @@ export function DrawerCard({ pos }: { pos: Pos }) {
       <div className="pos-modal-actions">
         <button type="button" onClick={() => setCounting(false)}>{t("cancel")}</button>
         <button type="button" className="pos-primary" data-action="close-drawer" disabled={busy || (!byNotes && total.trim() === "")} onClick={async () => {
-          if (difference !== 0 && !(await askConfirm({ message: t("drawerConfirmDifference", { amount: `${difference > 0 ? "+" : ""}${money(difference)}` }), danger: true }))) return;
+          if (busy) return;
+          setBusy(true);
+          if (difference !== 0 && !(await askConfirm({ message: t("drawerConfirmDifference", { amount: `${difference > 0 ? "+" : ""}${money(difference)}` }), danger: true }))) { setBusy(false); return; }
           void act(async () => {
             await api.closeDrawer({
               ...(byNotes ? { counts: Object.fromEntries(DENOMINATIONS.flatMap((cents) => (Number(counts[cents]) > 0 ? [[String(cents), Math.floor(Number(counts[cents]))]] : []))) } : { amount: counted / 100 }),

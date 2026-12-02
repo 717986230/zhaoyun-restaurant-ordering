@@ -30,6 +30,14 @@ describe("POS in-page confirm", () => {
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     await expect(result).resolves.toBeNull();
   });
+  it("a danger question puts the focus on Cancel, a plain one on confirm", () => {
+    host();
+    act(() => { void askConfirm({ message: "丢弃？", danger: true }); });
+    expect(document.activeElement?.textContent).toBe("取消");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    act(() => { void askConfirm({ message: "继续？" }); });
+    expect(document.activeElement?.textContent).toBe("确定");
+  });
   it("queues two questions in order", async () => {
     host();
     let a: Promise<boolean> | undefined; let b: Promise<boolean> | undefined;

@@ -100,6 +100,7 @@ export function App() {
   const [lastReceipt, setLastReceipt] = useState<{ id: string; no: string } | null>(null);
   const listeners = useRef(new Set<LiveListener>());
   const unsentRef = useRef(false);
+  const swipeAsking = useRef(false);
   const setUnsent = useCallback((dirty: boolean) => { unsentRef.current = dirty; }, []);
   const t = translator(language);
   const unpair = useCallback(() => {
@@ -258,7 +259,10 @@ export function App() {
         else if (screen.name === "order") {
           const back = () => { unsentRef.current = false; setScreen({ name: "floor" }); };
           if (!unsentRef.current) back();
-          else void askConfirm({ message: t("leaveUnsent") }).then((ok) => { if (ok) back(); });
+          else if (!swipeAsking.current) {
+            swipeAsking.current = true;
+            void askConfirm({ message: t("leaveUnsent"), danger: true }).then((ok) => { swipeAsking.current = false; if (ok) back(); });
+          }
         } else {
           setScreen({ name: "floor" });
         }

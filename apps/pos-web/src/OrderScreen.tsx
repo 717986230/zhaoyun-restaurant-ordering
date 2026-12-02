@@ -337,7 +337,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     }
     const proceed = () => { pos.setUnsent(false); go(next); };
     if (!cart.length) proceed();
-    else void askConfirm({ message: t("leaveUnsent") }).then((ok) => { if (ok) proceed(); });
+    else void askConfirm({ message: t("leaveUnsent"), danger: true }).then((ok) => { if (ok) proceed(); });
   };
   async function printBill() {
     try { await api.printBill(table); pos.notify(t("billPrinted")); } catch (error) { pos.failed(error); }
