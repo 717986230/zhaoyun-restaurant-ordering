@@ -210,6 +210,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   const [elder, toggleElder] = useElderMode();
   return <Sheet id="bookingModal" className="bk-modal" title={booking ? b(language, "myBooking") : b(language, "title")} closeLabel={b(language, "close")} onClose={onClose}>
   <div className="bk-page">
+    {info?.restaurantName ? <p className="bk-restaurant">{info.restaurantName}</p> : null}
     <div className="sheet-mode-row">
       {standalone && languages.length > 1 && <div className="bk-languages" role="group" aria-label="Language">{languages.map((code) => <button key={code} type="button" className={language === code ? "active" : ""} onClick={() => setLanguage(code)}>{code.toUpperCase()}</button>)}</div>}
       <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
@@ -598,6 +599,7 @@ function BookingCalendar({ language, value, onPick, bookable, today, lastDate }:
           onClick={() => onPick(date)}>{day}</button>;
       })}
     </div>
+    <p className="bk-cal-foot">{b(language, "bookUntil", { date: formatDay(language, lastDate, { weekday: "short", day: "numeric", month: "long" }) })} · {b(language, "pastDay")}</p>
   </div>;
 }
 
@@ -782,7 +784,6 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       <div className="bk-party-bar">
         <label className="bk-party-label" htmlFor="bookingParty">
           <span>{b(language, "party")}</span>
-          <small>{b(language, "partyOf", { n: party })}</small>
         </label>
         <div className="bk-party-stepper">
           <button type="button" className="bk-party-btn" aria-label="-" disabled={party <= 1}
@@ -802,6 +803,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
         {[2, 4, 6, 8].filter((n) => n <= info.maxParty).map((n) => <button key={n} type="button" className={party === n ? "active" : ""} aria-pressed={party === n}
           onClick={() => { setParty(n); setPartyText(String(n)); }}>{b(language, "partyOf", { n })}</button>)}
       </div>}
+      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst">{b(language, "signInFirst")} <button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
       <div className="bk-times">
         <p className="bk-times-label">{b(language, "time")}</p>
