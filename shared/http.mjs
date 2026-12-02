@@ -1678,7 +1678,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const settings = await store.getSettings();
           return (await sendMail({ to: value.to.trim(), ...testMessage({ language: value.language, restaurant: settings.restaurantName }) }))
             ? json({ sent: true })
-            : json({ error: "The email could not be sent — check the Brevo key, the sender and the authorised IPs", code: "MAIL_FAILED" }, 502);
+            : json({ error: `The email could not be sent — check the Brevo key, the sender and the authorised IPs${sendMail.lastFailure ? ` (Brevo ${sendMail.lastFailure.status}: ${sendMail.lastFailure.detail})` : ""}`, code: "MAIL_FAILED" }, 502);
         }
         if (path.length === 4 && path[3] === "outbox" && method === "GET") {
           if (mail?.provider !== "outbox") return fail("Not found", 404);

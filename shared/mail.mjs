@@ -272,7 +272,8 @@ export function reminderMessage(reservation, { language = "de", restaurant = "" 
  * it could not; never throws.
  */
 export function createMailer({ mail, store, send = (...args) => fetch(...args) }) {
-  return async function sendMail(message) {
+  const sendMail = async function sendMail(message) {
+    sendMail.lastFailure = null;
     if (!mail) return false;
     if (mail.provider === "outbox") {
       await store.customers.recordOutbox(message);
@@ -282,12 +283,18 @@ export function createMailer({ mail, store, send = (...args) => fetch(...args) }
     try {
       const response = await send(address, init);
       if (response.ok) return true;
-      console.error(JSON.stringify({ level: "error", msg: "mail not sent", status: response.status, detail: (await response.text()).slice(0, 300) }));
+      const detail = (await response.text()).slice(0, 300);
+      sendMail.lastFailure = { status: response.status, detail };
+      console.error(JSON.stringify({ level: "error", msg: "mail not sent", status: response.status, detail }));
     } catch (error) {
-      console.error(JSON.stringify({ level: "error", msg: "mail not sent", error: String(error?.message ?? error) }));
+      sendMail.lastFailure = { status: 0, detail: String(error?.message ?? error).slice(0, 300) };
+      console.error(JSON.stringify({ level: "error", msg: "mail not sent", error: sendMail.lastFailure.detail }));
     }
     return false;
   };
+  /** Why the last send failed (Brevo's status and message), for the owner's test button only. */
+  sendMail.lastFailure = null;
+  return sendMail;
 }
 
 /** "Your table is ready" for a party on the walk-in waitlist (shared/waitlist.mjs). */
