@@ -3,7 +3,9 @@ import type { CSSProperties, FormEvent } from "react";
 import { ALLERGENS } from "../../../../../src/allergens.js";
 import { TAG_COLORS } from "../../../../../src/tag-colors.js";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product, ProductMedia, VatPercent } from "@zhaoyun/domain";
-import { defaultCategoryLabel, matchesTextOrPinyin } from "@zhaoyun/domain";
+import { matchesTextOrPinyin } from "@zhaoyun/domain";
+import type { NavLabels } from "@zhaoyun/contracts";
+import { categoryName, categoryNames, matchCategory } from "./categoryName";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import type { ProductFilter } from "../../app/types";
 import { formatMoney, useI18n } from "../../app/i18n";
@@ -28,6 +30,8 @@ interface Props {
   onDuplicate: (id: string) => Promise<void>;
   /** The dishes on the promotions page. */
   featuredIds: string[];
+  /** The shop's own category names from Settings, shown ahead of the built-in translation. */
+  navLabels?: NavLabels | undefined;
   onToggleFeatured: (id: string, on: boolean) => void;
 }
 
@@ -123,7 +127,7 @@ function readBundleItems(form: FormData): BundleItem[] {
  * possible, typed once under "+ New category"; the server normalises its
  * name, so "ramen" and "RAMEN" do not become two tabs.
  */
-function CategoryField({ products, current }: { products: Product[]; current: string | null }) {
+function CategoryField({ products, current, navLabels }: { products: Product[]; current: string | null; navLabels?: NavLabels | undefined }) {
   const { t, language } = useI18n();
   const NEW = "__new__";
   // The categories as the menu shows them: first appearance wins, so the list
@@ -138,12 +142,12 @@ function CategoryField({ products, current }: { products: Product[]; current: st
     // What the server will file it under, so a merge is known before it is
     // sent: "ramen" joins RAMEN, and ALLE is the all-dishes page, not a name.
     const key = typed.trim().replace(/\s+/g, " ").toUpperCase();
-    const existing = key && categories.includes(key) ? key : null;
+    const existing = matchCategory(typed, categories, navLabels);
     return <label><span>{t("fieldCategory")}</span>
       <input name="category" required autoFocus placeholder="RAMEN" value={typed} onChange={(event) => setTyped(event.target.value.toUpperCase())} />
       {existing && (
         <small className="settings-hint">
-          {t("categoryMergeHint", { category: existing })}
+          {t("categoryMergeHint", { category: categoryName(existing, language, navLabels) })}
         </small>
       )}
       {key === "ALLE" && (
@@ -155,7 +159,7 @@ function CategoryField({ products, current }: { products: Product[]; current: st
   return <label><span>{t("fieldCategory")}</span>
     <select name="category" required value={choice} onChange={(event) => setChoice(event.target.value)}>
       <option value="" disabled>{t("categoryChoose")}</option>
-      {categories.map((category) => <option key={category} value={category}>{defaultCategoryLabel(category, language)}</option>)}
+      {categories.map((category) => <option key={category} value={category}>{categoryName(category, language, navLabels)}</option>)}
       <option value={NEW}>{t("categoryNew")}</option>
     </select>
   </label>;
@@ -406,7 +410,7 @@ export function CatalogPanel(props: Props) {
   const queryNeedle = catalogQuery.trim().toLowerCase();
   const rows = props.products.filter((product) => (props.filter === "all"
     || (props.filter === "sets" ? Boolean(product.bundleItems?.length) : props.filter === "nophoto" ? missingPhoto(product) : product.kind === props.filter))
-    && matchesTextOrPinyin(queryNeedle, [product.sku, product.category, product.names.zh, product.names.de, product.names.en]));
+    && matchesTextOrPinyin(queryNeedle, [product.sku, ...categoryNames(product.category, props.navLabels), product.names.zh, product.names.de, product.names.en]));
   const kindLabels: Record<Product["kind"], string> = { food: t("kindFood"), drink: t("kindDrink"), sushi: t("kindSushi") };
   const stationOptions: Array<[AdminProductInput["printStation"], string]> = [
     ["kitchen", t("stationKitchen")], ["bar", t("stationBar")], ["sushi", t("stationSushi")], ["front", t("stationFront")]
@@ -563,7 +567,7 @@ export function CatalogPanel(props: Props) {
           {[["10", t("vatFood")], ["13", "13%"], ["20", t("vatDrink")]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
       </div>
-      <CategoryField products={props.products} current={product?.category ?? null} />
+      <CategoryField products={props.products} current={product?.category ?? null} navLabels={props.navLabels} />
       
       <label><span>{t("fieldDescription")}</span><textarea name="description" rows={3} defaultValue={product?.description ?? ""} /></label>
       <fieldset className="allergen-picker"><legend>{t("fieldAllergens")}</legend>{ALLERGENS.map((allergen) => <label key={allergen.code}><input type="checkbox" name="allergens" value={allergen.code} defaultChecked={product?.allergens.includes(allergen.code) ?? false} /><span><b>{allergen.code}</b> {language === "zh" ? allergen.zh : allergen.de}</span></label>)}</fieldset>
@@ -626,7 +630,7 @@ export function CatalogPanel(props: Props) {
           onDragEnd={() => setDragIndex(null)}>
           <span className="sort-handle" aria-hidden="true" title={t("sortDrag")}>⣿</span>
           <ProductThumb product={dish} byId={productIndex} mediaUrl={props.mediaUrl} />
-          <span className="product-copy"><b>{nameIn(dish, language)}</b><small>{dish.sku} · {defaultCategoryLabel(dish.category, language)}</small></span>
+          <span className="product-copy"><b>{nameIn(dish, language)}</b><small>{dish.sku} · {categoryName(dish.category, language, props.navLabels)}</small></span>
           <span className="sort-moves">
             <button type="button" className="icon-action" disabled={index === 0} onClick={() => moveDish(index, -1)} aria-label={t("sortUp")} title={t("sortUp")}>↑</button>
             <button type="button" className="icon-action" disabled={index === order.length - 1} onClick={() => moveDish(index, 1)} aria-label={t("sortDown")} title={t("sortDown")}>↓</button>
@@ -661,7 +665,7 @@ export function CatalogPanel(props: Props) {
       </div>}
       <div className="product-list">{rows.length ? rows.map((row) => {
         const picked = selected.has(row.id);
-        return <button className={`product-row ${product?.id === row.id ? "selected" : ""} ${batchMode ? "batch-row" : ""} ${picked ? "batch-picked" : ""}`} key={row.id} aria-pressed={batchMode ? picked : undefined} onClick={() => batchMode ? toggleSelect(row.id) : open(row)}>{batchMode && <span className="batch-check" aria-hidden="true">{picked ? "☑" : "☐"}</span>}<ProductThumb product={row} byId={productIndex} mediaUrl={props.mediaUrl} /><span className="product-copy"><b title={nameIn(row, language)}>{props.featuredIds.includes(row.id) && <em className="feature-mark" title={t("featuredOn")}>✦</em>}{nameIn(row, language)}{!row.published && <em className="draft-mark">{t("draft")}</em>}{row.leftToday === 0 && <em className="draft-mark">{t("stockOutToday")}</em>}{row.leftToday ? <em className="draft-mark">{t("stockLeftToday", { n: row.leftToday })}</em> : null}</b><small>{row.sku} · {defaultCategoryLabel(row.category, language)}{row.modifiers?.length ? ` · ${t("modifierCount", { count: row.modifiers.length })}` : ""}{row.bundleItems?.length ? ` · ${t("bundleCount", { count: row.bundleItems.length })}` : ""}</small></span><span className="product-kind">{kindLabels[row.kind]}</span><span className={`vat-badge vat-${row.bundleItems?.length ? "set" : row.vatPercent}`} title={t("fieldVat")}>{row.bundleItems?.length ? t("vatSplitShort") : `${row.vatPercent}%`}</span><strong>{formatMoney(row.priceCents, language)}</strong><i className={row.published && row.available ? "live" : ""} /></button>;
+        return <button className={`product-row ${product?.id === row.id ? "selected" : ""} ${batchMode ? "batch-row" : ""} ${picked ? "batch-picked" : ""}`} key={row.id} aria-pressed={batchMode ? picked : undefined} onClick={() => batchMode ? toggleSelect(row.id) : open(row)}>{batchMode && <span className="batch-check" aria-hidden="true">{picked ? "☑" : "☐"}</span>}<ProductThumb product={row} byId={productIndex} mediaUrl={props.mediaUrl} /><span className="product-copy"><b title={nameIn(row, language)}>{props.featuredIds.includes(row.id) && <em className="feature-mark" title={t("featuredOn")}>✦</em>}{nameIn(row, language)}{!row.published && <em className="draft-mark">{t("draft")}</em>}{row.leftToday === 0 && <em className="draft-mark">{t("stockOutToday")}</em>}{row.leftToday ? <em className="draft-mark">{t("stockLeftToday", { n: row.leftToday })}</em> : null}</b><small>{row.sku} · {categoryName(row.category, language, props.navLabels)}{row.modifiers?.length ? ` · ${t("modifierCount", { count: row.modifiers.length })}` : ""}{row.bundleItems?.length ? ` · ${t("bundleCount", { count: row.bundleItems.length })}` : ""}</small></span><span className="product-kind">{kindLabels[row.kind]}</span><span className={`vat-badge vat-${row.bundleItems?.length ? "set" : row.vatPercent}`} title={t("fieldVat")}>{row.bundleItems?.length ? t("vatSplitShort") : `${row.vatPercent}%`}</span><strong>{formatMoney(row.priceCents, language)}</strong><i className={row.published && row.available ? "live" : ""} /></button>;
       }) : <div className="admin-empty">{t("catalogEmpty")}</div>}</div>
       </>}
     </section>
