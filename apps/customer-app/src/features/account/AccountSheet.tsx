@@ -14,7 +14,6 @@ import type { CustomerDispatch, CustomerState } from "../../app/model";
 import type { OrderingState } from "../../app/ordering";
 import { Sheet } from "../../components/Sheet";
 import { COUNTRY_DIAL_CODES, validateEmailOnly, validateMobileOnly } from "../../app/contactInput";
-import { useElderMode } from "../../app/useElderMode";
 import type { CustomerAccount } from "./useCustomer";
 import { MemberBadge } from "./MemberBadge";
 import { useTierEntry } from "./useTierEntry";
@@ -170,7 +169,6 @@ function ContactFields({
 }
 
 function SignInForm({ language, account, restaurantName, signupPoints, emailVerification }: { language: Language; account: CustomerAccount; restaurantName: string; signupPoints: number; emailVerification?: boolean | undefined }) {
-  const [elder, toggleElder] = useElderMode();
   const [mode, setMode] = useState<"sign-in" | "register">("sign-in");
   const [dialCode, setDialCode] = useState("43");
   const [phone, setPhone] = useState("");
@@ -239,11 +237,6 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
   }
 
   return <><form className="guest-form" noValidate onSubmit={submit}>
-    <div className="sheet-mode-row">
-      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
-        {elder ? `Aa · ${g(language, "standardMode")}` : `Aa · ${g(language, "elderMode")}`}
-      </button>
-    </div>
     <p className="sheet-lead">{g(language, "signInLead")}</p>
     {/* What signing up brings. */}
     {signupPoints > 0 ? <p className="signup-bonus" id="signupBonusHint">{g(language, emailVerification ? "signupBonusHintVerify" : "signupBonusHint", { n: signupPoints })}</p> : null}
@@ -290,7 +283,6 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
 
 function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, ordering, restaurantName, signupPoints, emailVerification }: Props) {
   const language = state.language;
-  const [elder, toggleElder] = useElderMode();
   const customer = account.customer!;
   const byId = new Map(products.map((product) => [product.id, product]));
   const rewards = (loyalty?.rewards ?? []).flatMap((reward) => {
@@ -345,11 +337,8 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     dispatch({ type: "sheet", sheet: "cart" });
   }
 
-  const [showQr, setShowQr] = useState(() => elder);
+  const [showQr, setShowQr] = useState(false);
   const [qrSrc, setQrSrc] = useState("");
-  useEffect(() => {
-    if (elder) setShowQr(true);
-  }, [elder]);
   useEffect(() => {
     setQrSrc("");
     if (!showQr) return;
@@ -375,11 +364,6 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     className={`guest-account${visual ? " member-themed" : ""}${visual?.skin ? ` tier-skin-${visual.skin}` : ""}${entering ? " tier-entering" : ""}`}
     data-tier-theme={visual?.theme}
   >
-    <div className="sheet-mode-row">
-      <button type="button" className={`elder-pill ${elder ? "on" : ""}`} aria-pressed={elder} onClick={toggleElder}>
-        {elder ? `Aa · ${g(language, "standardMode")}` : `Aa · ${g(language, "elderMode")}`}
-      </button>
-    </div>
     <div className={`guest-card member-hero${visual ? " member-crest" : ""}`} data-tier-theme={visual?.theme}>
       <div className="member-hero-top">
         {visual && <div className="member-crest-art">

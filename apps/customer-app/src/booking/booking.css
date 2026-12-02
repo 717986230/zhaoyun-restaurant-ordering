@@ -1739,81 +1739,6 @@ html.bk-root body {
   font-weight: 600;
 }
 
-/* ── Elder / Senior Booking Mode ────────────────────────────────────────── */
-html[data-elder="true"] .bk-card {
-  padding: 18px;
-  gap: 14px;
-}
-
-html[data-elder="true"] .bk-card h2,
-html[data-elder="true"] .bk-party-label span {
-  font-size: 20px;
-}
-
-html[data-elder="true"] .bk-party-btn,
-html[data-elder="true"] .bk-primary,
-html[data-elder="true"] .bk-secondary,
-html[data-elder="true"] .bk-danger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  min-height: 56px;
-  font-size: 18px;
-  line-height: 1.25;
-}
-
-html[data-elder="true"] .bk-party-presets button,
-html[data-elder="true"] .bk-cal-day,
-html[data-elder="true"] .bk-tabs button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  min-height: 48px;
-  font-size: 17px;
-  line-height: 1.2;
-}
-
-html[data-elder="true"] .bk-slots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  gap: 10px;
-}
-
-html[data-elder="true"] .bk-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  min-height: 56px;
-  font-size: 18px;
-}
-
-/* Only the long fine print goes; the way back from a forgotten password and
-   the notes field (allergies, a baby chair) stay, in the larger type. */
-html[data-elder="true"] .bk-note {
-  display: none;
-}
-
-html[data-elder="true"] .bk-privacy {
-  font-size: 16px;
-  line-height: 1.5;
-}
-
-html[data-elder="true"] .bk-field input,
-html[data-elder="true"] .bk-field textarea {
-  min-height: 54px;
-  font-size: 18px;
-}
-
-html[data-elder="true"] .bk-error,
-html[data-elder="true"] .bk-field-error {
-  font-size: 16px;
-  font-weight: 600;
-}
-
 @media (max-width: 390px) {
   .bk-page {
     padding-left: max(12px, env(safe-area-inset-left));
@@ -1867,8 +1792,4 @@ html[data-elder="true"] .bk-field-error {
 .bk-check input {
   width: 20px;
   height: 20px;
-}
-
-html[data-elder="true"] .bk-check {
-  font-size: 18px;
 }

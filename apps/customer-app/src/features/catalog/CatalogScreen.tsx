@@ -20,7 +20,6 @@ import { g } from "../../app/guest-i18n";
 import type { OrderingState } from "../../app/ordering";
 import { cartKey } from "../../app/cart";
 import type { CartSummary } from "../../app/cart";
-import { useElderMode } from "../../app/useElderMode";
 import type { CustomerAccount } from "../account/useCustomer";
 
 interface Props {
@@ -621,7 +620,6 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories.join("|"), state.category, dispatch]);
 
-  const [elder, toggleElder] = useElderMode();
   const stackRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLElement>(null);
@@ -753,13 +751,9 @@ export function CatalogScreen({ state, dispatch, products, catalog = products, l
       <input id="searchInput" value={state.query} onChange={(event) => dispatch({ type: "query", query: event.target.value })} placeholder={t(state.language, "searchPlaceholder")} autoFocus={state.searchOpen} />
       <button id="clearSearch" onClick={() => dispatch({ type: "query", query: "" })}>{t(state.language, "clear")}</button>
     </div>
-    <div className="chips-row">
-      <nav id="chips" ref={chipsRef} className="chips">
-        {categories.map((category) => <button key={category} className={`chip ${category === FEATURED_PAGE ? "chip-featured" : ""} ${category === SETS_PAGE ? "chip-sets" : ""} ${state.category === category ? "on" : ""}`} aria-pressed={state.category === category} onClick={() => turnTo(category)}>{pageName(category)}</button>)}
-      </nav>
-      {/* Large text: one more control on the categories' row — "Aa" with its word, set off from the categories, at the row's end. The name is fixed ("Large text"); on/off is aria-pressed's to say. */}
-      <button type="button" id="elderToggle" className={`elder-pill elder-pill-compact ${elder ? "on" : ""}`} aria-pressed={elder} aria-label={t(state.language, "elderMode")} title={elder ? t(state.language, "standardMode") : t(state.language, "elderMode")} onClick={toggleElder}><span aria-hidden="true">Aa</span> <small aria-hidden="true">{t(state.language, "elderShort")}</small></button>
-    </div>
+    <nav id="chips" ref={chipsRef} className="chips">
+      {categories.map((category) => <button key={category} className={`chip ${category === FEATURED_PAGE ? "chip-featured" : ""} ${category === SETS_PAGE ? "chip-sets" : ""} ${state.category === category ? "on" : ""}`} aria-pressed={state.category === category} onClick={() => turnTo(category)}>{pageName(category)}</button>)}
+    </nav>
     <div className="festive-garland" aria-hidden="true" />
     {/* Behind an open dish the list only shows through, dimmed: out of reach of taps, the keyboard and screen readers. */}
     <div id="stack" ref={stackRef} className="stack" inert={Boolean(activeProduct)}>
