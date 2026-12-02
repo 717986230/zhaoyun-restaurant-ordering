@@ -5423,7 +5423,7 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 }
 
 .elder-pill.elder-pill-compact small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
