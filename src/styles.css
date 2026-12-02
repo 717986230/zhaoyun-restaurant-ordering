@@ -5193,6 +5193,11 @@ button:focus-visible,
   cursor: pointer;
 }
 
+/* Never over a dish card, a sheet or a dialog: it would sit on their buttons. */
+body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
+  display: none;
+}
+
 /* 公告弹窗 — the restaurant's notice, centred over a frosted scrim when the
    menu opens. A floating card, lit from above like the promotions page, with
    a hairline flourish; its text is the owner's, shown once per guest. */
