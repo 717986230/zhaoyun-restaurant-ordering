@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError } from "@zhaoyun/api-client";
 import { isCommonPassword, PASSWORD_MIN } from "../../../../shared/password-rules.mjs";
 
 export interface ForgotLabels {
   link: string; title: string; email: string; send: string; sent: string; code: string; password: string; save: string; done: string;
-  off: string; wrong: string; expired: string; wait: string; short: string; common: string; failed: string; back: string;
+  off: string; wrong: string; expired: string; resend: string; resendIn: string; wait: string; short: string; common: string; failed: string; back: string;
 }
 
 interface Api {
-  requestPasswordReset(email: string, language?: string): Promise<unknown>;
+  requestPasswordReset(email: string, language?: string): Promise<{ retryAfter?: number } | unknown>;
   confirmPasswordReset(command: { email: string; code: string; password: string }): Promise<unknown>;
 }
 
@@ -27,13 +27,19 @@ export function ForgotPassword({ api, labels, language, initialEmail = "", onDon
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => setWait((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
   const [error, setError] = useState("");
 
   const explain = (failure: unknown) => {
     if (failure instanceof ApiError) {
       if (failure.code === "RESET_OFF") return labels.off;
-      if (failure.code === "WRONG_CODE") return labels.wrong;
-      if (failure.code === "CODE_EXPIRED") return labels.expired;
+      // One answer for a wrong, spent or expired code: the server does not say which, nor who has an account.
+      if (failure.code === "CODE_INVALID" || failure.code === "WRONG_CODE" || failure.code === "CODE_EXPIRED") return labels.expired;
       if (failure.status === 429) return labels.wait;
     }
     return labels.failed;
@@ -46,9 +52,10 @@ export function ForgotPassword({ api, labels, language, initialEmail = "", onDon
     setBusy(true);
     setError("");
     try {
-      await api.requestPasswordReset(email.trim(), language);
+      const answer = await api.requestPasswordReset(email.trim(), language) as { retryAfter?: number } | undefined;
       setStep("code");
       setMessage(labels.sent);
+      setWait(Math.max(0, Math.min(Number(answer?.retryAfter ?? 60), 300)));
     } catch (failure) {
       setError(explain(failure));
     } finally {
@@ -99,6 +106,7 @@ export function ForgotPassword({ api, labels, language, initialEmail = "", onDon
             <button type="button" onClick={() => { setStep("email"); setError(""); }}>{labels.back}</button>
             <button type="submit" className="primary" disabled={busy || code.length !== 6 || !password}>{busy ? "…" : labels.save}</button>
           </div>
+          <button type="button" className="forgot-resend" disabled={busy || wait > 0} onClick={() => void send({ preventDefault() {}, stopPropagation() {} } as unknown as FormEvent)}>{wait > 0 ? labels.resendIn.replace("{n}", String(wait)) : labels.resend}</button>
         </form>}
   </div>;
 }

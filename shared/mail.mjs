@@ -185,7 +185,7 @@ function escapeHtml(text) {
 
 /** The code's email, in the guest's language (German by default: the restaurant is in Austria). */
 export function codeMessage(code, { language = "de", restaurant = "", minutes = 10 } = {}) {
-  const copy = COPY[language] ?? COPY.de;
+  const copy = COPY[["zh", "de", "en"].includes(language) ? language : "de"];
   const values = { restaurant: restaurant || "Restaurant", code, minutes };
   const lead = fill(copy.lead, values);
   const expires = fill(copy.expires, values);
@@ -198,7 +198,7 @@ export function codeMessage(code, { language = "de", restaurant = "", minutes = 
 
 /** The code a guest who forgot their password asks for (shared/customer-store.mjs issueResetCode). */
 export function passwordCodeMessage(code, { language = "de", restaurant = "", minutes = 10 } = {}) {
-  const copy = COPY[language] ?? COPY.de;
+  const copy = COPY[["zh", "de", "en"].includes(language) ? language : "de"];
   const values = { restaurant: restaurant || "Restaurant", code, minutes };
   const lead = fill(copy.pwLead, values);
   const expires = fill(copy.pwExpires, values);

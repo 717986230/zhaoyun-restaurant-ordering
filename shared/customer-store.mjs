@@ -731,13 +731,15 @@ export function createCustomerStore(
       key = "";
     }
     const row = key ? await findByContactKey(key) : null;
-    const expired = () =>
+    // One answer for every way the code can fail — no such account, no code asked for, wrong, spent, expired —
+    // and no count of tries left, so the page never says whether an address has an account.
+    const invalid = () =>
       coded(
-        "This code has expired — please ask for a new one",
-        "CODE_EXPIRED",
+        "That code is wrong or has expired — please ask for a new one",
+        "CODE_INVALID",
         400,
       );
-    if (!row || isPhoneLogin(row.email)) throw expired();
+    if (!row || isPhoneLogin(row.email)) throw invalid();
     const code = String(codeInput ?? "").replace(/\s/g, "");
     const open = await driver.first(
       OPEN_EMAIL_CODE_SQL,
@@ -750,19 +752,13 @@ export function createCustomerStore(
       Date.parse(open.expires_at) <= Date.now() ||
       open.attempts >= EMAIL_CODE_ATTEMPTS
     )
-      throw expired();
+      throw invalid();
     if (
       !/^\d{6}$/.test(code) ||
       (await emailCodeHash(row.id, RESET_MARK + code)) !== open.code_hash
     ) {
       await driver.run(COUNT_EMAIL_CODE_ATTEMPT_SQL, tenantId, open.id);
-      const left = EMAIL_CODE_ATTEMPTS - open.attempts - 1;
-      throw coded(
-        left > 0 ? "Wrong code" : "Wrong code — please ask for a new one",
-        left > 0 ? "WRONG_CODE" : "CODE_EXPIRED",
-        400,
-        { attemptsLeft: Math.max(left, 0) },
-      );
+      throw invalid();
     }
     const at = now();
     await driver.batch([

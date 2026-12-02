@@ -6,7 +6,7 @@ import type { ForgotLabels } from "./ForgotPassword";
 
 afterEach(cleanup);
 
-const labels: ForgotLabels = { link: "忘记密码？", title: "重设", email: "邮箱", send: "发送", sent: "已发出", code: "验证码", password: "新密码", save: "保存", done: "完成", off: "到前台", wrong: "码不对", expired: "过期", wait: "太频繁", short: "太短", common: "太常见", failed: "失败", back: "返回" };
+const labels: ForgotLabels = { link: "忘记密码？", title: "重设", email: "邮箱", send: "发送", sent: "已发出", code: "验证码", password: "新密码", save: "保存", done: "完成", off: "到前台", wrong: "码不对", expired: "过期", resend: "重发", resendIn: "{n} 秒后重发", wait: "太频繁", short: "太短", common: "太常见", failed: "失败", back: "返回" };
 
 describe("forgot password", () => {
   it("asks for the code, then sets the new password and tells the page", async () => {

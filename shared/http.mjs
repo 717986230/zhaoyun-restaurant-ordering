@@ -592,7 +592,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const issued = await customers.issueResetCode(value.email);
           if (issued) {
             const settings = await store.getSettings();
-            await sendMail({ to: issued.email, ...passwordCodeMessage(issued.code, { language: value.language, restaurant: settings.restaurantName, minutes: EMAIL_CODE_TTL_MS / 60_000 }) });
+            // Sent after the answer: an address with an account must not take longer to answer than one without.
+            defer(sendMail({ to: issued.email, ...passwordCodeMessage(issued.code, { language: value.language, restaurant: settings.restaurantName, minutes: EMAIL_CODE_TTL_MS / 60_000 }) }).catch(() => false));
           }
         } catch (error) {
           return coded(error);
@@ -604,9 +605,19 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         if (throttle.denied) return throttle.denied;
         const { value, invalid } = await body(request, PasswordResetConfirmBody);
         if (invalid) return invalid;
+        // Guessing the six digits: counted by device and by address, in the database, like a password.
+        const budget = await guessBudget(ctx, "reset", value.email);
+        if (budget.denied) return budget.denied;
         try {
-          return json(await customers.confirmPasswordReset(value));
+          const done = await customers.confirmPasswordReset(value);
+          throttle.pass();
+          await budget.pass();
+          return json(done);
         } catch (error) {
+          if (error?.code === "CODE_INVALID") {
+            throttle.fail();
+            await budget.fail();
+          }
           return coded(error);
         }
       }

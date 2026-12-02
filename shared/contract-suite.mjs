@@ -2544,7 +2544,8 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const outbox = async () => (await call("GET", "/api/admin/mail/outbox?limit=50", { admin: true })).json.messages.filter((entry) => entry.to === email && /\b\d{6}\b/.test(entry.text));
       // Unknown and known addresses are answered alike.
       const unknown = await call("POST", "/api/customer/password-reset", { body: { email: `nobody-${Date.now().toString(36)}@example.com` } });
-      const known = await call("POST", "/api/customer/password-reset", { body: { email, language: "zh" } });
+      // A language nobody offered ("valueOf" is a property of every object) must not break the mail.
+      const known = await call("POST", "/api/customer/password-reset", { body: { email, language: "valueOf" } });
       assert.deepEqual([unknown.status, known.status], [202, 202]);
       assert.deepEqual(Object.keys(unknown.json).sort(), Object.keys(known.json).sort());
       const mails = await outbox();
@@ -2552,15 +2553,20 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const code = mails[0].text.match(/\b(\d{6})\b/)[1];
       // Wrong code, then the right one.
       const wrong = await call("POST", "/api/customer/password-reset/confirm", { body: { email, code: code === "000000" ? "000001" : "000000", password: "blau7Fenster" } });
-      assert.deepEqual([wrong.status, wrong.json.code], [400, "WRONG_CODE"]);
+      assert.deepEqual([wrong.status, wrong.json.code, wrong.json.attemptsLeft], [400, "CODE_INVALID", undefined]);
+      // Same answer for an address with no account, and no count of tries left.
+      const stranger = await call("POST", "/api/customer/password-reset/confirm", { body: { email: `nobody-${Date.now().toString(36)}@example.com`, code: "123456", password: "blau7Fenster" } });
+      assert.deepEqual([stranger.status, stranger.json.code, stranger.json.error], [400, "CODE_INVALID", wrong.json.error]);
+
       assert.equal((await call("POST", "/api/customer/sign-in", { body: { email, password: "tisch-9-uhr" } })).status, 200, "nothing changed yet");
       const done = await call("POST", "/api/customer/password-reset/confirm", { body: { email, code, password: "blau7Fenster" } });
       assert.equal(done.status, 200, JSON.stringify(done.json));
+      assert.equal(await call("POST", "/api/customer/password-reset/confirm", { body: { email, code, password: "gruen8Fenster" } }).then((r) => r.json.code), "CODE_INVALID", "a code is good once");
       assert.equal((await call("GET", "/api/customer", { customerToken: first.json.token })).status, 401, "the old session ended");
       assert.equal((await call("POST", "/api/customer/sign-in", { body: { email, password: "tisch-9-uhr" } })).status, 401, "the old password is gone");
       assert.equal((await call("POST", "/api/customer/sign-in", { body: { email, password: "blau7Fenster" } })).status, 200);
       // A code is good once.
-      assert.equal((await call("POST", "/api/customer/password-reset/confirm", { body: { email, code, password: "gruen8Fenster" } })).json.code, "CODE_EXPIRED");
+
       // A reset code never proves the address for booking, and a verification code never resets.
     }],
     ["a guest signs up with a mobile number instead of an email: checked to be a mobile, no code, the same account however written", async () => {
