@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isCommonPassword } from "../../../../shared/password-rules.mjs";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
@@ -464,6 +465,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
       setError(check.reason === "EMAIL_FORMAT" ? b(language, "emailInvalid") : check.reason === "NOT_MOBILE" ? b(language, "phoneNotMobile") : b(language, "loginInvalid"));
       return;
     }
+    if (mode === "register" && isCommonPassword(password)) { setError(b(language, "passwordCommon")); return; }
     const resolved = check.ok ? check.value : email.trim();
     setBusy(true);
     setError("");
@@ -497,7 +499,7 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
           <input id="bookingEmailLogin" type="text" required maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={b(language, "contactHint")} value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} />
         </div>
       </label>
-      <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required minLength={mode === "register" ? 6 : 1} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
+      <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required minLength={mode === "register" ? 8 : 1} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
       {mode === "signIn" ? <p className="bk-privacy">{b(language, "forgot")}</p> : null}
       {error ? <p className="bk-error" role="alert">{error}</p> : null}
       <button type="submit" className="bk-secondary" id="bookingSignInSubmit" disabled={busy}>{b(language, mode)}</button>

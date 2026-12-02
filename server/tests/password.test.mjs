@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  assertPassword, hashPassword, PASSWORD_ITERATIONS, verifyPassword, WORKERS_PBKDF2_MAX_ITERATIONS
+  ADMIN_PASSWORD_MIN, assertPassword, hashPassword, PASSWORD_ITERATIONS, verifyPassword, WORKERS_PBKDF2_MAX_ITERATIONS
 } from "../../shared/auth.mjs";
+import { isCommonPassword } from "../../shared/password-rules.mjs";
 
 /**
  * Deployed Workers refuse PBKDF2 above 100,000 iterations; local `wrangler
@@ -25,7 +26,17 @@ test("a stored hash verifies the password it was made from, and nothing else", a
   assert.equal(await verifyPassword("kueche-passwort!", stored), false);
 });
 
-test("eight characters is enough for the console's password, seven is not", () => {
-  assert.equal(assertPassword("12345678"), "12345678");
-  assert.throws(() => assertPassword("1234567"), /at least 8 characters/);
+test("a guest's password is at least eight characters, the console's at least ten", () => {
+  assert.equal(assertPassword("tisch-9-uhr"), "tisch-9-uhr");
+  assert.throws(() => assertPassword("tisch-9"), /at least 8 characters/);
+  assert.equal(assertPassword("kueche-passwort", ADMIN_PASSWORD_MIN), "kueche-passwort");
+  assert.throws(() => assertPassword("kueche-9", ADMIN_PASSWORD_MIN), /at least 10 characters/);
+});
+
+test("the passwords everyone tries first are refused, however long", () => {
+  for (const weak of ["12345678", "Password1", "qwertyui", "11111111", "abcdefgh", "87654321", "aaaaaaaaaaaa"]) {
+    assert.throws(() => assertPassword(weak), /too common/, weak);
+  }
+  for (const fine of ["tisch-9-uhr", "Zhao-Yun-2026", "blau7Fenster"]) assert.equal(assertPassword(fine), fine);
+  assert.equal(isCommonPassword("PASSWORD1"), true, "case does not matter");
 });
