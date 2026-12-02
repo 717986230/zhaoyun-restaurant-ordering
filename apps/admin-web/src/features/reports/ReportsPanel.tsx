@@ -231,8 +231,11 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
         money
       });
       if (outcome.status === "unavailable") { notify?.(t("closingPreviewFailed")); return; }
-      if (outcome.status === "empty") { notify?.(t("closingEmpty")); setClosingTotals(outcome.totals); return; }
-      if (outcome.status === "cancelled") { setClosingTotals(outcome.totals); return; }
+      if (outcome.status !== "closed") {
+        setClosingTotals(outcome.totals);
+        if (outcome.status === "empty") notify?.(t("closingEmpty"));
+        return;
+      }
       notify?.(t("closingDone", { seq: outcome.closingNo }));
       await Promise.all([loadClosingPreview(), load(range[0], range[1])]);
     } catch (error) {
