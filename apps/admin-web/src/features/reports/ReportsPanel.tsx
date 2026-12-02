@@ -142,6 +142,34 @@ export function closingFiguresChanged(shown: Pick<ApiClosingTotals, "grossCents"
   return Boolean(shown) && (fresh.grossCents !== shown!.grossCents || fresh.sales !== shown!.sales || fresh.stornos !== shown!.stornos);
 }
 
+type ClosingOutcome =
+  | { status: "unavailable" }
+  | { status: "empty" | "cancelled"; totals: ApiClosingTotals }
+  | { status: "closed"; closingNo: number };
+
+/**
+ * The day-closing steps, apart from the screen: fetch today's figures (no box
+ * if they cannot be fetched — a closing is irreversible, never confirm blind),
+ * ask with those figures, then close. The caller guards against a second run.
+ */
+export async function closeDayFlow(deps: {
+  shown: ApiClosingTotals | null;
+  preview: () => Promise<ApiClosingTotals>;
+  ask: (request: { message: string; details: string[]; confirmLabel: string; danger: boolean }) => Promise<boolean>;
+  closeDay: () => Promise<{ closing: { closingNo: number } }>;
+  text: (key: string, values?: Record<string, string | number>) => string;
+  money: (cents: number) => string;
+}): Promise<ClosingOutcome> {
+  let fresh: ApiClosingTotals;
+  try { fresh = await deps.preview(); } catch { return { status: "unavailable" }; }
+  if (fresh.sales === 0 && fresh.stornos === 0) return { status: "empty", totals: fresh };
+  const details = [deps.text("closingConfirmDetails", { amount: deps.money(fresh.grossCents), sales: fresh.sales, stornos: fresh.stornos })];
+  if (closingFiguresChanged(deps.shown, fresh)) details.unshift(deps.text("closingFiguresUpdated"));
+  const ok = await deps.ask({ message: deps.text("closingConfirm"), details, confirmLabel: deps.text("closingCloseAction"), danger: true });
+  if (!ok) return { status: "cancelled", totals: fresh };
+  return { status: "closed", closingNo: (await deps.closeDay()).closing.closingNo };
+}
+
 export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
   const { t, language } = useI18n();
   const [range, setRange] = useState<[string, string]>(() => rangeOf("today", timeZone));
@@ -186,28 +214,31 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
   useEffect(() => { void load(range[0], range[1]); }, [load, range]);
   useEffect(() => { void loadClosingPreview(); }, [loadClosingPreview]);
 
+  const closingRun = useRef(false);
   async function runClosing() {
-    // The figures in the box must be today's, not those from when the page opened.
-    let totals = closingTotals;
-    let changed = false;
-    try {
-      const fresh = (await api.closingPreview()).totals;
-      changed = closingFiguresChanged(closingTotals, fresh);
-      totals = fresh;
-      setClosingTotals(fresh);
-    } catch { /* keep what the page shows */ }
-    if (totals && totals.sales === 0 && totals.stornos === 0) { notify?.(t("closingEmpty")); return; }
-    const details = totals ? [t("closingConfirmDetails", { amount: money(totals.grossCents), sales: totals.sales, stornos: totals.stornos })] : [];
-    if (changed) details.unshift(t("closingFiguresUpdated"));
-    if (!await askConfirm({ message: t("closingConfirm"), details, confirmLabel: t("closingCloseAction"), danger: true })) return;
+    // One run at a time, from the first tap to the last step: a second tap while
+    // the figures are fetched or the box is open must not queue another box.
+    if (closingRun.current) return;
+    closingRun.current = true;
     setClosingBusy(true);
     try {
-      const { closing } = await api.closeDay();
-      notify?.(t("closingDone", { seq: closing.closingNo }));
+      const outcome = await closeDayFlow({
+        shown: closingTotals,
+        preview: async () => (await api.closingPreview()).totals,
+        ask: askConfirm,
+        closeDay: () => api.closeDay(),
+        text: (key, values) => t(key as CopyKey, values),
+        money
+      });
+      if (outcome.status === "unavailable") { notify?.(t("closingPreviewFailed")); return; }
+      if (outcome.status === "empty") { notify?.(t("closingEmpty")); setClosingTotals(outcome.totals); return; }
+      if (outcome.status === "cancelled") { setClosingTotals(outcome.totals); return; }
+      notify?.(t("closingDone", { seq: outcome.closingNo }));
       await Promise.all([loadClosingPreview(), load(range[0], range[1])]);
     } catch (error) {
       failed(error);
     } finally {
+      closingRun.current = false;
       setClosingBusy(false);
     }
   }

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { askConfirm, ConfirmHost } from "./Confirm";
-import { closingFiguresChanged } from "../features/reports/ReportsPanel";
+import { closeDayFlow, closingFiguresChanged } from "../features/reports/ReportsPanel";
 
 afterEach(() => { cleanup(); });
 
@@ -56,5 +56,32 @@ describe("day closing figures", () => {
     expect(closingFiguresChanged(was, { ...was, grossCents: 1500, sales: 3 })).toBe(true);
     expect(closingFiguresChanged(was, { ...was, stornos: 1 })).toBe(true);
     expect(closingFiguresChanged(null, was)).toBe(false);
+  });
+});
+
+describe("day closing flow", () => {
+  const totals = { grossCents: 5000, sales: 3, stornos: 0, firstReceiptNo: 1, lastReceiptNo: 3, vat: [], payments: {}, vouchersSoldCents: 0, cashCents: 0 } as never;
+  const text = (key: string) => key;
+  const money = (cents: number) => `€${cents / 100}`;
+  const base = () => ({ shown: null, preview: async () => totals, text, money, closeDay: async () => ({ closing: { closingNo: 7 } }) });
+
+  it("never asks, nor closes, when today's figures cannot be fetched", async () => {
+    let asked = 0; let closed = 0;
+    const outcome = await closeDayFlow({ ...base(), preview: async () => { throw new Error("offline"); }, ask: async () => { asked += 1; return true; }, closeDay: async () => { closed += 1; return { closing: { closingNo: 1 } }; } });
+    expect(outcome.status).toBe("unavailable");
+    expect(asked + closed).toBe(0);
+  });
+  it("closes once on confirm, not at all on cancel", async () => {
+    let closed = 0;
+    const closeDay = async () => { closed += 1; return { closing: { closingNo: 7 } }; };
+    expect(await closeDayFlow({ ...base(), closeDay, ask: async () => false })).toMatchObject({ status: "cancelled" });
+    expect(closed).toBe(0);
+    expect(await closeDayFlow({ ...base(), closeDay, ask: async () => true })).toEqual({ status: "closed", closingNo: 7 });
+    expect(closed).toBe(1);
+  });
+  it("tells the manager when the figures moved since the page opened", async () => {
+    let details: string[] = [];
+    await closeDayFlow({ ...base(), shown: { ...(totals as object), grossCents: 100 } as never, ask: async (request) => { details = request.details; return false; } });
+    expect(details[0]).toBe("closingFiguresUpdated");
   });
 });
