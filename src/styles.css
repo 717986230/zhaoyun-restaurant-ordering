@@ -2535,7 +2535,7 @@ button:focus-visible,
 /* A featured dish whose photo is missing (or failed to load) is not shown as a bare grey pattern: the
    caption below already names it, so the picture slot is a quiet gradient ground in the page's own
    colours — no barcode stripes, no second copy of the name. */
-.featured-photo .art {
+.featured-photo > .art {
   background: radial-gradient(120% 90% at 30% 15%, color-mix(in srgb, var(--accent) 22%, var(--velvet-2)), var(--velvet-2) 70%);
   box-shadow: none;
 }
@@ -2545,6 +2545,8 @@ button:focus-visible,
 .featured-photo .art .art-name {
   display: none;
 }
+
+/* A set's collage cells keep each dish's own ground colour (--art); only the stripes and the name go. */
 
 /* The name sits on the photo, over a veil that darkens only its lower edge. */
 .featured-caption {
