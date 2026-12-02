@@ -22,4 +22,8 @@ describe("large-text mode", () => {
     const css = read("../../../src/styles.css");
     expect(css).toMatch(/html\[data-elder="true"\] \.qty button \{\s*width: 48px;\s*height: 48px;/);
   });
+  it("leaves the top-bar capsule at its normal width, so the restaurant's name keeps its column at 375px (the capsule already has a 44px touch area)", () => {
+    const css = read("../../../src/styles.css");
+    expect(css).not.toMatch(/html\[data-elder="true"\] \.flag[^{]*\{[^}]*width/);
+  });
 });

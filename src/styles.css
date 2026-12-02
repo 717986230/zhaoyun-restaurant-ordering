@@ -5177,11 +5177,12 @@ button:focus-visible,
 .guest-update-banner {
   position: fixed;
   z-index: 91;
-  left: 50%;
+  left: calc(16px + env(safe-area-inset-left));
   /* At the bottom, clear of the title, the flags and the navigation. */
   bottom: calc(84px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  max-width: calc(100vw - 32px);
+  /* Leave the right-hand corner to the waiter and back-to-top buttons. */
+  max-width: calc(100vw - 148px);
+  text-align: left;
   padding: 8px 16px;
   border-radius: 999px;
   border: 1px solid var(--accent-line);
@@ -5503,6 +5504,28 @@ html[data-elder="true"] .cart-line-price {
 html[data-elder="true"] .cart-line-text small,
 html[data-elder="true"] .allergen {
   font-size: 16px;
+}
+
+/* The rest of the order flow: the orders sheet, the dish card, the top bar. */
+html[data-elder="true"] .my-order-head div,
+html[data-elder="true"] .my-order-items li,
+html[data-elder="true"] .my-order-status {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+html[data-elder="true"] .my-order-head small {
+  font-size: 15px;
+}
+
+html[data-elder="true"] .detail-heading h3 {
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+html[data-elder="true"] .detail-buy .qty button {
+  width: 52px;
+  height: 52px;
 }
 
 html[data-elder="true"] .row-text h3 {
