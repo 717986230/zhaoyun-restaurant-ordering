@@ -11,6 +11,7 @@
  * reach the database differs (shared/store.mjs, over each backend's driver).
  */
 import { assertPassword, SESSION_TTL_MS } from "./auth.mjs";
+import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 
 export const ACCOUNT_SESSION_TTL_MS = SESSION_TTL_MS;
@@ -51,7 +52,7 @@ export function normalizeAccountName(value, fallback) {
 /** Everything a registration needs, checked before anything is written. */
 export function normalizeRegistration(input) {
   const login = normalizeLogin(input?.login);
-  return { login, name: normalizeAccountName(input?.name, login), password: assertPassword(input?.password) };
+  return { login, name: normalizeAccountName(input?.name, login), password: assertPassword(input?.password, ADMIN_PASSWORD_MIN) };
 }
 
 /** An account as the API shows it: never the hash — and never the encrypted

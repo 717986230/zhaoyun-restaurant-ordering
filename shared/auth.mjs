@@ -6,6 +6,7 @@
  */
 
 import { parseJson } from "./core.mjs";
+import { PASSWORD_MIN, isCommonPassword } from "./password-rules.mjs";
 
 /**
  * Who may do what.
@@ -84,8 +85,8 @@ export const PASSWORD_ITERATIONS = 100_000;
  *  the runtime, stated once so the test can hold PASSWORD_ITERATIONS to it. */
 export const WORKERS_PBKDF2_MAX_ITERATIONS = 100_000;
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-/** The console's (and a guest's) password must be at least this long. */
-export const PASSWORD_MIN = 8;
+/** The console's (and a guest's) password must be at least this long (shared/password-rules.mjs). */
+export { ADMIN_PASSWORD_MIN, PASSWORD_MIN } from "./password-rules.mjs";
 
 function base64(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -95,9 +96,10 @@ function unbase64(value) {
   return Uint8Array.from(atob(String(value)), (character) => character.charCodeAt(0));
 }
 
-export function assertPassword(value) {
+export function assertPassword(value, minimum = PASSWORD_MIN) {
   const password = String(value ?? "");
-  if (password.length < PASSWORD_MIN) throw new Error(`Password must be at least ${PASSWORD_MIN} characters`);
+  if (password.length < minimum) throw new Error(`Password must be at least ${minimum} characters`);
+  if (isCommonPassword(password)) throw new Error("That password is too common");
   return password;
 }
 

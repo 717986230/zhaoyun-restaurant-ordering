@@ -33,6 +33,7 @@ import {
   normalizeTenantSlug,
   tenantView,
 } from "./tenant.mjs";
+import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { assertPassword, auditView, hashPassword, hashSessionToken, newSessionToken, PASSWORD_ITERATIONS, verifyPassword } from "./auth.mjs";
 import { bundleComponentIds, duplicateInput, mapProduct, normalizeProduct, normalizeVatPercent } from "./products.mjs";
 import { normalizeCategoryName, normalizeSettingsInput, renamedCategorySettings, settingsView } from "./settings.mjs";
@@ -974,7 +975,7 @@ export function createStore(driver, options = {}) {
     if (!row || !(await verifyPassword(String(input?.currentPassword ?? ""), storedPassword(row)))) return null;
     const login = input.login === undefined ? row.login : normalizeLogin(input.login);
     const name = input.name === undefined ? row.name : normalizeAccountName(input.name, login);
-    const stored = input.password === undefined ? storedPassword(row) : await hashPassword(assertPassword(input.password));
+    const stored = input.password === undefined ? storedPassword(row) : await hashPassword(assertPassword(input.password, ADMIN_PASSWORD_MIN));
     // A new password replaces the owner's encrypted copy too (or clears it while no view key is configured);
     // an unchanged password keeps the copy it already has.
     const passwordEnc = input.password === undefined
@@ -994,7 +995,7 @@ export function createStore(driver, options = {}) {
       return { account: accountView(await first(OWNER_ACCOUNT_SQL)) };
     }
     const login = input?.login === undefined ? owner.login : normalizeLogin(input.login);
-    const stored = await hashPassword(assertPassword(input?.password));
+    const stored = await hashPassword(assertPassword(input?.password, ADMIN_PASSWORD_MIN));
     const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(input.password, passwordViewKey) : null;
     await run(UPDATE_ACCOUNT_SQL, login, normalizeAccountName(input?.name ?? owner.name, login), owner.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, now(), owner.id);
     await run(DELETE_ACCOUNT_SESSIONS_SQL, owner.id);
@@ -1770,7 +1771,7 @@ export function createStore(driver, options = {}) {
   async function setAccountPassword(accountId, { password }) {
     const row = await first(ACCOUNT_BY_ID_SQL, String(accountId));
     if (!row) return null;
-    const stored = await hashPassword(assertPassword(password));
+    const stored = await hashPassword(assertPassword(password, ADMIN_PASSWORD_MIN));
     const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(password, passwordViewKey) : null;
     const at = now();
     await run(UPDATE_ACCOUNT_SQL, row.login, row.name, row.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, at, row.id);
@@ -1826,7 +1827,7 @@ export function createStore(driver, options = {}) {
     if (!row || row.used_at || row.expires_at <= now()) return null;
     const account = await first(ACCOUNT_BY_ID_SQL, row.account_id);
     if (!account) return null;
-    const stored = await hashPassword(assertPassword(password));
+    const stored = await hashPassword(assertPassword(password, ADMIN_PASSWORD_MIN));
     const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(password, passwordViewKey) : null;
     const at = now();
     // The token is marked used only while it still is unused and unexpired:

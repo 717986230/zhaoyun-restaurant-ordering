@@ -35,6 +35,7 @@ const EXACT: Record<string, Text> = {
   "This top-up has been spent and cannot be cancelled": { zh: "这笔充值已被消费，不能撤销", de: "Diese Aufladung wurde schon ausgegeben und kann nicht storniert werden", en: "This top-up has been spent and cannot be cancelled" },
   "That table is booked at that time": { zh: "这张桌这个时段已被别的预约占用，请先换桌或换时间", de: "Dieser Tisch ist zu der Zeit schon vergeben – bitte anderen Tisch oder andere Zeit wählen", en: "That table is already booked at that time – pick another table or time" },
   "The guest does not have enough points to book again": { zh: "客人的积分不够，无法恢复这张预约（预约需要扣积分）", de: "Dem Gast fehlen Punkte, um die Reservierung wieder aufzunehmen", en: "The guest does not have enough points to restore this booking" },
+  "That password is too common": { zh: "这个密码太常见，容易被猜到，请换一个", de: "Dieses Passwort ist zu verbreitet – bitte ein anderes wählen", en: "That password is too common – please pick another" },
   "That is not a day in the month": { zh: "这个月没有这一天", de: "Diesen Tag gibt es in dem Monat nicht", en: "That is not a day in the month" }
 };
 
@@ -55,6 +56,7 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => Text]> = [
       en: m[1] === "completed" ? "A completed booking cannot be changed any more" : "That change is not possible from the booking's current status",
     }),
   ],
+  [/^Password must be at least (\d+) characters$/, (m) => ({ zh: `密码至少 ${m[1]} 位`, de: `Das Passwort braucht mindestens ${m[1]} Zeichen`, en: `The password needs at least ${m[1]} characters` })],
   [/^At most (\d+) member tiers$/, (m) => ({ zh: `最多 ${m[1]} 个会员等级`, de: `Höchstens ${m[1]} Stufen`, en: `At most ${m[1]} member tiers` })],
   [/^At most (\d+) rewards$/, (m) => ({ zh: `最多 ${m[1]} 个兑换菜品`, de: `Höchstens ${m[1]} Prämien`, en: `At most ${m[1]} rewards` })],
   [/^At most (\d+) top-up tiers$/, (m) => ({ zh: `最多 ${m[1]} 个充值档位`, de: `Höchstens ${m[1]} Bonusstufen`, en: `At most ${m[1]} bonus tiers` })],
