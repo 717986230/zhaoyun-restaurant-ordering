@@ -684,6 +684,9 @@ export const CustomerRegisterBody = Type.Object({ email: OptionalEmail, phone: O
 export const CustomerSignInBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, password: Type.String({ maxLength: 200 }) }, { additionalProperties: false });
 // A code to the guest's email, and the code back (shared/email-verify.mjs).
 export const EmailCodeBody = Type.Object({ language: Type.Optional(Type.String({ maxLength: 8 })) }, { additionalProperties: false });
+// A guest who forgot their password: an email for the code, then the code and a new password (shared/customer-store.mjs).
+export const PasswordResetBody = Type.Object({ email: Type.String({ minLength: 3, maxLength: 254 }), language: Type.Optional(Type.String({ maxLength: 8 })) }, { additionalProperties: false });
+export const PasswordResetConfirmBody = Type.Object({ email: Type.String({ minLength: 3, maxLength: 254 }), code: Type.String({ maxLength: 12 }), password: Password }, { additionalProperties: false });
 // 生日营销: a member sets their birth month and day, or clears it (shared/customer.mjs checks the date).
 export const BirthdayBody = Type.Object({
   clear: Type.Optional(Type.Boolean()),

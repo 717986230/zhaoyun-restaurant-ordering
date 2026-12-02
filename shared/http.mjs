@@ -14,7 +14,7 @@
  * `new Function`, which is what Ajv does.
  */
 import {
-  CategoryRenameBody, CategoryVatBody, CheckoutBody, EmailCodeBody, EmailVerifyBody, MailTestBody, CreateOrderBody, StornoBody, StaffBody, DeviceBody, PosSignInBody, MoveTableBody, SettlementBody, DrawerOpenBody, DrawerMoveBody, DrawerCloseBody, OrderStatusBody, PrinterBody, ProductBody, ServiceRequestBody, ServiceStatusBody,
+  CategoryRenameBody, CategoryVatBody, CheckoutBody, EmailCodeBody, EmailVerifyBody, PasswordResetBody, PasswordResetConfirmBody, MailTestBody, CreateOrderBody, StornoBody, StaffBody, DeviceBody, PosSignInBody, MoveTableBody, SettlementBody, DrawerOpenBody, DrawerMoveBody, DrawerCloseBody, OrderStatusBody, PrinterBody, ProductBody, ServiceRequestBody, ServiceStatusBody,
   SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody, AvailabilityBody,
   GuestOrderBody, CustomerRegisterBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
@@ -27,7 +27,7 @@ import {
 } from "./http-response.mjs";
 
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
-import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, inviteMessage, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
+import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
 import { isTakeaway } from "./pos.mjs";
@@ -580,6 +580,47 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (path[0] === "api" && path[1] === "customer") {
       const customers = store.customers;
       const rest = path.slice(2).join("/");
+      // A guest who forgot their password: a code to their email, then the code and a new one.
+      // Every request is answered the same way, so the page never says who has an account.
+      if (method === "POST" && rest === "password-reset") {
+        if (!mail) return json({ error: "Password reset by email is not set up", code: "RESET_OFF" }, 409);
+        const limited = await throttleShared(ctx, "reset", 10, 10 * 60_000, "Too many requests from this device");
+        if (limited) return limited;
+        const { value, invalid } = await body(request, PasswordResetBody);
+        if (invalid) return invalid;
+        try {
+          const issued = await customers.issueResetCode(value.email);
+          if (issued) {
+            const settings = await store.getSettings();
+            // Sent after the answer: an address with an account must not take longer to answer than one without.
+            defer(sendMail({ to: issued.email, ...passwordCodeMessage(issued.code, { language: value.language, restaurant: settings.restaurantName, minutes: EMAIL_CODE_TTL_MS / 60_000 }) }).catch(() => false));
+          }
+        } catch (error) {
+          return coded(error);
+        }
+        return json({ sent: true, retryAfter: EMAIL_CODE_RESEND_MS / 1000 }, 202);
+      }
+      if (method === "POST" && rest === "password-reset/confirm") {
+        const throttle = authThrottle(ctx, state.customerFailures);
+        if (throttle.denied) return throttle.denied;
+        const { value, invalid } = await body(request, PasswordResetConfirmBody);
+        if (invalid) return invalid;
+        // Guessing the six digits: counted by device and by address, in the database, like a password.
+        const budget = await guessBudget(ctx, "reset", value.email);
+        if (budget.denied) return budget.denied;
+        try {
+          const done = await customers.confirmPasswordReset(value);
+          throttle.pass();
+          await budget.pass();
+          return json(done);
+        } catch (error) {
+          if (error?.code === "CODE_INVALID") {
+            throttle.fail();
+            await budget.fail();
+          }
+          return coded(error);
+        }
+      }
       if (method === "POST" && (rest === "register" || rest === "sign-in")) {
         if (rest === "register" && !customerAccountsOn(await store.getSettings())) return json({ error: "Guest accounts are not available", code: "ACCOUNTS_OFF" }, 403);
         const throttle = authThrottle(ctx, state.customerFailures);

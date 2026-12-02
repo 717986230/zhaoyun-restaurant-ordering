@@ -1839,3 +1839,17 @@ html[data-elder="true"] .bk-field-error {
 .bk-signin-first { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
 .bk-cal-nav { min-width: 44px; min-height: 44px; }
 .bk-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+.bk-forgot.forgot-link { color: var(--accent); }
+.bk-forgot.forgot-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel-2); }
+.bk-forgot .forgot-actions button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; }
+.bk-forgot .forgot-actions .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.bk-forgot input { min-height: 44px; }
+.bk-forgot.forgot-link { min-height: 44px; margin-top: 4px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.bk-forgot.forgot-box, .bk-forgot form { display: grid; gap: 10px; margin-top: 8px; }
+.bk-forgot label { display: grid; gap: 4px; font-size: 14px; }
+.bk-forgot .forgot-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bk-forgot .forgot-note { margin: 0; font-size: 14px; color: var(--muted); }
+.bk-forgot .forgot-error { margin: 0; color: var(--danger); font-size: 14px; }
+.bk-forgot .forgot-resend { min-height: 44px; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.bk-forgot .forgot-resend:disabled { color: var(--muted); text-decoration: none; cursor: default; }

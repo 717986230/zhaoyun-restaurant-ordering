@@ -54,6 +54,9 @@ const COPY = {
     subject: "{restaurant} 验证码：{code}",
     lead: "你的邮箱验证码是：",
     expires: "验证码 {minutes} 分钟内有效。不是你本人操作的话，忽略这封邮件即可。",
+    pwSubject: "{restaurant}：重设密码的验证码 {code}",
+    pwLead: "你正在重设账户密码，验证码是：",
+    pwExpires: "验证码 {minutes} 分钟内有效。不是你本人操作的话，请忽略这封邮件，你的密码不会改变。",
     testSubject: "{restaurant}：测试邮件",
     test: "邮件服务已经连通，顾客会收到这样的验证码邮件。",
     bookingConfirmedSubject: "{restaurant}：预约已确认 · {date} {time}",
@@ -92,6 +95,9 @@ const COPY = {
     subject: "{restaurant} – Ihr Bestätigungscode: {code}",
     lead: "Ihr Bestätigungscode lautet:",
     expires: "Der Code ist {minutes} Minuten gültig. Wenn Sie das nicht angefordert haben, können Sie diese E-Mail ignorieren.",
+    pwSubject: "{restaurant}: Code zum Zurücksetzen Ihres Passworts {code}",
+    pwLead: "Sie möchten Ihr Passwort zurücksetzen. Ihr Code lautet:",
+    pwExpires: "Der Code gilt {minutes} Minuten. Wenn Sie das nicht waren, ignorieren Sie diese E-Mail – Ihr Passwort bleibt unverändert.",
     testSubject: "{restaurant}: Test-E-Mail",
     test: "Der E-Mail-Versand funktioniert – so erhalten Gäste ihren Bestätigungscode.",
     bookingConfirmedSubject: "{restaurant} – Reservierung bestätigt · {date} {time}",
@@ -130,6 +136,9 @@ const COPY = {
     subject: "{restaurant} – your verification code: {code}",
     lead: "Your verification code is:",
     expires: "The code is valid for {minutes} minutes. If you did not ask for it, you can ignore this email.",
+    pwSubject: "{restaurant}: your password reset code {code}",
+    pwLead: "You asked to reset your password. Your code is:",
+    pwExpires: "The code is valid for {minutes} minutes. If this was not you, ignore this email – your password stays as it is.",
     testSubject: "{restaurant}: test email",
     test: "Email is working – this is how guests receive their verification code.",
     bookingConfirmedSubject: "{restaurant} – booking confirmed · {date} {time}",
@@ -176,12 +185,25 @@ function escapeHtml(text) {
 
 /** The code's email, in the guest's language (German by default: the restaurant is in Austria). */
 export function codeMessage(code, { language = "de", restaurant = "", minutes = 10 } = {}) {
-  const copy = COPY[language] ?? COPY.de;
+  const copy = COPY[["zh", "de", "en"].includes(language) ? language : "de"];
   const values = { restaurant: restaurant || "Restaurant", code, minutes };
   const lead = fill(copy.lead, values);
   const expires = fill(copy.expires, values);
   return {
     subject: fill(copy.subject, values),
+    text: `${lead}\n\n${code}\n\n${expires}\n`,
+    html: `<p>${escapeHtml(lead)}</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${escapeHtml(code)}</p><p style="color:#666">${escapeHtml(expires)}</p>`
+  };
+}
+
+/** The code a guest who forgot their password asks for (shared/customer-store.mjs issueResetCode). */
+export function passwordCodeMessage(code, { language = "de", restaurant = "", minutes = 10 } = {}) {
+  const copy = COPY[["zh", "de", "en"].includes(language) ? language : "de"];
+  const values = { restaurant: restaurant || "Restaurant", code, minutes };
+  const lead = fill(copy.pwLead, values);
+  const expires = fill(copy.pwExpires, values);
+  return {
+    subject: fill(copy.pwSubject, values),
     text: `${lead}\n\n${code}\n\n${expires}\n`,
     html: `<p>${escapeHtml(lead)}</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${escapeHtml(code)}</p><p style="color:#666">${escapeHtml(expires)}</p>`
   };
