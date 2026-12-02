@@ -338,6 +338,9 @@ export function App() {
   }, [floorTab, live, loadBoard]);
 
   const reportFailed = useCallback((error: unknown) => failed(error, "genericFailed"), [failed]);
+  // A panel's load effect lists `failed` among its dependencies: a function made anew on every render would
+  // run the load again after each failure (the toast re-renders), request after request, without end.
+  const saveFailed = useCallback((error: unknown) => failed(error, "saveFailed"), [failed]);
 
   /** A refusal about a table, in words: a number taken, someone at it, open on a POS. */
   function tableFailed(error: unknown, fallback: CopyKey) {
@@ -809,11 +812,11 @@ export function App() {
         printersReady={state.printers.length > 0 || state.printBridges.length > 0}
       />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
-      {state.tab === "members" && <MembersPanel api={adminApi} settings={state.settings} notify={notify} failed={(error) => failed(error, "saveFailed")} onSaveSettings={saveSettings} />}
+      {state.tab === "members" && <MembersPanel api={adminApi} settings={state.settings} notify={notify} failed={saveFailed} onSaveSettings={saveSettings} />}
       {state.tab === "system" && <SettingsPanel
         api={adminApi}
         notify={notify}
-        failed={(error) => failed(error, "saveFailed")}
+        failed={saveFailed}
         storage={storage}
         settings={state.settings}
         products={state.products}

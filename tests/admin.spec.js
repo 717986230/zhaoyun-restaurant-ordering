@@ -1638,3 +1638,34 @@ for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_
     });
   });
 }
+
+test("a failing members overview is asked for once, not again and again", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+  test.setTimeout(60000);
+  let asked = 0;
+  await page.route("**/api/admin/reports/members?*", (route) => { asked += 1; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) }); });
+  await page.route("**/api/admin/customers?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ customers: [] }) }));
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "会员", exact: true }).click();
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
+  await page.waitForTimeout(2500);
+  expect(asked).toBeLessThanOrEqual(2);
+  // One failure, one notice: the toast is up exactly once and says so.
+  await expect(page.locator("#adminToast.error.show")).toHaveCount(1);
+  // The failure does not retry by itself (known); picking another period asks again, and once the API is back it loads.
+  await page.unroute("**/api/admin/reports/members?*");
+  const ok = { report: { from: "2026-12-01", to: "2026-12-02", timeZone: "Europe/Vienna", members: { total: 1, new: 0, active: 0 }, balance: { outstandingCents: 500, topUpCents: 0, bonusCents: 0, spentCents: 0 }, points: { outstanding: 12, earned: 0, redeemed: 0 }, repeat: { buyers: 0, repeatBuyers: 0, ratePct: 0 }, topBalance: [], topPoints: [] } };
+  let recovered = 0;
+  await page.route("**/api/admin/reports/members?*", (route) => { recovered += 1; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ok) }); });
+  await page.locator("#member-stats-title").click();
+  await page.locator(".member-stats .report-presets button").nth(0).click();
+  await expect.poll(() => recovered).toBeGreaterThanOrEqual(1);
+  await expect(page.locator(".member-stats .report-tile").first()).toBeVisible();
+  expect(recovered).toBeLessThanOrEqual(2);
+  // The same for the system page, whose staff list loads on open.
+  let staff = 0;
+  await page.route("**/api/admin/staff", (route) => { staff += 1; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) }); });
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.waitForTimeout(2500);
+  expect(staff).toBeLessThanOrEqual(3);
+});
