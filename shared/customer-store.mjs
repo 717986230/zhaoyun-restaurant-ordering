@@ -672,11 +672,118 @@ export function createCustomerStore(
     return customerView(await byId(row.id));
   }
 
+  /** Reset codes share the email_codes table, told apart by this mark on the address and in the hash: a reset code never proves the address by itself and a verify code never resets a password. */
+  const RESET_MARK = "reset:";
+
+  /**
+   * A code for a guest who forgot their password, sent to the address they
+   * signed up with. Returns { email, code } for the caller to send, or null —
+   * for an unknown address, a phone-only account, or too many asked for — so
+   * the page can answer every request the same way and not say who has an account.
+   */
+  async function issueResetCode(emailInput) {
+    let key;
+    try {
+      key = normalizeLogin(emailInput);
+    } catch {
+      return null;
+    }
+    const row = await findByContactKey(key);
+    if (!row || isPhoneLogin(row.email)) return null;
+    const nowMs = Date.now();
+    const recent = await driver.all(
+      EMAIL_CODES_SINCE_SQL,
+      tenantId,
+      row.id,
+      new Date(nowMs - 3_600_000).toISOString(),
+    );
+    if (
+      recent.length >= EMAIL_CODES_PER_HOUR ||
+      (recent.length &&
+        Date.parse(recent[0].created_at) + EMAIL_CODE_RESEND_MS > nowMs)
+    )
+      return null;
+    const code = newEmailCode();
+    await driver.run(
+      INSERT_EMAIL_CODE_SQL,
+      tenantId,
+      uuid(),
+      row.id,
+      RESET_MARK + row.email,
+      await emailCodeHash(row.id, RESET_MARK + code),
+      new Date(nowMs + EMAIL_CODE_TTL_MS).toISOString(),
+      new Date(nowMs).toISOString(),
+    );
+    return { email: row.email, code };
+  }
+
+  /**
+   * The code from the email, and a new password: the password is set, every
+   * session of the guest ends, and the address counts as proved (they read
+   * the mail). Five tries per code, like the verification code.
+   */
+  async function confirmPasswordReset({ email, code: codeInput, password }) {
+    const stored = await hashPassword(assertPassword(password));
+    let key;
+    try {
+      key = normalizeLogin(email);
+    } catch {
+      key = "";
+    }
+    const row = key ? await findByContactKey(key) : null;
+    const expired = () =>
+      coded(
+        "This code has expired — please ask for a new one",
+        "CODE_EXPIRED",
+        400,
+      );
+    if (!row || isPhoneLogin(row.email)) throw expired();
+    const code = String(codeInput ?? "").replace(/\s/g, "");
+    const open = await driver.first(
+      OPEN_EMAIL_CODE_SQL,
+      tenantId,
+      row.id,
+      RESET_MARK + row.email,
+    );
+    if (
+      !open ||
+      Date.parse(open.expires_at) <= Date.now() ||
+      open.attempts >= EMAIL_CODE_ATTEMPTS
+    )
+      throw expired();
+    if (
+      !/^\d{6}$/.test(code) ||
+      (await emailCodeHash(row.id, RESET_MARK + code)) !== open.code_hash
+    ) {
+      await driver.run(COUNT_EMAIL_CODE_ATTEMPT_SQL, tenantId, open.id);
+      const left = EMAIL_CODE_ATTEMPTS - open.attempts - 1;
+      throw coded(
+        left > 0 ? "Wrong code" : "Wrong code — please ask for a new one",
+        left > 0 ? "WRONG_CODE" : "CODE_EXPIRED",
+        400,
+        { attemptsLeft: Math.max(left, 0) },
+      );
+    }
+    const at = now();
+    await driver.batch([
+      [USE_EMAIL_CODE_SQL, [at, tenantId, open.id]],
+      [
+        UPDATE_CUSTOMER_SQL,
+        [row.name, stored.hash, stored.salt, stored.iterations, at, tenantId, row.id],
+      ],
+      [DELETE_CUSTOMER_SESSIONS_SQL, [tenantId, row.id]],
+      [VERIFY_EMAIL_SQL, [tenantId, row.id, row.email, at]],
+    ]);
+    return { reset: true };
+  }
+
   return {
     register,
     signIn,
     issueEmailCode,
     verifyEmailCode,
+    issueResetCode,
+    confirmPasswordReset,
     async emailVerified(customerId) {
       return Boolean((await byId(customerId))?.email_verified);
     },
