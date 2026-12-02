@@ -461,10 +461,26 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // A submit that found something missing: those fields are marked until they are filled.
+  const [tried, setTried] = useState(false);
+  const noContact = email.trim().length === 0;
+  const noPassword = password.length === 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     event.stopPropagation();
+    if (noContact || noPassword) {
+      const missing = [noContact ? b(language, "missContact") : "", noPassword ? b(language, "missPassword") : ""].filter(Boolean);
+      setTried(true);
+      setError(b(language, "fillPrefix") + missing.join(b(language, "listJoin")));
+      document.getElementById(noContact ? "bookingEmailLogin" : "bookingPassword")?.focus();
+      return;
+    }
+    if (mode === "register" && password.length < 8) {
+      setError(b(language, "passwordHint"));
+      document.getElementById("bookingPassword")?.focus();
+      return;
+    }
     // Registering: an email or a mobile number that could be real, said before the guest waits for the server.
     const check = validateEmailOrPhone(email, dialCode);
     if (mode === "register" && !check.ok) {
@@ -496,17 +512,17 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
     <div className="bk-tabs" role="tablist">
       {(["signIn", "register"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={mode === key} className={mode === key ? "active" : ""} onClick={() => { setMode(key); setError(""); }}>{b(language, key)}</button>)}
     </div>
-    <form className="bk-signin" onSubmit={(event) => void submit(event)}>
+    <form className="bk-signin" noValidate onSubmit={(event) => void submit(event)}>
       <label className="bk-field"><span>{b(language, "loginEmail")}</span>
         <div className="phone-input-group">
           <select className="dial-code-select" aria-label={b(language, "dialCode")} value={dialCode} onChange={(event) => { setDialCode(event.target.value); setError(""); }}>
             {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
           </select>
-          <input id="bookingEmailLogin" type="text" required maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={b(language, "contactHint")} value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} />
+          <input id="bookingEmailLogin" type="text" required aria-invalid={(tried && noContact) || undefined} aria-describedby={tried && noContact ? "bookingSignInError" : undefined} maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={b(language, "contactHint")} value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} />
         </div>
       </label>
-      <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required minLength={mode === "register" ? 8 : 1} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
-      {error ? <p className="bk-error" role="alert">{error}</p> : null}
+      <label className="bk-field"><span>{b(language, "password")}</span><input id="bookingPassword" type="password" required aria-invalid={(tried && noPassword) || undefined} aria-describedby={tried && noPassword ? "bookingSignInError" : undefined} maxLength={200} autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} />{mode === "register" ? <small>{b(language, "passwordHint")}</small> : null}</label>
+      {error ? <p className="bk-error" role="alert" id="bookingSignInError">{error}</p> : null}
       <button type="submit" className="bk-secondary" id="bookingSignInSubmit" disabled={busy}>{b(language, mode)}</button>
     </form>
     {mode === "signIn" ? <ForgotPassword api={api} language={language} initialEmail={email} className="bk-forgot" labels={{ link: b(language, "forgotLink"), title: b(language, "forgotTitle"), email: b(language, "forgotEmail"), send: b(language, "forgotSend"), sent: b(language, "forgotSent"), code: b(language, "forgotCode"), password: b(language, "forgotPassword"), save: b(language, "forgotSave"), done: b(language, "forgotDone"), off: b(language, "forgotOff"), wrong: b(language, "forgotWrong"), expired: b(language, "forgotExpired"), resend: b(language, "forgotResend"), resendIn: b(language, "forgotResendIn"), wait: b(language, "forgotWait"), short: b(language, "passwordHint"), common: b(language, "passwordCommon"), failed: b(language, "forgotFailed"), back: b(language, "forgotBack") }} onDone={(address, bonus) => { setEmail(address); setPassword(""); setError(""); setNotice(b(language, "forgotDone") + (bonus ? ` ${b(language, "signupBonusGot", { n: bonus })}` : "")); }} /> : null}
