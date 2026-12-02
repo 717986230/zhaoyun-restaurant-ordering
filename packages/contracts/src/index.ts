@@ -65,7 +65,7 @@ export interface ApiBirthday { month: number; day: number }
  */
 export interface ApiMembershipStatus { growthCents: number; tier: string | null; tierLevel?: number; tierCount?: number; discountPercent: number; birthdayMonth?: boolean; birthday?: ApiBirthday | null }
 /** `signupBonus`: signed up from a table's code, and the points for it given. */
-export interface CustomerSession { token: string; expiresInMs: number; customer: ApiCustomer; signupBonus?: boolean; signupBonusPending?: boolean }
+export interface CustomerSession { token: string; expiresInMs: number; customer: ApiCustomer; signupBonus?: boolean; signupBonusPending?: boolean; signupBonusPoints?: number; signupBonusLimited?: boolean }
 /** `table`: the table whose code the guest scanned (its token rides in x-table-token): the sign-up bonus. */
 export interface CustomerRegisterCommand { email?: string; phone?: string; name?: string; password: string; table?: string }
 /** Every change is made against the password in force. */

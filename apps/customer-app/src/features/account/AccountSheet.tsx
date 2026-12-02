@@ -283,7 +283,7 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
     {registering && <p className="cart-hint">{g(language, "registerConsent", { privacy: g(language, "privacy") })}</p>}
     {registering && <PrivacyNotice language={language} restaurantName={restaurantName} />}
   </form>
-  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), resend: g(language, "forgotResend"), resendIn: g(language, "forgotResendIn"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address, bonus) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone") + (bonus ? ` ${g(language, "signupBonusVerified", { n: bonus })}` : "")); }} />}
+  {!registering && <ForgotPassword api={restaurantApi} language={language} initialEmail={email} labels={{ link: g(language, "forgotLink"), title: g(language, "forgotTitle"), email: g(language, "forgotEmail"), send: g(language, "forgotSend"), sent: g(language, "forgotSent"), code: g(language, "forgotCode"), password: g(language, "forgotPassword"), save: g(language, "forgotSave"), done: g(language, "forgotDone"), off: g(language, "forgotOff"), wrong: g(language, "forgotWrong"), expired: g(language, "forgotExpired"), resend: g(language, "forgotResend"), resendIn: g(language, "forgotResendIn"), wait: g(language, "forgotWait"), short: g(language, "passwordTooShort", { n: PASSWORD_MIN }), common: g(language, "passwordCommon"), failed: g(language, "forgotFailed"), back: g(language, "forgotBack") }} onDone={(address, bonus, limited) => { setEmail(address); setPassword(""); setError(""); setNotice(g(language, "forgotDone") + (bonus ? ` ${g(language, "signupBonusVerified", { n: bonus })}` : limited ? ` ${g(language, "signupLimited")}` : "")); }} />}
   {notice && <p className="cart-hint" role="status">{notice}</p>}
   </>;
 }
@@ -417,7 +417,8 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
         </div>
       </div>}
     </div>
-    {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusVerified ? "signupBonusVerified" : "signupBonusGot", { n: account.signupBonus })}</p>}
+    {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusKind === "verify" ? "signupBonusVerified" : account.bonusKind === "later" ? "signupBonusLater" : "signupBonusGot", { n: account.signupBonus })}</p>}
+    {account.signupLimited && <p className="cart-hint" id="signupLimited" role="status">{g(language, "signupLimited")}</p>}
     {emailVerification && realEmail && !customer.phone && customer.emailVerified === false && <VerifyEmail language={language} account={account} email={realEmail} promise={signupPoints > 0 && Date.now() - Date.parse(customer.createdAt) <= 30 * 24 * 3_600_000} />}
 
     {loyalty && <section className="guest-section">
