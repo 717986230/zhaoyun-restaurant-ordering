@@ -11,7 +11,9 @@ export interface ConfirmRequest {
   danger?: boolean;
 }
 
-interface Pending extends ConfirmRequest { resolve: (ok: boolean) => void }
+interface Pending extends ConfirmRequest { resolve: (ok: boolean) => void; id: number }
+
+let nextId = 0;
 
 let show: ((request: Pending) => void) | null = null;
 
@@ -23,7 +25,7 @@ let show: ((request: Pending) => void) | null = null;
  */
 export function askConfirm(request: ConfirmRequest): Promise<boolean> {
   if (!show) return Promise.resolve(typeof window !== "undefined" && window.confirm([request.message, ...(request.details ?? [])].join("\n")));
-  return new Promise((resolve) => show!({ ...request, resolve }));
+  return new Promise((resolve) => show!({ ...request, resolve, id: ++nextId }));
 }
 
 export function ConfirmHost() {
@@ -51,7 +53,7 @@ export function ConfirmHost() {
     return () => document.removeEventListener("keydown", onKey);
   }, [current]);
   if (!current) return null;
-  return <div className="res-dialog" role="alertdialog" aria-modal="true" aria-label={current.message} onClick={(event) => { if (event.target === event.currentTarget) answer(false); }}>
+  return <div key={current.id} className="res-dialog" role="alertdialog" aria-modal="true" aria-label={current.message} onClick={(event) => { if (event.target === event.currentTarget) answer(false); }}>
     <div className="res-dialog-card confirm-card">
       <p className="confirm-message">{current.message}</p>
       {current.details?.map((line) => <p key={line} className="settings-hint">{line}</p>)}

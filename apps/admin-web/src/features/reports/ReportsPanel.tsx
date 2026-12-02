@@ -137,6 +137,11 @@ function Delta({ pct, label }: { pct: number | null; label: string }) {
  * receipts on the server (shared/reports.mjs), so it agrees with the Z
  * reports to the cent.
  */
+/** Whether the open-receipt figures differ from those the page was showing. */
+export function closingFiguresChanged(shown: Pick<ApiClosingTotals, "grossCents" | "sales" | "stornos"> | null, fresh: Pick<ApiClosingTotals, "grossCents" | "sales" | "stornos">): boolean {
+  return Boolean(shown) && (fresh.grossCents !== shown!.grossCents || fresh.sales !== shown!.sales || fresh.stornos !== shown!.stornos);
+}
+
 export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
   const { t, language } = useI18n();
   const [range, setRange] = useState<[string, string]>(() => rangeOf("today", timeZone));
@@ -182,7 +187,19 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
   useEffect(() => { void loadClosingPreview(); }, [loadClosingPreview]);
 
   async function runClosing() {
-    if (!await askConfirm({ message: t("closingConfirm"), details: closingTotals ? [t("closingConfirmDetails", { amount: money(closingTotals.grossCents), sales: closingTotals.sales, stornos: closingTotals.stornos })] : [], confirmLabel: t("closingCloseAction"), danger: true })) return;
+    // The figures in the box must be today's, not those from when the page opened.
+    let totals = closingTotals;
+    let changed = false;
+    try {
+      const fresh = (await api.closingPreview()).totals;
+      changed = closingFiguresChanged(closingTotals, fresh);
+      totals = fresh;
+      setClosingTotals(fresh);
+    } catch { /* keep what the page shows */ }
+    if (totals && totals.sales === 0 && totals.stornos === 0) { notify?.(t("closingEmpty")); return; }
+    const details = totals ? [t("closingConfirmDetails", { amount: money(totals.grossCents), sales: totals.sales, stornos: totals.stornos })] : [];
+    if (changed) details.unshift(t("closingFiguresUpdated"));
+    if (!await askConfirm({ message: t("closingConfirm"), details, confirmLabel: t("closingCloseAction"), danger: true })) return;
     setClosingBusy(true);
     try {
       const { closing } = await api.closeDay();
