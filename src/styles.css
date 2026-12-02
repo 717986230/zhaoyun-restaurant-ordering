@@ -631,7 +631,7 @@ html.plt-android .screen.active {
 .flag,
 .icon-btn.scheme-toggle {
   width: 36px;
-  height: 28px;
+  height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -650,20 +650,21 @@ html.plt-android .screen.active {
   content: "";
   position: absolute;
   left: 0;
-  top: 8px;
-  bottom: 8px;
+  top: 12px;
+  bottom: 12px;
   width: 1px;
   background: var(--line);
 }
 
-/* The capsule's segments look 28px tall; a finger gets 44 (WCAG 2.5.8 and
-   Apple's guide): the touch area reaches past the capsule, not the drawing. */
+/* The capsule's segments are 44px tall, a finger's size (Apple's guide; WCAG 2.5.8 asks 24).
+   Their width is what the row can spare — five or six sit side by side on a phone — so the
+   touch area also reaches 2px past each side. */
 .flag::after,
 .icon-btn.scheme-toggle::after,
 .icon-btn.guest-toggle::after {
   content: "";
   position: absolute;
-  inset: -8px 0;
+  inset: 0 -2px;
 }
 
 .flag.on::before,
@@ -680,8 +681,25 @@ html.plt-android .screen.active {
   box-shadow: 0 0 0 1px var(--line-soft);
 }
 
+/* The language being read: an accent pill drawn 4px in from the segment's top and bottom, so it
+   reads as a pill inside the capsule rather than filling it edge to edge. */
 .flag.on {
+  background: transparent;
+}
+
+.flag.on::before {
+  display: block;
+  top: 4px;
+  bottom: 4px;
+  right: 0;
+  width: auto;
+  border-radius: 999px;
   background: var(--accent);
+}
+
+.flag img {
+  position: relative;
+  z-index: 1;
 }
 
 .icon-btn.scheme-toggle {
@@ -801,7 +819,7 @@ html.plt-android .screen.active {
 }
 
 .chips {
-  height: 44px;
+  height: 54px;
   display: flex;
   gap: 8px;
   overflow-x: auto;
@@ -817,6 +835,9 @@ html.plt-android .screen.active {
 
 .chip {
   flex: 0 0 auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--field);
@@ -1488,13 +1509,13 @@ html.plt-android .screen.active {
 
 @media (max-width: 390px) {
   .topbar {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
     gap: 4px;
     padding: 0 max(10px, env(safe-area-inset-left)) 0 max(10px, env(safe-area-inset-right));
   }
 
   .topbar #searchBtn {
-    width: 40px;
+    width: 44px;
   }
 
   .flag,
@@ -3710,7 +3731,7 @@ button:focus-visible,
    after the sun/moon, with the same hairline between them. */
 .icon-btn.guest-toggle {
   width: 36px;
-  height: 28px;
+  height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -3723,8 +3744,8 @@ button:focus-visible,
   content: "";
   position: absolute;
   left: 0;
-  top: 8px;
-  bottom: 8px;
+  top: 12px;
+  bottom: 12px;
   width: 1px;
   background: var(--line);
 }
