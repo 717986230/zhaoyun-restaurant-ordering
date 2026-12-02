@@ -16,7 +16,7 @@ function setup(statuses: string[]) {
     updateReservation, createReservation
   } as unknown as AdminApi;
   const notify = vi.fn();
-  render(<><ConfirmHost /><ReservationsPanel api={api} role="waiter" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true } } as never} notify={notify} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);
+  render(<><ConfirmHost /><ReservationsPanel api={api} role="staff" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true } } as never} notify={notify} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);
   return { updateReservation, createReservation, notify };
 }
 
