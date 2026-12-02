@@ -1603,8 +1603,30 @@ for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_
       await expect(menu.getByRole("menuitem", { name: exportName })).toBeVisible();
       const box = await menu.boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= 390, "the menu is inside the screen").toBe(true);
+      // The menu's first item has the focus; the arrow keys walk the items.
+      await expect(menu.getByRole("menuitem", { name: exportName })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(menu.getByRole("menuitem", { name: deleteName })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(menu.getByRole("menuitem", { name: exportName })).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(menu.getByRole("menuitem", { name: deleteName })).toBeFocused();
+      // Escape closes it and hands the focus back to the button that opened it.
       await page.keyboard.press("Escape");
       await expect(menu).toHaveCount(0);
+      await expect(row.getByRole("button", { name: new RegExp(`^${more}`) })).toBeFocused();
+      await row.getByRole("button", { name: new RegExp(`^${more}`) }).click();
+      // A touch target of 44px, with the button itself no thicker than its neighbours.
+      const hit = await row.getByRole("menuitem", { name: deleteName }).evaluate((item) => {
+        const strip = getComputedStyle(item, "::after");
+        return item.getBoundingClientRect().height + parseFloat(strip.top) * -2;
+      });
+      expect(hit).toBeGreaterThanOrEqual(43.5);
+      // Choosing Export closes the menu and leaves the focus on the button, not at the top of the page.
+      await page.route("**/api/admin/customers/c1/export", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ customer: { id: "c1" } }) }));
+      await row.getByRole("menuitem", { name: exportName }).click();
+      await expect(menu).toHaveCount(0);
+      await expect(row.getByRole("button", { name: new RegExp(`^${more}`) })).toBeFocused();
       await row.getByRole("button", { name: new RegExp(`^${more}`) }).click();
       await row.getByRole("menuitem", { name: deleteName }).click();
       // Still behind the typed confirmation: nothing is deleted by this tap.

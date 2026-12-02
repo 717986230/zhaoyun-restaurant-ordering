@@ -30,17 +30,35 @@ function statRange(preset: StatPreset, timeZone: string): [string, string] {
 function RowMore({ label, children }: { label: string; children: (close: () => void) => React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  /** Closes the menu; `refocus` hands the focus back to the button that opened it. */
+  const close = useCallback((refocus: boolean) => {
+    // Focus first, closing after: a dialog opened by the item then takes the button as the one to return to.
+    if (refocus) trigger.current?.focus();
+    setOpen(false);
+  }, []);
   useEffect(() => {
     if (!open) return undefined;
+    // A menu opened gives its first item the focus, so the arrow keys have somewhere to start.
+    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const onDown = (event: PointerEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { close(true); return; }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+      if (!items.length) return;
+      event.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next = event.key === "ArrowDown" ? (at + 1) % items.length : (at <= 0 ? items.length - 1 : at - 1);
+      items[next]?.focus();
+    };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+  }, [open, close]);
   return <span className="row-more" ref={wrap}>
-    <button type="button" className="ghost-action" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label} ▾</button>
-    {open && <span className="row-more-menu" role="menu">{children(() => setOpen(false))}</span>}
+    <button type="button" className="ghost-action" ref={trigger} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label} ▾</button>
+    {open && <span className="row-more-menu" role="menu">{children(() => close(true))}</span>}
   </span>;
 }
 

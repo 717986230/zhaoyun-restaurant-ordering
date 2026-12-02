@@ -6591,3 +6591,17 @@ button.report-tile-link:hover {
   border-radius: 0 0 var(--r-xs) var(--r-xs);
   margin-top: 4px;
 }
+
+/* A finger's 44px target for the menu's button and items without making them
+   thicker: an invisible strip above and below each. */
+.row-more > .ghost-action,
+.row-more-menu button {
+  position: relative;
+}
+
+.row-more > .ghost-action::after,
+.row-more-menu button::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
