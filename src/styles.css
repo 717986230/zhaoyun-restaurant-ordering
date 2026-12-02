@@ -4764,7 +4764,7 @@ button:focus-visible,
   color: var(--accent-ink);
   font-size: 24px;
   font-weight: 300;
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--card-shadow);
 }
 
 /* The chips: category names as words, not a banner; the row fades out at
