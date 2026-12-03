@@ -365,13 +365,13 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     data-tier-theme={visual?.theme}
   >
     <div className="member-idwrap">
-      <div className="member-idcard">
+      <div className="member-idcard" data-tier-theme={visual?.theme} data-tier-level={tierLevel || undefined}>
         <span className="member-idcard-crest" aria-hidden="true" />
         <div className="member-idcard-top">
-          {visual && <span className="member-idcard-badge" data-tier-theme={visual.theme}>
+          {visual && <span className="member-idcard-badge">
             <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="sm" animate={entering} initial={displayName} />
           </span>}
-          <span className="member-idcard-rank">{visual ? `${tierRank(language, visual.theme)} · ${customer.membership?.tier ?? ""}` : (customer.membership?.tier ?? "")}</span>
+          <span className="member-idcard-spacer" />
           {visual && <button type="button" className="member-idcard-icon" onClick={toggleMuted} aria-pressed={!muted} aria-label={g(language, muted ? "soundOff" : "soundOn")} title={g(language, muted ? "soundOff" : "soundOn")}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{muted ? <><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z" /><path d="M10 21h4" /><path d="M4 4l16 16" /></> : <><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z" /><path d="M10 21h4" /></>}</svg>
           </button>}
