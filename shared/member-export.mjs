@@ -5,9 +5,12 @@
  *
  * The file is built for Excel: a UTF-8 BOM (Chinese names and umlauts open
  * right), a `sep=;` first line (so Excel splits the columns whatever the
- * computer's region is) and German-style amounts (12,50). Every cell that
- * could be read as a formula is defused, and no credential (password, session,
- * member-code token, marketing unsubscribe token) is ever a column.
+ * computer's region is) and amounts that follow the console's language (12,50
+ * in German, 12.50 in Chinese and English). Card number, phone and birthday are
+ * written as Excel text (="…") so Excel keeps them as they are; every other
+ * free-text cell that could be read as a formula is defused. No credential
+ * (password, session, member-code token, marketing unsubscribe token) is ever
+ * a column.
  */
 import { isPhoneLogin, membershipStatus } from "./customer.mjs";
 
@@ -45,12 +48,23 @@ export function csvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-/** Cents as a German-style amount: 1250 → 12,50. */
-export function euros(cents) {
+/** Cents as an amount: 1250 → 12.50, or 12,50 for German. */
+export function euros(cents, language = "zh") {
   const value = Math.round(Number(cents) || 0);
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
-  return `${sign}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, "0")}`;
+  return `${sign}${Math.floor(abs / 100)}${language === "de" ? "," : "."}${String(abs % 100).padStart(2, "0")}`;
+}
+
+/**
+ * A value Excel must keep as typed (card number, phone, birthday): ="…". Only
+ * digits and phone punctuation are let through that way — nothing else can
+ * ride in a formula; anything else is an ordinary, defused cell.
+ */
+export function textCell(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  if (!text) return '""';
+  return /^[0-9+()/. -]+$/.test(text) ? `="${text}"` : csvCell(text);
 }
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -61,27 +75,28 @@ export function exportHeader(language) {
 }
 
 /** Rows from MEMBER_EXPORT_SQL as CSV lines. A phone number stored as the login is the phone, not the email. */
-export function exportRows(rows, { memberTiers, language }) {
-  const yesNo = YES_NO[exportLanguage(language)];
+export function exportRows(rows, { memberTiers, language: lang }) {
+  const language = exportLanguage(lang);
+  const yesNo = YES_NO[language];
   let text = "";
   for (const row of rows) {
     const phoneLogin = isPhoneLogin(row.email);
     const status = memberTiers?.enabled ? membershipStatus(row.growth_cents ?? 0, memberTiers) : null;
     const cells = [
-      row.card_no ?? "",
-      row.name ?? "",
-      phoneLogin ? "" : row.email ?? "",
-      row.contact_phone || (phoneLogin ? row.email : ""),
-      status?.tier ?? "",
-      row.points ?? 0,
-      euros(row.balance_cents),
-      euros(Math.max(0, row.growth_cents ?? 0)),
-      row.birth_month ? `${pad(row.birth_month)}-${pad(row.birth_day)}` : "",
-      row.created_at ?? "",
-      row.last_order_at ?? "",
-      row.marketing ? yesNo[0] : yesNo[1],
+      textCell(row.card_no),
+      csvCell(row.name),
+      csvCell(phoneLogin ? "" : row.email),
+      textCell(row.contact_phone || (phoneLogin ? row.email : "")),
+      csvCell(status?.tier),
+      csvCell(row.points ?? 0),
+      csvCell(euros(row.balance_cents, language)),
+      csvCell(euros(Math.max(0, row.growth_cents ?? 0), language)),
+      textCell(row.birth_month ? `${pad(row.birth_month)}-${pad(row.birth_day)}` : ""),
+      csvCell(row.created_at),
+      csvCell(row.last_order_at),
+      csvCell(row.marketing ? yesNo[0] : yesNo[1]),
     ];
-    text += `${cells.map(csvCell).join(";")}\r\n`;
+    text += `${cells.join(";")}\r\n`;
   }
   return text;
 }

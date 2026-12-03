@@ -1223,10 +1223,14 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.ok(csvText.startsWith("\uFEFFsep=;\r\n"), "BOM and separator hint");
       const csvLines = csvText.trim().split("\r\n");
       assert.equal(csvLines.length - 2, Number(exported.headers["x-member-count"]), "one line per member");
-      assert.ok(csvLines.some((line) => line.includes("+436609988776") && line.includes('"135,00"')), "the member's phone and balance 135,00");
-      assert.ok(csvLines.slice(2).every((line) => /^"\d{12}";/.test(line)), "every member has a 12-digit card number, old accounts included");
+      assert.ok(csvLines.some((line) => line.includes("+436609988776") && line.includes('"135.00"')), "the member's phone and balance 135.00 (English: point)");
+      assert.ok(csvLines.slice(2).every((line) => /^="\d{12}";/.test(line)), "every member has a 12-digit card number, old accounts included");
       const memberLine = csvLines.find((line) => line.includes("+436609988776"));
-      assert.equal(memberLine.split(";")[6], '"135,00"', "balance column is the live balance");
+      assert.equal(memberLine.split(";")[6], '"135.00"', "balance column is the live balance");
+      assert.ok(csvLines.every((line, i) => i < 2 || /^="\d{12}";/.test(line)), "card numbers are Excel text");
+      const german = Buffer.from((await call("GET", "/api/admin/members/export?lang=de", { role: "manager" })).bytes).toString("utf8");
+      assert.ok(german.includes('"135,00"'), "German export uses the comma");
+      assert.equal(exported.headers["x-cards-pending"], "0");
       assert.match(memberLine.split(";")[5], /^"\d+"$/, "points column is a number");
       const again = Buffer.from((await call("GET", "/api/admin/members/export?lang=en", { role: "manager" })).bytes).toString("utf8").replace(/^\uFEFF/, "");
       assert.equal(again.split("\r\n").map((l) => l.split(";")[0]).join(), csvLines.concat("").map((l) => l.split(";")[0]).join(), "second export: same card numbers, none reissued");

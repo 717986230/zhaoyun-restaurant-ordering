@@ -1622,9 +1622,9 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied, role, pos } = await gate("manager");
         if (denied) return denied;
         const language = exportLanguage(url.searchParams.get("lang"));
-        const { csv, count, cardsIssued } = await store.customers.exportCsv(language);
+        const { csv, count, cardsIssued, cardsPending } = await store.customers.exportCsv(language);
         ctx.audited = true;
-        await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "members", rows: count, cardsIssued, ...auditActor(pos?.staff ?? ctx.staff) } });
+        await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "members", rows: count, cardsIssued, cardsPending, ...auditActor(pos?.staff ?? ctx.staff) } });
         return new Response(csv, {
           status: 200,
           headers: {
@@ -1632,6 +1632,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             "content-disposition": `attachment; filename="${exportFileName()}"`,
             "cache-control": "no-store",
             "x-member-count": String(count),
+            "x-cards-pending": String(cardsPending),
           },
         });
       }
