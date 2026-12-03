@@ -65,6 +65,7 @@ export function useLiveReload(pos: Pos, wanted: (event: RealtimeEnvelope) => boo
 
 export type Screen =
   | { name: "floor" }
+  | { name: "tasks" }
   | { name: "order"; table: string; pickupNo?: number }
   | { name: "pay"; table: string }
   | { name: "topup" }
@@ -78,7 +79,7 @@ export type Screen =
  */
 function screenFromHash(): Screen | null {
   const key = (typeof location === "undefined" ? "" : location.hash.replace(/^#/, ""));
-  return key === "topup" || key === "records" || key === "floor" ? { name: key } : null;
+  return key === "topup" || key === "records" || key === "floor" || key === "tasks" ? { name: key } : null;
 }
 
 /**
@@ -209,7 +210,7 @@ export function App() {
   // Keep the hash in step with the standalone screens, so #topup is a saveable
   // deep link; table screens (order/pay) carry no table in the URL, so clear it.
   useEffect(() => {
-    try { location.hash = screen.name === "topup" || screen.name === "records" ? screen.name : ""; } catch { /* no history here */ }
+    try { location.hash = screen.name === "topup" || screen.name === "records" || screen.name === "tasks" ? screen.name : ""; } catch { /* no history here */ }
   }, [screen.name]);
   // A deep link or back/forward changing the hash navigates to that screen.
   useEffect(() => {
@@ -297,6 +298,7 @@ export function App() {
       : screen.name === "pay" ? <PayScreen pos={pos} table={screen.table} go={setScreen} />
       : screen.name === "topup" ? <TopUp pos={pos} go={setScreen} />
       : screen.name === "records" ? <Records pos={pos} go={setScreen} />
+      : screen.name === "tasks" ? <Floor pos={pos} go={setScreen} view="tasks" />
       : <Floor pos={pos} go={setScreen} />;
   }
 
@@ -307,7 +309,7 @@ export function App() {
       {staff && <i className={`pos-live ${live ? "on" : ""}`} role="img" aria-label={t(live ? "liveOn" : "liveOff")} title={t(live ? "liveOn" : "liveOff")} />}
       <span className="pos-head-actions">
         {staff && pending > 0 && <span className="pos-queue" role="status" title={t(pending === 1 ? "queuePendingOne" : "queuePendingMany", { count: pending })}>⟳ {pending}</span>}
-        {staff && screen.name === "floor" && <button type="button" onClick={() => setScreen({ name: "records" })}>{t("records")}</button>}
+        {staff && (screen.name === "floor" || screen.name === "tasks") && <button type="button" onClick={() => setScreen({ name: "records" })}>{t("records")}</button>}
         {languages}
         {staff && <button type="button" onClick={() => {
           try { localStorage.removeItem("zy_pos_last_user"); } catch { /* private mode */ }
