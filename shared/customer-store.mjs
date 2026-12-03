@@ -1121,9 +1121,17 @@ export function createCustomerStore(
     balanceHistory,
     ensureCard,
     backfillCards,
-    /** 会员数据导出: every member as CSV text, read a keyset page at a time (never all rows at once). Returns { csv, count }. */
+    /** 会员数据导出: every member as CSV text, read a keyset page at a time (never all rows at once). Members without a card are given one first. Returns { csv, count, cardsIssued }. */
     async exportCsv(language = "zh") {
       const { memberTiers } = await configNow();
+      // Every member gets a card number first (random, Luhn, idempotent: a
+      // second export running at once just reads back the same cards).
+      let issued = 0;
+      for (;;) {
+        const batch = await backfillCards(MAX_BACKFILL_BATCH);
+        issued += batch.issued;
+        if (!batch.remaining || !batch.issued) break;
+      }
       let text = exportHeader(language);
       let after = "";
       let count = 0;
@@ -1135,7 +1143,7 @@ export function createCustomerStore(
         after = rows[rows.length - 1].id;
         if (rows.length < MEMBER_EXPORT_PAGE) break;
       }
-      return { csv: text, count };
+      return { csv: text, count, cardsIssued: issued };
     },
     issueMemberCode,
     revokeMemberCodes,

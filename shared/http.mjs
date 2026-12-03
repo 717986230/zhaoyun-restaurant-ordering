@@ -1622,9 +1622,9 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied, role, pos } = await gate("manager");
         if (denied) return denied;
         const language = exportLanguage(url.searchParams.get("lang"));
-        const { csv, count } = await store.customers.exportCsv(language);
+        const { csv, count, cardsIssued } = await store.customers.exportCsv(language);
         ctx.audited = true;
-        await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "members", rows: count, ...auditActor(pos?.staff ?? ctx.staff) } });
+        await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "members", rows: count, cardsIssued, ...auditActor(pos?.staff ?? ctx.staff) } });
         return new Response(csv, {
           status: 200,
           headers: {
