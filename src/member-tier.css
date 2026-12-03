@@ -306,6 +306,11 @@
 .member-idcard-strip { display: flex; align-items: center; gap: 10px; margin: 11px 2px 0; }
 .member-idcard-strip p { flex: 1; min-width: 0; margin: 0; display: grid; gap: 1px; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
 .member-idcard-strip p b { color: var(--ink); }
+/* The two skins paint a near-black ground whatever the page theme is, so their strip text is set light outright. */
+.guest-account.tier-skin-dark .member-idcard-strip p,
+.guest-account.tier-skin-gilded .member-idcard-strip p { color: #f6ecd0; }
+.guest-account.tier-skin-dark .member-idcard-strip p b,
+.guest-account.tier-skin-gilded .member-idcard-strip p b { color: #f1d27a; }
 .member-idcard-strip .member-qr-toggle { margin-left: 0; height: 32px; min-height: 32px; line-height: 1; padding: 0 13px; border-radius: 16px; font-size: 12.5px; }
 .member-idwrap .member-qr-box { margin-top: 12px; }
 .guest-account.tier-skin-dark .member-idcard,
