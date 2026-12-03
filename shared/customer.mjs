@@ -246,7 +246,6 @@ export const LOYALTY_DEFAULTS = Object.freeze({
   enabled: false,
   pointsPerEuro: 1,
   eurosPerPoint: 10,
-  topUpPoints: false,
   rewards: [],
   maxRewardsPerOrder: 1,
 });
@@ -255,8 +254,10 @@ export function normalizeLoyalty(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Loyalty settings must be an object");
   const known = new Set(Object.keys(LOYALTY_DEFAULTS));
+  // topUpPoints was retired (top-ups never earn points): an old stored value or
+  // an open admin tab may still carry it, and it is simply dropped.
   for (const key of Object.keys(value))
-    if (!known.has(key)) throw new Error(`Unknown loyalty setting ${key}`);
+    if (!known.has(key) && key !== "topUpPoints") throw new Error(`Unknown loyalty setting ${key}`);
   const merged = { ...LOYALTY_DEFAULTS, ...value };
   if (typeof merged.enabled !== "boolean")
     throw new Error("Loyalty enabled must be true or false");
@@ -275,8 +276,6 @@ export function normalizeLoyalty(value) {
     eurosPerPoint > 1000
   )
     throw new Error("Euros per point is a whole number from 1 to 1000");
-  if (typeof merged.topUpPoints !== "boolean")
-    throw new Error("Top-up points must be true or false");
   const maxRewardsPerOrder = Number(merged.maxRewardsPerOrder);
   if (
     !Number.isInteger(maxRewardsPerOrder) ||
@@ -302,7 +301,6 @@ export function normalizeLoyalty(value) {
     enabled: merged.enabled,
     pointsPerEuro,
     eurosPerPoint,
-    topUpPoints: merged.topUpPoints,
     rewards,
     maxRewardsPerOrder,
   };
@@ -945,69 +943,17 @@ export function pointsFor(cents, loyalty) {
 
 /**
  * A receipt issued: the points its guests earned, while the programme is on.
- * When top-ups earn points (充值送积分), the part of the bill paid from stored
- * value earns nothing again — it was counted when it was topped up — so the
- * earn is scaled by the share paid in cash, card or voucher.
+ * Points follow what is spent, on the whole bill, however it is paid (cash,
+ * card, voucher or stored value alike). A top-up itself earns none.
  */
-export function earnPointsStatements(
-  tenantId,
-  receiptId,
-  loyalty,
-  at,
-  { totalCents = 0, balanceCents = 0 } = {},
-) {
+export function earnPointsStatements(tenantId, receiptId, loyalty, at) {
   if (!loyalty?.enabled || !loyalty.pointsPerEuro) return [];
-  let numerator = loyalty.pointsPerEuro;
-  let denominator = 100 * (loyalty.eurosPerPoint || 1);
-  if (loyalty.topUpPoints && balanceCents > 0 && totalCents > 0) {
-    const paidOtherwise = Math.max(0, totalCents - balanceCents);
-    if (paidOtherwise === 0) return [];
-    numerator *= paidOtherwise;
-    denominator *= totalCents;
-  }
+  const numerator = loyalty.pointsPerEuro;
+  const denominator = 100 * (loyalty.eurosPerPoint || 1);
   return [
     [
       EARN_POINTS_SQL,
-      [
-        tenantId,
-        numerator,
-        denominator,
-        at,
-        tenantId,
-        receiptId,
-        numerator,
-        denominator,
-      ],
-    ],
-    [APPLY_POINTS_SQL, applyPointsParams(tenantId, receiptId, "earn", at)],
-  ];
-}
-
-/** 充值送积分: a top-up's money (not the house's bonus) earns points at the programme's rate. */
-export function topUpPointsStatements(
-  tenantId,
-  memberId,
-  principalCents,
-  receiptId,
-  loyalty,
-  at,
-) {
-  if (!loyalty?.topUpPoints) return [];
-  const points = pointsFor(principalCents, loyalty);
-  if (!points) return [];
-  return [
-    [
-      INSERT_POINTS_SQL,
-      [
-        tenantId,
-        `earn-${receiptId}-${memberId}`,
-        memberId,
-        points,
-        "earn",
-        receiptId,
-        "",
-        at,
-      ],
+      [tenantId, numerator, denominator, at, tenantId, receiptId, numerator, denominator],
     ],
     [APPLY_POINTS_SQL, applyPointsParams(tenantId, receiptId, "earn", at)],
   ];

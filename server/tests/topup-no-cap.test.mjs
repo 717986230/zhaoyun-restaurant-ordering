@@ -19,3 +19,11 @@ test("a top-up above 1000 euros is accepted; zero and absurd amounts still are n
   assert.throws(() => plan(-5), /more than zero/);
   assert.throws(() => plan(1e12), /too large/);
 });
+
+test("loyalty settings drop the retired topUpPoints key and top-ups earn no points", async () => {
+  const { normalizeLoyalty } = await import("../../shared/customer.mjs");
+  const saved = normalizeLoyalty({ enabled: true, topUpPoints: true });
+  assert.equal("topUpPoints" in saved, false);
+  assert.equal(saved.eurosPerPoint, 10);
+  assert.throws(() => normalizeLoyalty({ nonsense: 1 }), /Unknown loyalty setting/);
+});

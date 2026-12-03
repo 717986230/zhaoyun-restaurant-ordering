@@ -190,7 +190,6 @@ function PointsRuleForm({ loyalty, onSave }: { loyalty: ApiLoyalty; onSave: (val
     <label><span>{t("loyaltyEurosPerPoint")}</span><WholeNumberInput max={1000} value={draft.eurosPerPoint} onChange={(eurosPerPoint) => setDraft({ ...draft, eurosPerPoint })} /></label>
     <label><span>{t("loyaltyPerEuro")}</span><WholeNumberInput max={100} value={draft.pointsPerEuro} onChange={(pointsPerEuro) => setDraft({ ...draft, pointsPerEuro })} /></label>
     {!invalid && <p className="settings-hint">{t("loyaltyRateHint", { euros: draft.eurosPerPoint, points: draft.pointsPerEuro })}</p>}
-    <Toggle checked={draft.topUpPoints} label={t("loyaltyTopUpPoints")} onChange={(topUpPoints) => setDraft({ ...draft, topUpPoints })} />
     <button className="primary-action" type="submit" disabled={!changed || invalid}>{t("save")}</button>
   </form>;
 }

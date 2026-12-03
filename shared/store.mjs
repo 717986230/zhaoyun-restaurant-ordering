@@ -64,7 +64,7 @@ import {
   customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
   normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
   refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
-  reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, topUpPointsStatements, welcomePointsStatements
+  reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
 } from "./customer.mjs";
 import { createCustomerStore } from "./customer-store.mjs";
 import { createDeliveryStore } from "./delivery-store.mjs";
@@ -786,7 +786,7 @@ export function createStore(driver, options = {}) {
           ...(closePaidTableStatements(tenantId, table))
         ] : []),
         // Points for the signed-in guests whose orders this paid (shared/customer.mjs).
-        ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at, { totalCents: plan.receipt.totalCents, balanceCents: plan.balanceDebits.reduce((sum, debit) => sum + debit.amountCents, 0) })),
+        ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at)),
         // A member's first paid visit: the bonus that lets them book (shared/reservations.mjs).
         ...(welcomePointsStatements(tenantId, plan.receipt.id, settings.reservations?.enabled ? settings.reservations.welcomePoints : 0, at)),
         printStatement(receiptPrintPayload(view, settings), at),
@@ -865,8 +865,6 @@ export function createStore(driver, options = {}) {
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
         ...(topUpBalanceStatements(tenantId, plan.credit.memberId, plan.credit.principalCents, plan.credit.bonusCents, plan.receipt.id, at, plan.credit.reason, plan.credit.operator)),
-        // 充值送积分: the money put in earns points at the programme's rate (shared/customer.mjs).
-        ...(topUpPointsStatements(tenantId, plan.credit.memberId, plan.credit.principalCents, plan.receipt.id, settings.loyalty, at)),
         printStatement(receiptPrintPayload(view, settings), at),
         await journalStatement(last, "receipt.issued", plan.receipt.id, view, at)
       ];

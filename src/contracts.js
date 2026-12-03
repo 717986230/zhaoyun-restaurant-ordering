@@ -214,7 +214,7 @@ export const SettingsBody = Type.Object({
     enabled: Type.Optional(Type.Boolean()),
     pointsPerEuro: Type.Optional(Type.Number()),
     eurosPerPoint: Type.Optional(Type.Number()),
-    topUpPoints: Type.Optional(Type.Boolean()),
+    topUpPoints: Type.Optional(Type.Boolean()), // retired, accepted and ignored so an old admin tab still saves
     maxRewardsPerOrder: Type.Optional(Type.Number()),
     rewards: Type.Optional(Type.Array(Type.Object({ productId: ProductId, points: Type.Number() }), { maxItems: 30 }))
   }, { maxProperties: 8 })),

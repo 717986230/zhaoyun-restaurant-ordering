@@ -135,7 +135,6 @@ export interface ApiLoyalty {
   pointsPerEuro: number;
   eurosPerPoint: number;
   /** 充值送积分: a top-up earns points at the same rate; balance-paid bills then earn nothing again. */
-  topUpPoints: boolean;
   rewards: Array<{ productId: string; points: number }>;
   maxRewardsPerOrder: number;
 }
