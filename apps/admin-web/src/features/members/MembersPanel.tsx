@@ -313,7 +313,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
   async function exportAll() {
     setExporting(true);
     try {
-      const { blob, fileName } = await api.exportMembers(language);
+      const { blob, fileName, cardsPending } = await api.exportMembers(language);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -322,7 +322,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(t("membersExported"));
+      notify(cardsPending > 0 ? t("membersExportedPending", { n: cardsPending }) : t("membersExported"));
     } catch { notify(t("membersExportFailed")); } finally { setExporting(false); }
   }
 
