@@ -505,7 +505,7 @@ export class AdminApi {
   /** 会员数据导出: every member as one Excel-friendly CSV file (manager only). */
   async exportMembers(lang: string): Promise<{ blob: Blob; fileName: string }> {
     const response = await fetch(`${this.storage.baseUrl}/api/admin/members/export?lang=${encodeURIComponent(lang)}`, { headers: { "x-admin-token": this.storage.token } });
-    if (!response.ok) throw new Error(response.status === 403 ? "This role may not perform manager actions" : `Export failed (${response.status})`);
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
     return { blob: await response.blob(), fileName: name ?? "members.csv" };
   }

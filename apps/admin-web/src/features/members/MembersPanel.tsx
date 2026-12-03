@@ -323,7 +323,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       notify(t("membersExported"));
-    } catch (error) { failed(error); } finally { setExporting(false); }
+    } catch { notify(t("membersExportFailed")); } finally { setExporting(false); }
   }
 
   const load = useCallback(async (text: string) => {

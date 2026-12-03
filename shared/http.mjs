@@ -1629,7 +1629,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           status: 200,
           headers: {
             "content-type": "text/csv; charset=utf-8",
-            "content-disposition": `attachment; filename="${exportFileName()}"`,
+            "content-disposition": `attachment; filename="${exportFileName(new Date(), (await store.getSettings()).timeZone || "Europe/Vienna")}"`,
             "cache-control": "no-store",
             "x-member-count": String(count),
             "x-cards-pending": String(cardsPending),

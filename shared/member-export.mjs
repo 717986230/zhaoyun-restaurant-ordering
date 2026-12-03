@@ -101,6 +101,8 @@ export function exportRows(rows, { memberTiers, language: lang }) {
   return text;
 }
 
-export function exportFileName(date = new Date()) {
-  return `members_${date.toISOString().slice(0, 10)}.csv`;
+/** members_YYYY-MM-DD.csv, the day as it is in the restaurant's time zone (Vienna by default), not in UTC. */
+export function exportFileName(date = new Date(), timeZone = "Europe/Vienna") {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  return `members_${day}.csv`;
 }
