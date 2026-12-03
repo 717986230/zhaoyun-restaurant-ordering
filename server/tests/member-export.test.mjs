@@ -24,6 +24,6 @@ test("rows carry the level, phone-login as phone, and consent in the chosen lang
   ], { memberTiers, language: "de" }).trim().split("\r\n");
   assert.equal(text[0], `"123456789012";"'=cmd()";"";"'+436601112222";"Silver";"7";"2,50";"20,00";"03-09";"2026-01-01T00:00:00Z";"";"ja"`);
   assert.ok(text[1].includes('"x@y.at"') && text[1].endsWith('"nein"'));
-  assert.ok(exportHeader("en").startsWith("﻿sep=;\r\n"));
+  assert.ok(exportHeader("en").startsWith("\uFEFFsep=;\r\n"));
 });
 

@@ -57,7 +57,7 @@ const pad = (n) => String(n).padStart(2, "0");
 
 /** The file's first lines: BOM, the separator hint and the header row. */
 export function exportHeader(language) {
-  return `﻿sep=;\r\n${HEADERS[exportLanguage(language)].map(csvCell).join(";")}\r\n`;
+  return `\uFEFFsep=;\r\n${HEADERS[exportLanguage(language)].map(csvCell).join(";")}\r\n`;
 }
 
 /** Rows from MEMBER_EXPORT_SQL as CSV lines. A phone number stored as the login is the phone, not the email. */
