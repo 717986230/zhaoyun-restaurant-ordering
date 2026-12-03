@@ -3412,6 +3412,13 @@ em.voided {
     padding-right: 14px;
   }
 
+  /* The tables page pads by clamp(12px, 3vw, 32px), 12px on a phone: bleeding
+     14px past it made the page 2px wider than the screen. */
+  #tablesPanel .filter-tabs {
+    margin-right: calc(-1 * clamp(12px, 3vw, 32px));
+    padding-right: clamp(12px, 3vw, 32px);
+  }
+
   .filter-tabs button {
     flex: 0 0 auto;
   }
@@ -6621,4 +6628,36 @@ button.report-tile-link:hover {
   content: "";
   position: absolute;
   inset: -4px 0;
+}
+
+/* Narrowest phones (320px): a long German label or a date field may shrink or
+   wrap rather than push the page wider than the screen. */
+@media (max-width: 359px) {
+  .res-day-nav {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .res-day-nav input[type="date"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .list-head-actions .ghost-action,
+  .bridge-steps .ghost-action {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .bridge-steps,
+  .bridge-steps li {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .bridge-steps li > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
