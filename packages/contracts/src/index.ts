@@ -990,4 +990,4 @@ export interface RealtimeEnvelope {
 }
 
 /** Mail (shared/mail.mjs): whether it goes out, how, and from whom. */
-export interface ApiMailStatus { configured: boolean; provider: "brevo" | "outbox" | null; sender: string | null }
+export interface ApiMailStatus { configured: boolean; provider: "brevo" | "outbox" | null; sender: string | null; smtpKey?: boolean }

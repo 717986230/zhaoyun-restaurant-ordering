@@ -28,7 +28,9 @@ export function mailConfig(env = {}) {
 /** What the console shows: whether mail goes out, how, and from whom. Never the key. */
 export function mailStatus(config) {
   if (!config) return { configured: false, provider: null, sender: null };
-  return { configured: true, provider: config.provider, sender: config.provider === "brevo" ? config.senderEmail : null };
+  // An SMTP key (xsmtpsib-) is not an API key: Brevo's API refuses it with 401.
+  const smtpKey = config.provider === "brevo" && /^xsmtpsib-/i.test(config.apiKey);
+  return { configured: true, provider: config.provider, sender: config.provider === "brevo" ? config.senderEmail : null, ...(smtpKey ? { smtpKey: true } : {}) };
 }
 
 /** The request Brevo takes for one message. */

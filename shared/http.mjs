@@ -1675,11 +1675,14 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           if (invalid) return invalid;
           if (!mail) return json({ error: "Mail is not set up", code: "VERIFICATION_OFF" }, 409);
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.to)) return fail("That is not an email address");
+          const limited = await throttleShared(ctx, "mail-test", 3, 60_000, "Too many test emails — wait a minute");
+          if (limited) return limited;
           const settings = await store.getSettings();
           const result = await sendMail.detailed({ to: value.to.trim(), ...testMessage({ language: value.language, restaurant: settings.restaurantName }) });
           return result.ok
             ? json({ sent: true })
-            : json({ error: `邮件没有发出去：${mailFailureHint(result.failure) || "请检查 Brevo 密钥、发件人和授权 IP"}`, code: "MAIL_FAILED" }, 502);
+            // The console words the reason in its own language from the status; the raw answer rides along.
+            : json({ error: `邮件没有发出去：${mailFailureHint(result.failure) || "请检查 Brevo 密钥、发件人和授权 IP"}`, code: "MAIL_FAILED", brevoStatus: result.failure?.status ?? null, brevoDetail: result.failure?.detail ?? "" }, 502);
         }
         if (path.length === 4 && path[3] === "outbox" && method === "GET") {
           if (mail?.provider !== "outbox") return fail("Not found", 404);

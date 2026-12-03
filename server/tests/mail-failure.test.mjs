@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMailer, mailFailureHint } from "../../shared/mail.mjs";
+import { createMailer, mailFailureHint, mailStatus } from "../../shared/mail.mjs";
 
 const mail = { provider: "brevo", apiKey: "k", senderEmail: "from@example.invalid", senderName: "" };
 const store = { getSettings: async () => ({ restaurantName: "R" }) };
@@ -26,4 +26,9 @@ test("the hint names the likely cause in plain Chinese", () => {
   assert.match(mailFailureHint({ status: 401, detail: "x" }), /API 密钥|授权 IP/);
   assert.match(mailFailureHint({ status: 400, detail: "x" }), /发件人/);
   assert.match(mailFailureHint({ status: 418, detail: "x" }), /Brevo 418/);
+});
+
+test("the console warns when the key is an SMTP key, not an API key", () => {
+  assert.equal(mailStatus({ ...mail, apiKey: "xsmtpsib-abc" }).smtpKey, true);
+  assert.equal("smtpKey" in mailStatus({ ...mail, apiKey: "xkeysib-abc" }), false);
 });
