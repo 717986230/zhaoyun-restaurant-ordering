@@ -25,6 +25,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 import { now, uuid } from "./core.mjs";
+import { exportHeader, exportRows, MEMBER_EXPORT_PAGE, MEMBER_EXPORT_SQL } from "./member-export.mjs";
 import {
   ADD_FAVORITE_SQL,
   CHANGE_POINTS_SQL,
@@ -1120,6 +1121,22 @@ export function createCustomerStore(
     balanceHistory,
     ensureCard,
     backfillCards,
+    /** 会员数据导出: every member as CSV text, read a keyset page at a time (never all rows at once). Returns { csv, count }. */
+    async exportCsv(language = "zh") {
+      const { memberTiers } = await configNow();
+      let text = exportHeader(language);
+      let after = "";
+      let count = 0;
+      for (;;) {
+        const rows = await driver.all(MEMBER_EXPORT_SQL, tenantId, after, MEMBER_EXPORT_PAGE);
+        if (!rows.length) break;
+        text += exportRows(rows, { memberTiers, language });
+        count += rows.length;
+        after = rows[rows.length - 1].id;
+        if (rows.length < MEMBER_EXPORT_PAGE) break;
+      }
+      return { csv: text, count };
+    },
     issueMemberCode,
     revokeMemberCodes,
     resolveMemberCode,

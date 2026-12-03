@@ -502,6 +502,13 @@ export class AdminApi {
   /** Current open shift Z-Report preview and day closing (manager). */
   closingPreview(): Promise<{ totals: ApiClosingTotals }> { return this.#request("/api/admin/day-closings/preview"); }
   closeDay(): Promise<{ closing: ApiClosing }> { return this.#request("/api/admin/day-closings", { method: "POST" }); }
+  /** 会员数据导出: every member as one Excel-friendly CSV file (manager only). */
+  async exportMembers(lang: string): Promise<{ blob: Blob; fileName: string }> {
+    const response = await fetch(`${this.storage.baseUrl}/api/admin/members/export?lang=${encodeURIComponent(lang)}`, { headers: { "x-admin-token": this.storage.token } });
+    if (!response.ok) throw new Error(response.status === 403 ? "This role may not perform manager actions" : `Export failed (${response.status})`);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { blob: await response.blob(), fileName: name ?? "members.csv" };
+  }
   /** A guest's data, for a request that reached the restaurant by e-mail or at the counter. */
   exportCustomer(id: string): Promise<CustomerDataExport> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}/export`); }
   // Table bookings: the floor's list, one taken by phone, a change, an erasure.
