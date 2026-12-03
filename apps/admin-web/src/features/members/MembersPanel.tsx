@@ -255,7 +255,7 @@ function MemberTiersForm({ memberTiers, onSave }: { memberTiers: ApiMemberTiers;
   </form>;
 }
 
-/** A new bonus tier: €100 above the highest (capped at a top-up's €1,000), 10% on top. */
+/** A new bonus tier: €100 above the highest (capped at the €10,000,000 sanity guard), 10% on top. */
 function nextBonusTier(tiers: ApiMembership["tiers"]): ApiMembership["tiers"][number] {
   const top = Math.max(0, ...tiers.map((tier) => tier.thresholdCents));
   const thresholdCents = Math.min(1_000_000_000, top + 10000);
