@@ -26,7 +26,7 @@ export function forgetEntrances(): void {
 
 /**
  * 会员入场 — the moment a tiered member signs in (or first opens the menu this
- * visit): a full-screen reveal of their medallion, 龙王称号 and level name over
+ * visit): a full-screen reveal of their medallion and level over
  * their tier's skin, with the entry chime. Once per visit; a tap dismisses it.
  */
 export function MemberEntrance({ customer, language }: { customer: ApiCustomer | null; language: Language }) {

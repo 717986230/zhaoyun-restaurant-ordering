@@ -431,7 +431,7 @@ export function normalizeMemberTiers(value) {
  *  threshold they have passed, or null when tiers are off or none is reached.
  *  `level` is the tier's rank from the bottom (1 = lowest configured tier), and
  *  `count` how many tiers there are — the badge and the member theme follow the
- *  level, so 5+ earns 暗黑龙王 and 7+ 鎏金龙王 whatever the owner named them. */
+ *  level, so 5+ earns the dark skin and 7+ the gilded one whatever the owner named them. */
 export function memberTierFor(growthCents, memberTiers) {
   if (
     !memberTiers?.enabled ||

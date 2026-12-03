@@ -384,8 +384,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
           : <div className="member-idcard-gap" />}
         <div className="member-idcard-bottom">
           <div className="member-idcard-who">
-            <small>{g(language, "memberLabel")}</small>
-            <b>{displayName}</b>
+            {customer.name && <b>{customer.name}</b>}
             {phoneNumber && <em>{phoneNumber}</em>}
             {realEmail && <em>{realEmail}</em>}
           </div>

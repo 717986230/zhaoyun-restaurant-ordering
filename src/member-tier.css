@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────────────────────
-   会员龙纹徽章与专属界面 (member dragon badge + exclusive member themes)
+   会员徽章与等级界面 (member badge + level themes)
    The badge is one SVG recoloured by [data-tier-theme]; the metal warms as the
-   level climbs. Level 5+ earns the 暗黑龙王 skin, level 7+ the 鎏金龙王 glass
+   level climbs. Level 5+ earns the dark skin, level 7+ the gilded glass
    skin. Entry reveal + sheen honour prefers-reduced-motion below.
    ───────────────────────────────────────────────────────────────────────── */
 .member-badge {
@@ -71,7 +71,7 @@
   --tier-glow: rgba(214, 205, 176, 0.22);
 }
 
-/* ── 暗黑龙王 — the level-5+ exclusive skin ──────────────────────────────── */
+/* ── dark — the level-5+ skin ──────────────────────────────── */
 .guest-account.tier-skin-dark {
   padding: 4px; border-radius: 18px;
   background:
@@ -85,7 +85,7 @@
 }
 .guest-account.tier-skin-dark h3 { color: #f0c6d0; }
 
-/* ── 鎏金龙王 — the level-7+ gilded glass skin ──────────────────────────── */
+/* ── gilded — the level-7+ glass skin ──────────────────────────── */
 .guest-account.tier-skin-gilded {
   padding: 4px; border-radius: 18px;
   background:
@@ -233,8 +233,8 @@
 /* ── 身份卡 — the account card laid out like a bank card ─────────────────────
    The card wears its level: [data-tier-theme] (set on the card itself) feeds the
    same palette the badge uses, so metal, glow, number foil, icons and the crest
-   picture's tint all climb together — bronze, silver, gold, platinum, 暗黑龙王
-   (level 5, and level 6 with a gold frame) and 鎏金龙王 (7). The crest picture is
+   picture's tint all climb together — bronze, silver, gold, platinum, dark
+   (level 5, and level 6 with a gold frame) and gilded (7). The crest picture is
    the same at every level; only its tint and strength change. Text colours are
    set outright (never inherited) so no page theme can sink them into the face. */
 .member-idwrap { margin-bottom: 14px; }
@@ -301,7 +301,7 @@
 .member-idcard-no, .member-idcard-gap { margin-top: auto; }
 .member-idcard-no {
   font: 600 25px/1 "Courier New", Menlo, monospace; letter-spacing: 2px; white-space: nowrap;
-  background: linear-gradient(180deg, var(--id-foil-1), var(--id-foil-2) 58%, var(--id-ring));
+  background: linear-gradient(180deg, var(--id-foil-1), color-mix(in srgb, var(--id-foil-2) 55%, var(--id-foil-1)) 80%, color-mix(in srgb, var(--id-foil-2) 70%, var(--id-foil-1)));
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.65));
 }
@@ -346,7 +346,7 @@
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 3px),
     linear-gradient(150deg, var(--badge-disc-1), var(--badge-disc-2) 82%);
 }
-/* 5 暗黑龙王: obsidian with a crimson glow in the lower right. */
+/* 5 dark: obsidian with a crimson glow in the lower right. */
 .member-idcard[data-tier-theme="dark"] {
   background:
     radial-gradient(70% 70% at 92% 108%, rgba(176, 31, 69, 0.34), transparent 70%),
@@ -355,7 +355,7 @@
     linear-gradient(150deg, var(--badge-disc-1), var(--badge-disc-2) 82%);
   --id-crest: .4;
 }
-/* 6 暗黑龙王·金边: the same obsidian, framed in gold with a gold number. */
+/* 6 dark, gold frame: the same obsidian, framed in gold with a gold number. */
 .member-idcard[data-tier-theme="dark"][data-tier-level="6"] {
   background:
     radial-gradient(70% 70% at 92% 108%, rgba(120, 20, 50, 0.3), transparent 70%),
@@ -371,7 +371,7 @@
   background: linear-gradient(180deg, #fff3c2, #e9c45b 55%, #b8891d);
   -webkit-background-clip: text; background-clip: text;
 }
-/* 7 墨黑龙王: the black card — ink black, no colour cast, champagne-silver foil, a hairline gold-champagne frame and fine pin-striping. */
+/* 7 ink black: the black card — ink black, no colour cast, champagne-silver foil, a hairline gold-champagne frame and fine pin-striping. */
 .member-idcard[data-tier-theme="gilded"] {
   border-color: rgba(214, 196, 150, 0.7);
   background:

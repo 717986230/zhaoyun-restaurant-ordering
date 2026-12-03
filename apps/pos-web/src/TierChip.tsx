@@ -1,7 +1,7 @@
 import { memberTierTheme, tierNumeral } from "@zhaoyun/domain";
 import type { PosTranslate } from "./i18n";
 
-/** 会员龙纹小徽章 at the till, so staff see a member's standing while they pay
+/** 会员小徽章 at the till, so staff see a member's standing while they pay
  *  from stored value (shared src/member-tier.css). */
 export function TierChip({ level, t }: { level: number; t: PosTranslate }) {
   const theme = memberTierTheme(level);

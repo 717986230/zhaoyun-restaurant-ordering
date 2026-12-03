@@ -1,8 +1,8 @@
 import { memberTierTheme, tierNumeral } from "@zhaoyun/domain";
 import { useI18n } from "../../app/i18n";
 
-/** 会员等级的龙纹小徽章 for the console: a coin with the 龙 glyph, the level
- *  numeral and the rank, coloured by the level (shared src/member-tier.css). */
+/** 会员等级小徽章 for the console: a coin with the level
+ *  numeral and "Lv N", coloured by the level (shared src/member-tier.css). */
 export function TierChip({ level }: { level: number }) {
   const { t } = useI18n();
   const theme = memberTierTheme(level);
