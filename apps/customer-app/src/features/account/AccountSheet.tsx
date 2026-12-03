@@ -389,7 +389,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
             {realEmail && <em>{realEmail}</em>}
           </div>
           {loyalty && <div className="points-balance member-idcard-stat" aria-label={g(language, "points")}><b>{customer.points}</b><small>{g(language, "points")}</small></div>}
-          {(customer.balanceCents ?? 0) > 0 && <div className="member-idcard-stat" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b><small>{g(language, "myBalance")}</small></div>}
+          {(customer.balanceCents ?? 0) > 0 && <div className="member-idcard-stat" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b></div>}
         </div>
       </div>
       <div className="member-idcard-strip">

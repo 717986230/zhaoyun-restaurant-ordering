@@ -320,7 +320,7 @@
   font: 400 10.5px/1.3 Arial, sans-serif; font-style: normal; color: rgba(246, 236, 208, 0.7);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.member-idcard-stat { flex: none; display: grid; justify-items: end; text-align: right; gap: 0; }
+.member-idcard-stat { flex: none; align-self: flex-start; display: grid; justify-items: end; text-align: right; gap: 0; }
 .guest-account .member-idcard .member-idcard-stat b { font: 700 17px/1.2 Georgia, serif; color: var(--id-foil-1); white-space: nowrap; }
 .member-idcard-strip { display: flex; align-items: center; gap: 10px; margin: 11px 2px 0; }
 .member-idcard-strip p { flex: 1; min-width: 0; margin: 0; display: grid; gap: 1px; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
@@ -330,6 +330,8 @@
 .guest-account.tier-skin-gilded .member-idcard-strip p { color: #f6ecd0; }
 .guest-account.tier-skin-dark .member-idcard-strip p b { color: #f1d27a; }
 .guest-account.tier-skin-gilded .member-idcard-strip p b { color: #e8e2d0; }
+.guest-account.tier-skin-dark .member-qr-info strong,
+.guest-account.tier-skin-gilded .member-qr-info strong { color: #f6ecd0; }
 .member-idcard-strip .member-qr-toggle { margin-left: 0; height: 32px; min-height: 32px; line-height: 1; padding: 0 13px; border-radius: 16px; font-size: 12.5px; }
 .member-idwrap .member-qr-box { margin-top: 12px; }
 .guest-account.tier-skin-dark .member-idcard,
