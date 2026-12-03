@@ -33,6 +33,7 @@ import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
 import { isTakeaway } from "./pos.mjs";
 import { isPhoneLogin, localDayIn } from "./customer.mjs";
+import { exportFileName, exportLanguage } from "./member-export.mjs";
 import { EMAIL_CODE_RESEND_MS, EMAIL_CODE_TTL_MS, maskEmail } from "./email-verify.mjs";
 import { DELIVERY_PROVIDER_IDS, DELIVERY_PROVIDERS, foodoraLoginRequest, outboundRequest, sampleOrder, webhookAuthentic } from "./delivery.mjs";
 import { auditActor, resolveStaffRole, roleAllows } from "./auth.mjs";
@@ -1613,6 +1614,27 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("manager");
         if (denied) return denied;
         return json(await store.customers.backfillCards(Number(url.searchParams.get("limit")) || 100));
+      }
+
+      // 会员数据导出: all members as one Excel-friendly CSV. Manager only; every
+      // export is written to the audit log (who, when, how many), and the file is never cached.
+      if (path[2] === "members" && path.length === 4 && path[3] === "export" && method === "GET") {
+        const { denied, role, pos } = await gate("manager");
+        if (denied) return denied;
+        const language = exportLanguage(url.searchParams.get("lang"));
+        const { csv, count, cardsIssued, cardsPending } = await store.customers.exportCsv(language);
+        ctx.audited = true;
+        await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "members", rows: count, cardsIssued, cardsPending, ...auditActor(pos?.staff ?? ctx.staff) } });
+        return new Response(csv, {
+          status: 200,
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="${exportFileName(new Date(), (await store.getSettings()).timeZone || "Europe/Vienna")}"`,
+            "cache-control": "no-store",
+            "x-member-count": String(count),
+            "x-cards-pending": String(cardsPending),
+          },
+        });
       }
 
       // A member looked up at the till by their email or mobile number, to

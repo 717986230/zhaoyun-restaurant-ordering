@@ -25,6 +25,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 import { now, uuid } from "./core.mjs";
+import { exportHeader, exportRows, MEMBER_EXPORT_PAGE, MEMBER_EXPORT_SQL } from "./member-export.mjs";
 import {
   ADD_FAVORITE_SQL,
   CHANGE_POINTS_SQL,
@@ -126,6 +127,7 @@ export const MEMBER_CODE_PREFIX = "ZYMT:";
 const MEMBER_CODE_TOKEN = /^[0-9a-f]{32}$/;
 const MEMBER_CARD_ATTEMPTS = 8;
 const MAX_BACKFILL_BATCH = 100;
+const MAX_EXPORT_CARD_BATCHES = 8;
 /** At most this many codes per member per window: opening the QR is a tap, not a loop. */
 export const MEMBER_CODES_PER_WINDOW = 20;
 export const MEMBER_CODE_WINDOW_MS = 10 * 60_000;
@@ -1120,6 +1122,34 @@ export function createCustomerStore(
     balanceHistory,
     ensureCard,
     backfillCards,
+    /** 会员数据导出: every member as CSV text, read a keyset page at a time (never all rows at once). Members without a card are given one first. Returns { csv, count, cardsIssued }. */
+    async exportCsv(language = "zh") {
+      const { memberTiers } = await configNow();
+      // Every member gets a card number first (random, Luhn, idempotent: a
+      // second export running at once just reads back the same cards).
+      // At most MAX_EXPORT_CARD_BATCHES batches a export (a Worker allows only so many
+      // subrequests); `cardsPending` says how many still wait: export again to finish.
+      let issued = 0;
+      let cardsPending = 0;
+      for (let batches = 0; batches < MAX_EXPORT_CARD_BATCHES; batches += 1) {
+        const batch = await backfillCards(MAX_BACKFILL_BATCH);
+        issued += batch.issued;
+        cardsPending = batch.remaining;
+        if (!batch.remaining || !batch.issued) break;
+      }
+      let text = exportHeader(language);
+      let after = "";
+      let count = 0;
+      for (;;) {
+        const rows = await driver.all(MEMBER_EXPORT_SQL, tenantId, after, MEMBER_EXPORT_PAGE);
+        if (!rows.length) break;
+        text += exportRows(rows, { memberTiers, language });
+        count += rows.length;
+        after = rows[rows.length - 1].id;
+        if (rows.length < MEMBER_EXPORT_PAGE) break;
+      }
+      return { csv: text, count, cardsIssued: issued, cardsPending };
+    },
     issueMemberCode,
     revokeMemberCodes,
     resolveMemberCode,

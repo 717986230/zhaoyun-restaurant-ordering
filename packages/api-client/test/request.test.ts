@@ -42,3 +42,23 @@ describe("a response that is not this API", () => {
     }
   });
 });
+
+describe("exportMembers", () => {
+  it("returns the file and how many members still wait for a card", async () => {
+    const { api, restore } = apiAnswering("csv", { status: 200, headers: { "content-disposition": 'attachment; filename="members_2026-12-03.csv"', "x-cards-pending": "42" } });
+    try {
+      const result = await api.exportMembers("de");
+      expect(result.fileName).toBe("members_2026-12-03.csv");
+      expect(result.cardsPending).toBe(42);
+    } finally {
+      restore();
+    }
+  });
+
+  it("is zero when the header is absent, and a failure when the server refuses", async () => {
+    const ok = apiAnswering("csv", { status: 200 });
+    try { expect((await ok.api.exportMembers("zh")).cardsPending).toBe(0); } finally { ok.restore(); }
+    const denied = apiAnswering("{}", { status: 403 });
+    try { await expect(denied.api.exportMembers("zh")).rejects.toThrow(); } finally { denied.restore(); }
+  });
+});

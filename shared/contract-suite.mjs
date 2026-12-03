@@ -1211,6 +1211,33 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(detail.customer.balanceCents, 13500);
       assert.ok(detail.balance.some((entry) => entry.reason === "bonus"), "the ledger keeps the bonus");
       assert.ok(detail.balance.some((entry) => entry.reason === "spend"), "and the spend");
+      // 会员数据导出: the manager downloads every member as one CSV; a waiter cannot, it is never cached, and each export is audited.
+      assert.equal((await call("GET", "/api/admin/members/export", staff)).status, 403, "staff may not export members");
+      assert.equal((await call("GET", "/api/admin/members/export", {})).status, 401);
+      const exported = await call("GET", "/api/admin/members/export?lang=en", { role: "manager" });
+      assert.equal(exported.status, 200);
+      assert.match(String(exported.headers["content-type"]), /text\/csv/);
+      assert.match(String(exported.headers["content-disposition"]), /attachment; filename="members_\d{4}-\d{2}-\d{2}\.csv"/);
+      assert.equal(exported.headers["cache-control"], "no-store");
+      const csvText = Buffer.from(exported.bytes).toString("utf8");
+      assert.ok(csvText.startsWith("\uFEFFsep=;\r\n"), "BOM and separator hint");
+      const csvLines = csvText.trim().split("\r\n");
+      assert.equal(csvLines.length - 2, Number(exported.headers["x-member-count"]), "one line per member");
+      assert.ok(csvLines.some((line) => line.includes("+436609988776") && line.includes('"135.00"')), "the member's phone and balance 135.00 (English: point)");
+      assert.ok(csvLines.slice(2).every((line) => /^="\d{12}";/.test(line)), "every member has a 12-digit card number, old accounts included");
+      const memberLine = csvLines.find((line) => line.includes("+436609988776"));
+      assert.equal(memberLine.split(";")[6], '"135.00"', "balance column is the live balance");
+      assert.ok(csvLines.every((line, i) => i < 2 || /^="\d{12}";/.test(line)), "card numbers are Excel text");
+      const german = Buffer.from((await call("GET", "/api/admin/members/export?lang=de", { role: "manager" })).bytes).toString("utf8");
+      assert.ok(german.includes('"135,00"'), "German export uses the comma");
+      assert.equal(exported.headers["x-cards-pending"], "0");
+      assert.match(memberLine.split(";")[5], /^"\d+"$/, "points column is a number");
+      const again = Buffer.from((await call("GET", "/api/admin/members/export?lang=en", { role: "manager" })).bytes).toString("utf8").replace(/^\uFEFF/, "");
+      assert.equal(again.split("\r\n").map((l) => l.split(";")[0]).join(), csvLines.concat("").map((l) => l.split(";")[0]).join(), "second export: same card numbers, none reissued");
+      assert.ok(!/password|hash|salt|token/i.test(csvLines[1]), "no credential column");
+      const exportAudit = (await call("GET", "/api/admin/audit", { role: "manager" })).json.entries.find((entry) => entry.route === "/api/admin/members/export");
+      assert.ok(exportAudit && exportAudit.detail.exported === "members" && exportAudit.detail.rows === Number(exported.headers["x-member-count"]) && Number.isInteger(exportAudit.detail.cardsIssued), "the export is in the audit log with its row count");
+
       // Every top-up and hand-adjust carries why and who (会员储值操作记录): the
       // reason booked at the till and the manager who changed the balance.
       assert.ok(detail.balance.some((entry) => entry.reason === "topup" && entry.note === "现金充值"), "a top-up keeps its reason");

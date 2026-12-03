@@ -309,6 +309,22 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
   const [newPassword, setNewPassword] = useState("");
   const [adjustError, setAdjustError] = useState("");
   const [adjustBusy, setAdjustBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  async function exportAll() {
+    setExporting(true);
+    try {
+      const { blob, fileName, cardsPending } = await api.exportMembers(language);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(cardsPending > 0 ? t("membersExportedPending", { n: cardsPending }) : t("membersExported"));
+    } catch { notify(t("membersExportFailed")); } finally { setExporting(false); }
+  }
 
   const load = useCallback(async (text: string) => {
     try { setCustomers((await api.customers(text, limit, { sort, tier: activeLevel })).customers); } catch (error) { failed(error); }
@@ -436,6 +452,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
   const shown = customers;
   return <div className="customer-list">
     {pendingDelete && <DeleteMemberDialog customer={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={() => { const target = pendingDelete; setPendingDelete(null); void deleteMember(target); }} />}
+    <div className="member-tools"><button type="button" className="ghost-action" data-action="members-export" disabled={exporting} onClick={() => void exportAll()}>{exporting ? t("membersExporting") : `⬇ ${t("membersExport")}`}</button></div>
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
     {(customers.length > 1 || sort !== "recent" || activeLevel) && <div className="member-tools">
       <label><span>{t("memberSortLabel")}</span><select value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setLimit(MEMBER_PAGE); }}>
