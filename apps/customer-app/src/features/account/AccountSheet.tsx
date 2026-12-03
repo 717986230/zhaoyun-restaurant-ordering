@@ -380,7 +380,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
           </button>
         </div>
         {customer.cardNo && /^\d{12}$/.test(customer.cardNo)
-          ? <div className="member-idcard-no" aria-label={customer.cardNo.replace(/(\d{4})(?=\d)/g, "$1 ")}>{customer.cardNo.replace(/(\d{4})(?=\d)/g, "$1 ")}</div>
+          ? <div className="member-idcard-no">{customer.cardNo.replace(/(\d{4})(?=\d)/g, "$1 ")}</div>
           : <div className="member-idcard-gap" />}
         <div className="member-idcard-bottom">
           <div className="member-idcard-who">
