@@ -82,7 +82,16 @@ import {
   CLAIM_GREETING_SQL,
   RELEASE_GREETING_SQL,
   birthdayDaysFor,
+  INSERT_MEMBER_CARD_SQL,
+  MEMBER_CARD_SQL,
+  CUSTOMERS_WITHOUT_CARD_SQL,
+  COUNT_CUSTOMERS_WITHOUT_CARD_SQL,
+  INSERT_MEMBER_CODE_TOKEN_SQL,
+  MEMBER_CODE_TOKEN_SQL,
+  REVOKE_MEMBER_CODE_TOKENS_SQL,
+  DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL,
 } from "./customer.mjs";
+import { cardDigits, generateCardNo } from "./member-card.mjs";
 import {
   CUSTOMER_ORDERS_SQL,
   GUEST_ORDERS_BY_REQUEST_SQL,
@@ -107,6 +116,14 @@ import {
   USE_EMAIL_CODE_SQL,
   VERIFY_EMAIL_SQL,
 } from "./email-verify.mjs";
+
+/** How long the code behind a member's QR stays good: a few minutes, then a new one is made. */
+export const MEMBER_CODE_TTL_MS = 5 * 60_000;
+/** The prefix of a token QR; the old, permanent code was "ZYMEM:<customer id>". */
+export const MEMBER_CODE_PREFIX = "ZYMT:";
+const MEMBER_CODE_TOKEN = /^[0-9a-f]{32}$/;
+const MEMBER_CARD_ATTEMPTS = 8;
+const isCardCollision = (error) => /UNIQUE/i.test(String(error?.message)) && /card_no/i.test(String(error?.message));
 
 // More than any guest has: an export is all of it.
 const MAX_EXPORTED_ROWS = 100_000;
@@ -162,6 +179,7 @@ export function createCustomerStore(
    */
   async function withMembership(view) {
     if (!view) return view;
+    view = await withCard(view);
     const { memberTiers, birthdayPerk, timeZone } = await configNow();
     const tiersOn = Boolean(memberTiers?.enabled);
     const perkOn = Boolean(birthdayPerk?.enabled);
@@ -186,6 +204,89 @@ export function createCustomerStore(
       ...view,
       membership: { ...base, discountPercent, birthdayMonth, birthday },
     };
+  }
+
+  /**
+   * Issues `customerId` a card number if they have none, and returns theirs.
+   * Safe to run again and from two requests at once: the customer_id key and
+   * the (tenant, number) index decide, a taken number is redrawn, and a
+   * number once issued is never changed.
+   */
+  async function ensureCard(customerId) {
+    for (let attempt = 0; attempt < MEMBER_CARD_ATTEMPTS; attempt += 1) {
+      const have = await driver.first(MEMBER_CARD_SQL, tenantId, customerId);
+      if (have) return have.card_no;
+      try {
+        await driver.run(INSERT_MEMBER_CARD_SQL, customerId, tenantId, generateCardNo(), now());
+      } catch (error) {
+        if (isCardCollision(error)) continue;
+        // Lost a race with another request for the same member: theirs stands.
+        if (/UNIQUE|PRIMARY/i.test(String(error?.message))) continue;
+        throw error;
+      }
+    }
+    return (await driver.first(MEMBER_CARD_SQL, tenantId, customerId))?.card_no ?? "";
+  }
+
+  /** A view with the card number on it, issuing one first for a member who has none (old accounts). */
+  async function withCard(view) {
+    if (!view || view.cardNo) return view;
+    const cardNo = await ensureCard(view.id);
+    return cardNo ? { ...view, cardNo } : view;
+  }
+
+  /**
+   * Gives every member without a card one, `limit` at a time (oldest first).
+   * Run it again until `remaining` is 0; members who have a card are skipped.
+   */
+  async function backfillCards(limit = 200) {
+    const wanted = Math.min(Math.max(Number(limit) || 200, 1), 1000);
+    const rows = await driver.all(CUSTOMERS_WITHOUT_CARD_SQL, tenantId, wanted);
+    for (const row of rows) await ensureCard(row.id);
+    const { missing } = await driver.first(COUNT_CUSTOMERS_WITHOUT_CARD_SQL, tenantId);
+    return { issued: rows.length, remaining: Number(missing) || 0 };
+  }
+
+  /**
+   * The code behind a member's QR: random, kept only as a hash, good for a few
+   * minutes. Opening the QR makes a new one; the old ones keep their own expiry.
+   */
+  async function issueMemberCode(customerId) {
+    const token = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const at = now();
+    const expiresAt = new Date(Date.now() + MEMBER_CODE_TTL_MS).toISOString();
+    await driver.run(DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL, tenantId, at);
+    await driver.run(INSERT_MEMBER_CODE_TOKEN_SQL, await hashSessionToken(token), tenantId, customerId, expiresAt, at);
+    return { code: `${MEMBER_CODE_PREFIX}${token}`, expiresAt, expiresInMs: MEMBER_CODE_TTL_MS };
+  }
+
+  /** Every code of the member's still open stops working (lost phone, sign-out everywhere). */
+  async function revokeMemberCodes(customerId) {
+    return driver.run(REVOKE_MEMBER_CODE_TOKENS_SQL, now(), tenantId, customerId);
+  }
+
+  /**
+   * Who a scanned code belongs to: a live token's member, or — only while
+   * `legacyAllowed` — the old "ZYMEM:<id>" code. Reads only: crediting
+   * anything is a separate step the staff confirm. Null for an unknown,
+   * expired or revoked code (all look alike).
+   */
+  async function resolveMemberCode(codeInput, { legacyAllowed = false } = {}) {
+    const code = String(codeInput ?? "").trim();
+    if (code.startsWith(MEMBER_CODE_PREFIX)) {
+      const token = code.slice(MEMBER_CODE_PREFIX.length);
+      if (!MEMBER_CODE_TOKEN.test(token)) return null;
+      const row = await driver.first(MEMBER_CODE_TOKEN_SQL, tenantId, await hashSessionToken(token));
+      if (!row || row.revoked_at || row.expires_at <= now()) return null;
+      const member = await byId(row.customer_id);
+      return member ? { member: await withMembership(customerView(member)), legacy: false } : null;
+    }
+    const old = /^ZYMEM:([A-Za-z0-9-]{8,64})$/.exec(code);
+    if (old && legacyAllowed) {
+      const member = await byId(old[1]);
+      return member ? { member: await withMembership(customerView(member)), legacy: true } : null;
+    }
+    return null;
   }
 
   async function openSession(row) {
@@ -242,36 +343,30 @@ export function createCustomerStore(
     const stored = await hashPassword(password);
     const id = uuid();
     const at = now();
-    try {
-      await driver.batch([
-        [
-          INSERT_CUSTOMER_SQL,
+    // The card number is issued in the same atomic batch as the account; a
+    // number somebody else holds is redrawn, an email somebody else holds is a refusal.
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await driver.batch([
           [
-            tenantId,
-            id,
-            email,
-            name,
-            stored.hash,
-            stored.salt,
-            stored.iterations,
-            at,
-            at,
+            INSERT_CUSTOMER_SQL,
+            [tenantId, id, email, name, stored.hash, stored.salt, stored.iterations, at, at],
           ],
-        ],
-        [
-          UPSERT_CUSTOMER_CONTACT_SQL,
-          [id, tenantId, phone, contactEmail, at],
-        ],
-      ]);
-    } catch (error) {
-      // Two registrations of one email at once: the UNIQUE index decides.
-      if (/UNIQUE/i.test(String(error?.message)))
-        throw coded(
-          "This email or number already has an account: sign in",
-          "EMAIL_TAKEN",
-          409,
-        );
-      throw error;
+          [UPSERT_CUSTOMER_CONTACT_SQL, [id, tenantId, phone, contactEmail, at]],
+          [INSERT_MEMBER_CARD_SQL, [id, tenantId, generateCardNo(), at]],
+        ]);
+        break;
+      } catch (error) {
+        if (isCardCollision(error) && attempt < MEMBER_CARD_ATTEMPTS) continue;
+        // Two registrations of one email at once: the UNIQUE index decides.
+        if (/UNIQUE/i.test(String(error?.message)))
+          throw coded(
+            "This email or number already has an account: sign in",
+            "EMAIL_TAKEN",
+            409,
+          );
+        throw error;
+      }
     }
     return openSession(await byId(id));
   }
@@ -456,6 +551,7 @@ export function createCustomerStore(
     if (input.password === undefined)
       return { customer: await withMembership(customerView(await byId(row.id))) };
     await driver.run(DELETE_CUSTOMER_SESSIONS_SQL, tenantId, row.id);
+    await revokeMemberCodes(row.id);
     return openSession(await byId(row.id));
   }
 
@@ -768,6 +864,7 @@ export function createCustomerStore(
         [row.name, stored.hash, stored.salt, stored.iterations, at, tenantId, row.id],
       ],
       [DELETE_CUSTOMER_SESSIONS_SQL, [tenantId, row.id]],
+      [REVOKE_MEMBER_CODE_TOKENS_SQL, [at, tenantId, row.id]],
       [VERIFY_EMAIL_SQL, [tenantId, row.id, row.email, at]],
     ]);
     return { reset: true, customerId: row.id };
@@ -934,6 +1031,8 @@ export function createCustomerStore(
           text,
           text,
           text,
+          cardDigits(text),
+          cardDigits(text),
           reorder ? 5000 : wanted,
         )
       ).map(customerView);
@@ -992,6 +1091,11 @@ export function createCustomerStore(
     adjustPoints,
     adjustBalance,
     balanceHistory,
+    ensureCard,
+    backfillCards,
+    issueMemberCode,
+    revokeMemberCodes,
+    resolveMemberCode,
     /** A member found at the counter by their email or mobile number, or null. */
     async byLogin(login) {
       let key;
@@ -1019,6 +1123,7 @@ export function createCustomerStore(
         row.id,
       );
       await driver.run(DELETE_CUSTOMER_SESSIONS_SQL, tenantId, row.id);
+      await revokeMemberCodes(row.id);
       return customerView(await byId(row.id));
     },
     /** A guest as they see themselves, or null. */

@@ -1632,7 +1632,7 @@ export function createStore(driver, options = {}) {
     "journal", "mail_outbox", "media_files", "print_bridges", "reservation_reminders",
     "reservations", "restaurant_settings", "restaurant_tables", "service_requests",
     "promotions", "member_consent", "broadcasts", "broadcast_sends", "roster_shifts",
-    "customer_contacts", "staff_pins", "staff_settlements", "table_claim_meta", "table_claims", "table_sessions",
+    "customer_contacts", "member_cards", "member_code_tokens", "staff_pins", "staff_settlements", "table_claim_meta", "table_claims", "table_sessions",
     "tenant_tokens", "waitlist",
     "order_items", "receipts", "customers", "accounts", "staff", "pos_devices",
     "printer_profiles", "products", "drawer_sessions",

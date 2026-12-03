@@ -1663,7 +1663,8 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const registered = await call("POST", "/api/customer/register", { body: guest });
       assert.equal(registered.status, 201, JSON.stringify(registered.json));
       assert.ok(registered.json.token);
-      assert.deepEqual({ ...registered.json.customer, id: "", createdAt: "" }, { id: "", email: "mei.lin@example.com", name: "Mei", points: 0, balanceCents: 0, createdAt: "", emailVerified: false });
+      assert.match(registered.json.customer.cardNo, /^[1-9]\d{11}$/, "a new member is given a 12-digit card number");
+      assert.deepEqual({ ...registered.json.customer, id: "", createdAt: "", cardNo: undefined }, { id: "", email: "mei.lin@example.com", name: "Mei", points: 0, balanceCents: 0, createdAt: "", emailVerified: false, cardNo: undefined });
       const again = await call("POST", "/api/customer/register", { body: { ...guest, email: "mei.lin@example.com" } });
       assert.equal(again.status, 409);
       assert.equal(again.json.code, "EMAIL_TAKEN");
