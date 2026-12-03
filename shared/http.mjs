@@ -27,6 +27,7 @@ import {
 } from "./http-response.mjs";
 
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
+import { MEMBER_CODES_PER_WINDOW, MEMBER_CODE_WINDOW_MS } from "./customer-store.mjs";
 import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
@@ -120,7 +121,20 @@ const CATALOG_BODY_TTL_MS = 10_000;
  * `handle(request, { ip })` answers with a Response, or null for anything that
  * is not the API's — the web app, a picture the database does not have.
  */
-export function createApi({ store, tokens = {}, state = createApiState(), uploads, publish = () => {}, realtimeClients, version = null, delivery = {}, mail = null, ownerAlertEmail = null, defer = (task) => { Promise.resolve(task).catch(() => {}); }, fetch: send = (...args) => fetch(...args) }) {
+/** Until when the old permanent member QR still works if nothing is configured. */
+export const LEGACY_MEMBER_CODE_DEFAULT_UNTIL = "2027-01-31T23:59:59Z";
+
+export function createApi({ store, tokens = {}, state = createApiState(), uploads, publish = () => {}, realtimeClients, version = null, delivery = {}, mail = null, ownerAlertEmail = null, legacyMemberCodeUntil = null, defer = (task) => { Promise.resolve(task).catch(() => {}); }, fetch: send = (...args) => fetch(...args) }) {
+  // The old member QR (ZYMEM:<customer id>) never changes and cannot be revoked,
+  // so it is honoured only for a transition: until `legacyMemberCodeUntil`
+  // (LEGACY_MEMBER_CODE_UNTIL, an ISO date), else until LEGACY_MEMBER_CODE_DEFAULT_UNTIL.
+  // "off" (or any past date) closes it at once.
+  const legacyMemberCodesOpen = () => {
+    const setting = String(legacyMemberCodeUntil ?? "").trim();
+    if (setting.toLowerCase() === "off") return false;
+    const until = Date.parse(setting || LEGACY_MEMBER_CODE_DEFAULT_UNTIL);
+    return Number.isFinite(until) && Date.now() < until;
+  };
   const options = { realtimeClients, version };
   // foodora's bearer token, kept between calls until it runs out (per isolate on a Worker).
   const platformTokens = new Map();
@@ -749,6 +763,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         // The member's own ledger: their money, not who at the till booked it —
         // the operator is the restaurant's audit trail, kept off the guest's view.
         if (rest === "balance" && method === "GET") return json({ entries: (await customers.balanceHistory(customer.id)).map(({ operator: _operator, ...entry }) => entry) });
+        // The QR on the member's phone: a fresh short-lived code each time it is opened.
+        if (rest === "member-code" && method === "POST") {
+          if (typeof store.rateLimit === "function") {
+            const { allowed, retryAfter } = await store.rateLimit([`membercode:${ctx.tenantId}:${customer.id}`], MEMBER_CODES_PER_WINDOW, MEMBER_CODE_WINDOW_MS);
+            if (!allowed) return json({ error: "Too many codes: wait a moment", retryAfter }, 429, { "retry-after": String(retryAfter) });
+          }
+          return json(await customers.issueMemberCode(customer.id), 201);
+        }
+        if (rest === "member-code" && method === "DELETE") { await customers.revokeMemberCodes(customer.id); return new Response(null, { status: 204, headers: SECURITY_HEADERS }); }
         // 生日营销: the member's own birthday (month and day only), to read or set.
         if (rest === "birthday" && method === "GET") return json({ birthday: await customers.birthday(customer.id) });
         if (rest === "birthday" && method === "POST") {
@@ -1557,13 +1580,39 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         }
       }
 
-      // A member at the counter: the POS scanned the code on their phone
-      // (ZYMEM:<id>, the booking page). Their first visit's bonus, once ever.
+      // A member at the counter: the POS scanned the code on their phone. The
+      // QR holds a short-lived token (ZYMT:…): `resolve` turns it into the member
+      // and changes nothing; the staff confirm, and only then `visit` gives the
+      // first visit's bonus, once ever. The old permanent code (ZYMEM:<id>) is
+      // honoured only until LEGACY_MEMBER_CODE_UNTIL (see legacyMemberCodesOpen).
+      if (path[2] === "members" && path.length === 4 && path[3] === "resolve" && method === "POST") {
+        const { denied } = await gate("staff");
+        if (denied) return denied;
+        const { value } = await body(request);
+        const found = await store.customers.resolveMemberCode(value?.code, { legacyAllowed: legacyMemberCodesOpen() });
+        return found ? json(found) : fail("This member code is unknown or has expired: ask the guest to open it again", 404);
+      }
+      if (path[2] === "members" && path.length === 4 && path[3] === "visit" && method === "POST") {
+        const { denied } = await gate("staff");
+        if (denied) return denied;
+        const { value } = await body(request);
+        const found = await store.customers.resolveMemberCode(value?.code, { legacyAllowed: legacyMemberCodesOpen() });
+        const visit = found ? await store.reservations.memberVisit(found.member.id) : null;
+        return visit ? json({ ...visit, legacy: found.legacy }) : fail("This member code is unknown or has expired: ask the guest to open it again", 404);
+      }
+      // Old route: the member's internal id as the credential. Closed with the legacy codes.
       if (path[2] === "members" && path.length === 5 && path[4] === "visit" && method === "POST") {
         const { denied } = await gate("staff");
         if (denied) return denied;
+        if (!legacyMemberCodesOpen()) return fail("This member code is no longer accepted: scan the guest's current code", 410);
         const visit = await store.reservations.memberVisit(path[3]);
         return visit ? json(visit) : fail("No such member", 404);
+      }
+      // Cards for the members who have none (from before card numbers): `limit` at a time, safe to repeat until `remaining` is 0.
+      if (path[2] === "members" && path.length === 4 && path[3] === "backfill-cards" && method === "POST") {
+        const { denied } = await gate("manager");
+        if (denied) return denied;
+        return json(await store.customers.backfillCards(Number(url.searchParams.get("limit")) || 100));
       }
 
       // A member looked up at the till by their email or mobile number, to

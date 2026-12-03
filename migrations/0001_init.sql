@@ -616,6 +616,20 @@ CREATE TABLE customer_contacts (
       email TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL
     );
+CREATE TABLE member_cards (
+      customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      card_no TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+CREATE TABLE member_code_tokens (
+      token_hash TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
 CREATE TABLE customer_verified_emails (
       customer_id TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL DEFAULT 't_default' REFERENCES tenants(id),
@@ -694,6 +708,8 @@ CREATE INDEX idx_member_consent_token ON member_consent(token);
 CREATE INDEX idx_broadcasts_tenant ON broadcasts(tenant_id, created_at);
 CREATE INDEX idx_roster_shifts_date ON roster_shifts(tenant_id, work_date);
 CREATE INDEX idx_email_codes_customer ON email_codes(customer_id, created_at);
+CREATE UNIQUE INDEX idx_member_cards_no ON member_cards(tenant_id, card_no);
+CREATE INDEX idx_member_code_tokens_customer ON member_code_tokens(tenant_id, customer_id);
 CREATE INDEX idx_drawer_sessions_closed ON drawer_sessions(closed_at);
 CREATE INDEX idx_drawer_movements_session ON drawer_movements(session_id);
 CREATE INDEX idx_products_catalog ON products(tenant_id, published, available, sort_order);

@@ -77,6 +77,8 @@ function buildApi(env, ctx) {
     // Where an unplanned-error alert goes (wrangler secret put OWNER_ALERT_EMAIL;
     // needs Brevo configured too). Unset: errors are logged only, not emailed.
     ownerAlertEmail: env.OWNER_ALERT_EMAIL || null,
+    // Until when the old permanent member QR (ZYMEM:) is honoured; "off" closes it.
+    legacyMemberCodeUntil: env.LEGACY_MEMBER_CODE_UNTIL || null,
     // Let the alert's send outlive the response the way the live channel does.
     defer: (task) => ctx?.waitUntil(Promise.resolve(task).catch(() => {}))
   });

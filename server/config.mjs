@@ -63,7 +63,8 @@ export const config = {
   // Email the guests' codes go out with (docs/MAIL.md): Brevo, or nothing.
   mail: mailConfig(process.env),
   // Where an unplanned-error alert goes (needs mail configured too); unset, errors are logged only.
-  ownerAlertEmail: process.env.OWNER_ALERT_EMAIL || null
+  ownerAlertEmail: process.env.OWNER_ALERT_EMAIL || null,
+  legacyMemberCodeUntil: process.env.LEGACY_MEMBER_CODE_UNTIL || null
 };
 
 if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {

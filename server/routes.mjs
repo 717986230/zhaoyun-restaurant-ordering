@@ -60,6 +60,7 @@ export function registerRoutes(app, { database, realtime, config }) {
     delivery: config.delivery ?? {},
     mail: config.mail ?? null,
     ownerAlertEmail: config.ownerAlertEmail ?? null,
+    legacyMemberCodeUntil: config.legacyMemberCodeUntil ?? null,
     ...(config.deliveryFetch ? { fetch: config.deliveryFetch } : {})
   });
 

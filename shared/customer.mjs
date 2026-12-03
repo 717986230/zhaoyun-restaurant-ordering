@@ -192,6 +192,8 @@ export function customerView(row) {
     points: row.points,
     balanceCents: row.balance_cents ?? 0,
     createdAt: row.created_at,
+    // The 12-digit card number (display and lookup only); absent until issued.
+    ...(row.card_no ? { cardNo: row.card_no } : {}),
     // Signed up with a mobile number, or has one saved in customer_contacts: keep `phone` present.
     ...(phone ? { phone } : {}),
     ...(row.email_verified !== undefined
@@ -671,15 +673,17 @@ const EMAIL_VERIFIED_COLUMN = `(SELECT 1 FROM customer_verified_emails AS verifi
 const CONTACT_PHONE_COLUMN = `(SELECT phone FROM customer_contacts AS cc WHERE cc.tenant_id = customers.tenant_id AND cc.customer_id = customers.id) AS contact_phone`;
 /** The member's stored value, read beside the account (shared/customer.mjs). Zero when they have no row yet. */
 const BALANCE_COLUMN = `COALESCE((SELECT balance_cents FROM member_balances WHERE member_balances.tenant_id = customers.tenant_id AND member_balances.customer_id = customers.id), 0) AS balance_cents`;
+/** The member's card number, if one has been issued (shared/member-card.mjs). */
+const CARD_COLUMN = `(SELECT card_no FROM member_cards AS mc WHERE mc.tenant_id = customers.tenant_id AND mc.customer_id = customers.id) AS card_no`;
 /** Parameters: tenant, email. */
-export const CUSTOMER_BY_EMAIL_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN} FROM customers WHERE tenant_id = ? AND email = ?`;
+export const CUSTOMER_BY_EMAIL_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN}, ${CARD_COLUMN} FROM customers WHERE tenant_id = ? AND email = ?`;
 /** Parameters: tenant, key, key, key (email or normalized phone). */
-export const CUSTOMER_BY_CONTACT_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN}
+export const CUSTOMER_BY_CONTACT_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN}, ${CARD_COLUMN}
   FROM customers
   LEFT JOIN customer_contacts AS cc ON cc.tenant_id = customers.tenant_id AND cc.customer_id = customers.id
   WHERE customers.tenant_id = ? AND (customers.email = ? OR cc.phone = ? OR cc.email = ?)`;
 /** Parameters: tenant, id. */
-export const CUSTOMER_BY_ID_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN} FROM customers WHERE tenant_id = ? AND id = ?`;
+export const CUSTOMER_BY_ID_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN}, ${CARD_COLUMN} FROM customers WHERE tenant_id = ? AND id = ?`;
 /** Parameters: tenant, id, email, name, hash, salt, iterations, at, at. */
 export const INSERT_CUSTOMER_SQL = `INSERT INTO customers (tenant_id, id, email, name, password_hash, password_salt, password_iterations, points, created_at, updated_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`;
@@ -712,6 +716,8 @@ export const DELETE_CUSTOMER_STATEMENTS = [
   "DELETE FROM email_codes WHERE tenant_id = ? AND customer_id = ?",
   "DELETE FROM customer_verified_emails WHERE tenant_id = ? AND customer_id = ?",
   "DELETE FROM customer_contacts WHERE tenant_id = ? AND customer_id = ?",
+  "DELETE FROM member_code_tokens WHERE tenant_id = ? AND customer_id = ?",
+  "DELETE FROM member_cards WHERE tenant_id = ? AND customer_id = ?",
   // Their marketing consent and the record of which broadcasts reached them go
   // with the account (GDPR erasure); the broadcasts themselves stay the
   // restaurant's, with no trace of who this member was.
@@ -719,17 +725,18 @@ export const DELETE_CUSTOMER_STATEMENTS = [
   "DELETE FROM broadcast_sends WHERE tenant_id = ? AND customer_id = ?",
   "DELETE FROM customers WHERE tenant_id = ? AND id = ?",
 ];
-/** The console's list: newest first, or those whose email, phone or name holds the search. Parameters: tenant, search, search, search, limit. */
-export const SEARCH_CUSTOMERS_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${BALANCE_COLUMN} FROM customers
+/** The console's list: newest first, or those whose email, phone or name holds the search. Parameters: tenant, search ×4, card digits ×2, limit. */
+export const SEARCH_CUSTOMERS_SQL = `SELECT customers.*, ${CONTACT_PHONE_COLUMN}, ${BALANCE_COLUMN}, ${CARD_COLUMN} FROM customers
   LEFT JOIN customer_contacts AS cc ON cc.tenant_id = customers.tenant_id AND cc.customer_id = customers.id
-  WHERE customers.tenant_id = ? AND (? = '' OR customers.email LIKE '%' || ? || '%' OR customers.name LIKE '%' || ? || '%' OR cc.phone LIKE '%' || ? || '%')
+  WHERE customers.tenant_id = ? AND (? = '' OR customers.email LIKE '%' || ? || '%' OR customers.name LIKE '%' || ? || '%' OR cc.phone LIKE '%' || ? || '%'
+    OR (? <> '' AND EXISTS (SELECT 1 FROM member_cards AS mc WHERE mc.tenant_id = customers.tenant_id AND mc.customer_id = customers.id AND mc.card_no LIKE '%' || ? || '%')))
   ORDER BY customers.created_at DESC LIMIT ?`;
 
 /** Parameters: tenant, token hash, customer, expires, created at. */
 export const INSERT_CUSTOMER_SESSION_SQL =
   "INSERT INTO customer_sessions (tenant_id, token_hash, customer_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)";
 /** Parameters: tenant, token hash. The session's customer is the tenant's own. */
-export const CUSTOMER_SESSION_SQL = `SELECT customer_sessions.expires_at, customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN}
+export const CUSTOMER_SESSION_SQL = `SELECT customer_sessions.expires_at, customers.*, ${CONTACT_PHONE_COLUMN}, ${EMAIL_VERIFIED_COLUMN}, ${BALANCE_COLUMN}, ${CARD_COLUMN}
   FROM customer_sessions JOIN customers ON customers.id = customer_sessions.customer_id AND customers.tenant_id = customer_sessions.tenant_id
   WHERE customer_sessions.tenant_id = ? AND customer_sessions.token_hash = ?`;
 /** Parameters: tenant, token hash. */
@@ -1316,3 +1323,28 @@ export function reverseBalanceStatements(
     ),
   ]);
 }
+
+// ——— Member card number and the short-lived QR code (shared/member-card.mjs).
+/** Parameters: customer_id, tenant_id, card_no, created_at. Refused (UNIQUE) when the number or the customer already has one. */
+export const INSERT_MEMBER_CARD_SQL = "INSERT INTO member_cards (customer_id, tenant_id, card_no, created_at) VALUES (?, ?, ?, ?)";
+/** Like the insert, but a number or a member that already has a card is skipped, not refused: one batch can hold many. */
+export const INSERT_MEMBER_CARD_IGNORE_SQL = "INSERT OR IGNORE INTO member_cards (customer_id, tenant_id, card_no, created_at) VALUES (?, ?, ?, ?)";
+/** Cards of the given members; build with `cardsOfSql(count)`. Parameters: tenant, ids… */
+export const cardsOfSql = (count) => `SELECT customer_id, card_no FROM member_cards WHERE tenant_id = ? AND customer_id IN (${Array(count).fill("?").join(", ")})`;
+/** Parameters: tenant, customer. */
+export const MEMBER_CARD_SQL = "SELECT card_no FROM member_cards WHERE tenant_id = ? AND customer_id = ?";
+/** Customers with no card yet, oldest first. Parameters: tenant, limit. */
+export const CUSTOMERS_WITHOUT_CARD_SQL = `SELECT id FROM customers WHERE tenant_id = ?
+  AND NOT EXISTS (SELECT 1 FROM member_cards AS mc WHERE mc.tenant_id = customers.tenant_id AND mc.customer_id = customers.id)
+  ORDER BY created_at, id LIMIT ?`;
+/** Parameters: tenant. */
+export const COUNT_CUSTOMERS_WITHOUT_CARD_SQL = `SELECT COUNT(*) AS missing FROM customers WHERE tenant_id = ?
+  AND NOT EXISTS (SELECT 1 FROM member_cards AS mc WHERE mc.tenant_id = customers.tenant_id AND mc.customer_id = customers.id)`;
+/** Parameters: token_hash, tenant_id, customer_id, expires_at, created_at. */
+export const INSERT_MEMBER_CODE_TOKEN_SQL = "INSERT INTO member_code_tokens (token_hash, tenant_id, customer_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)";
+/** Parameters: tenant, token hash. */
+export const MEMBER_CODE_TOKEN_SQL = "SELECT customer_id, expires_at, revoked_at FROM member_code_tokens WHERE tenant_id = ? AND token_hash = ?";
+/** Parameters: revoked_at, tenant, customer. Every code of theirs still open stops working. */
+export const REVOKE_MEMBER_CODE_TOKENS_SQL = "UPDATE member_code_tokens SET revoked_at = ? WHERE tenant_id = ? AND customer_id = ? AND revoked_at IS NULL";
+/** Parameters: tenant, customer, now. This member's spent codes are swept as they make a new one (their own few rows, by the customer index). */
+export const DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL = "DELETE FROM member_code_tokens WHERE tenant_id = ? AND customer_id = ? AND (expires_at <= ? OR revoked_at IS NOT NULL)";
