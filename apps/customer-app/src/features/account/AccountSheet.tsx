@@ -395,7 +395,6 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       <div className="member-idcard-strip">
         <p>
           {customer.membership && customer.membership.discountPercent > 0 && <b>{g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}</b>}
-          {visual && <span>{g(language, "memberGrowth", { amount: formatPrice(customer.membership?.growthCents ?? 0, language) })}</span>}
         </p>
         <button type="button" className="secondary member-qr-toggle" id="accountShowQr" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)}>
           {g(language, showQr ? "hideMemberCode" : "showMemberCode")}
