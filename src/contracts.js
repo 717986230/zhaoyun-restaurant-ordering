@@ -221,7 +221,7 @@ export const SettingsBody = Type.Object({
   // Members' stored value: the bonus tiers are shared/customer.mjs's to check.
   membership: Type.Optional(Type.Object({
     enabled: Type.Optional(Type.Boolean()),
-    tiers: Type.Optional(Type.Array(Type.Object({ thresholdCents: Type.Number(), bonusCents: Type.Number() }), { maxItems: 20 }))
+    tiers: Type.Optional(Type.Array(Type.Object({ thresholdCents: Type.Number(), bonusCents: Type.Number() }), { maxItems: 200 }))
   }, { maxProperties: 4 })),
   // 会员等级 + 会员价: the levels are shared/customer.mjs's to check.
   memberTiers: Type.Optional(Type.Object({

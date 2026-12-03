@@ -659,7 +659,7 @@ export function planTopUp(input, { member, receiptNo, settings, membership, role
   if (!member) throw Object.assign(new Error("No such member"), { code: "NOT_FOUND" });
   if (!membership?.enabled) throw new Error("Member top-up is switched off");
   const principalCents = cents(input.amount, "A top-up");
-  if (principalCents > MAX_TOPUP_CENTS) throw new Error("A top-up is at most 1000 euros");
+  if (principalCents > MAX_TOPUP_CENTS) throw new Error("A top-up amount is too large");
   // Why this credit is booked (必填, server-enforced) and who booked it: both
   // land on the member's balance ledger so no untraceable free credit is possible.
   const reason = normalizeTopUpReason(input.reason);

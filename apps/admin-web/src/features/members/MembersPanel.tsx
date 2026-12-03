@@ -240,7 +240,7 @@ function MemberTiersForm({ memberTiers, onSave }: { memberTiers: ApiMemberTiers;
 /** A new bonus tier: €100 above the highest (capped at a top-up's €1,000), 10% on top. */
 function nextBonusTier(tiers: ApiMembership["tiers"]): ApiMembership["tiers"][number] {
   const top = Math.max(0, ...tiers.map((tier) => tier.thresholdCents));
-  const thresholdCents = Math.min(100_000, top + 10000);
+  const thresholdCents = top + 10000;
   return { thresholdCents, bonusCents: Math.round(thresholdCents / 10) };
 }
 
@@ -260,13 +260,13 @@ function MembershipForm({ membership, onSave }: { membership: ApiMembership; onS
     <p className="settings-label">{t("membershipTiers")}</p>
     <p className="settings-hint">{t("membershipTiersHint")}</p>
     <ul className="reward-rows">{draft.tiers.map((tier, index) => <li key={index}>
-      <label><span>{t("membershipThreshold")}</span><WholeNumberInput max={1000} value={tier.thresholdCents / 100} onChange={(euros) => setTier(index, "thresholdCents", euros * 100)} /></label>
-      <label><span>{t("membershipBonus")}</span><WholeNumberInput max={1000} value={tier.bonusCents / 100} onChange={(euros) => setTier(index, "bonusCents", euros * 100)} /></label>
+      <label><span>{t("membershipThreshold")}</span><WholeNumberInput max={10_000_000} value={tier.thresholdCents / 100} onChange={(euros) => setTier(index, "thresholdCents", euros * 100)} /></label>
+      <label><span>{t("membershipBonus")}</span><WholeNumberInput max={10_000_000} value={tier.bonusCents / 100} onChange={(euros) => setTier(index, "bonusCents", euros * 100)} /></label>
       <button type="button" className="ghost-action" aria-label={t("remove")} onClick={() => setDraft({ ...draft, tiers: draft.tiers.filter((_, at) => at !== index) })}>✕</button>
     </li>)}</ul>
     {clash && <p className="settings-hint form-warning" role="alert">{t("membershipClash")}</p>}
     {zero && <p className="settings-hint form-warning" role="alert">{t("membershipZero")}</p>}
-    {draft.tiers.length < 20 && <button type="button" className="ghost-action" onClick={() => setDraft({ ...draft, tiers: [...draft.tiers, nextBonusTier(draft.tiers)] })}>{t("membershipAddTier")}</button>}
+    {draft.tiers.length < 200 && <button type="button" className="ghost-action" onClick={() => setDraft({ ...draft, tiers: [...draft.tiers, nextBonusTier(draft.tiers)] })}>{t("membershipAddTier")}</button>}
     <button className="primary-action" type="submit" disabled={!changed || clash || zero}>{t("save")}</button>
   </form>;
 }
