@@ -167,7 +167,7 @@ test("a guest registers, keeps a favourite, orders for pickup, earns points and 
   await sheet.locator(".privacy-notice summary").click();
   await expect(sheet.locator(".privacy-notice p")).toContainText("下载全部数据");
   await sheet.locator("button[type=submit]").click();
-  await expect(sheet.locator(".guest-card")).toContainText("你好，Mei");
+  await expect(sheet.locator(".member-idcard")).toContainText("Mei");
   // Signing up brings 20 points, wherever it is done.
   await expect(sheet.locator(".points-balance b")).toHaveText("20");
   // Signed-in account settings: separated phone + email, requiring at least one.
@@ -176,8 +176,8 @@ test("a guest registers, keeps a favourite, orders for pickup, earns points and 
   await sheet.locator("form.profile input[name=phone]").fill("0660 5556677");
   await sheet.locator("form.profile input[autocomplete=current-password]").fill("noodles-4-life");
   await sheet.locator("form.profile button[type=submit]").click();
-  await expect(sheet.locator(".guest-card")).toContainText("+436605556677");
-  await expect(sheet.locator(".guest-card")).toContainText("mei@example.com");
+  await expect(sheet.locator(".member-idcard")).toContainText("+436605556677");
+  await expect(sheet.locator(".member-idcard")).toContainText("mei@example.com");
   await sheet.locator(".sheet-close").click();
 
   // A favourite: the heart on the dish's card, and a page of their own.

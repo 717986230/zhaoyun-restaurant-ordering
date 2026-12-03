@@ -52,7 +52,7 @@ export type GuestOrderRefusal =
 /** A guest's own account (shared/customer.mjs). */
 /** `emailVerified`: the address, as it is now, was proved by a code (shared/email-verify.mjs). */
 /** A guest's account. Signed up by mobile number: `phone` is set, and `email` holds the same number (how they sign in). */
-export interface ApiCustomer { id: string; email: string; name: string; points: number; createdAt: string; emailVerified?: boolean; phone?: string; balanceCents?: number; membership?: ApiMembershipStatus }
+export interface ApiCustomer { id: string; email: string; name: string; points: number; createdAt: string; emailVerified?: boolean; phone?: string; balanceCents?: number; membership?: ApiMembershipStatus; /** Printed card number: 12 digits, as a string so leading zeros survive. Absent until the server issues one. */ cardNo?: string }
 
 /** A member's birthday — month and day only, never the year (生日营销). */
 export interface ApiBirthday { month: number; day: number }

@@ -150,6 +150,8 @@
 .guest-account.tier-skin-gilded .member-badge-sheen { animation: badge-sheen 3.6s ease-in-out 1.2s infinite; opacity: 0; }
 
 /* ── entry reveal ────────────────────────────────────────────────────────── */
+.member-idcard { animation: crest-in 760ms cubic-bezier(0.2, 0.8, 0.2, 1) both; --tier-glow: rgba(214, 175, 55, 0.55); }
+.tier-entering .member-idcard { animation: crest-reveal 1200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .member-crest { animation: crest-in 760ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .tier-entering .member-crest { animation: crest-reveal 1200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .tier-entering .member-crest-skin { animation: crest-tag-in 900ms ease 500ms both; }
@@ -175,6 +177,8 @@
 @keyframes crest-tag-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
+  .member-idcard,
+  .tier-entering .member-idcard,
   .member-crest,
   .tier-entering .member-crest,
   .tier-entering .member-crest-skin,
@@ -279,3 +283,82 @@
 .guest-account.tier-skin-dark .guest-section h3,
 .guest-account.tier-skin-gilded .guest-section h3 { margin-top: 0; }
 .guest-account.member-themed .link-button { color: var(--badge-foil-1); }
+
+/* ── 身份卡 — the account card laid out like a bank card ─────────────────────
+   One look for every level (the badge alone carries the tier colour): a gold
+   card, 1.586:1, the member's number embossed across the middle, the crest
+   picture faded in behind the lower right. All text is set light explicitly so
+   no inherited colour can sink it into the dark face. */
+.member-idwrap { margin-bottom: 14px; }
+.member-idcard {
+  position: relative; overflow: hidden; isolation: isolate;
+  aspect-ratio: 1.586 / 1; min-height: 196px;
+  display: flex; flex-direction: column;
+  padding: 15px 18px 14px; border-radius: 16px;
+  color: #f6ecd0;
+  border: 1px solid rgba(214, 175, 55, 0.55);
+  background:
+    radial-gradient(120% 90% at 12% -10%, rgba(255, 226, 140, 0.2), transparent 55%),
+    repeating-linear-gradient(115deg, rgba(255, 233, 166, 0.035) 0 1px, transparent 1px 5px),
+    linear-gradient(150deg, #3f3413, #1a1304 80%);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 240, 190, 0.18);
+}
+.member-idcard::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+  background:
+    linear-gradient(115deg, transparent 40%, rgba(255, 240, 190, 0.07) 50%, transparent 60%),
+    linear-gradient(180deg, rgba(8, 5, 0, 0) 30%, rgba(8, 5, 0, 0.5) 100%);
+}
+.member-idcard-crest {
+  position: absolute; right: 6px; bottom: 2px; width: 68%; aspect-ratio: 4 / 3; z-index: 0; pointer-events: none;
+  background: url("/icons/member-crest.webp") center / 100% 100% no-repeat;
+  opacity: 0.34;
+  -webkit-mask-image: radial-gradient(ellipse 60% 62% at 52% 55%, #000 50%, transparent 100%);
+  mask-image: radial-gradient(ellipse 60% 62% at 52% 55%, #000 50%, transparent 100%);
+}
+.member-idcard > * { position: relative; z-index: 1; }
+.member-idcard > .member-idcard-crest { position: absolute; z-index: 0; }
+.member-idcard-top { display: flex; align-items: center; gap: 10px; }
+.member-idcard-badge { flex: none; display: inline-grid; }
+.member-idcard-rank {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 700 11px/1.25 Georgia, "Songti SC", serif; letter-spacing: 2px; text-transform: uppercase; color: #f1d27a;
+}
+.member-idcard-icon {
+  flex: none; width: 28px; height: 28px; padding: 0; margin: 0; display: grid; place-items: center;
+  border: 1px solid rgba(241, 210, 122, 0.38); border-radius: 50%;
+  background: transparent; color: #f1d27a; cursor: pointer; min-height: 0;
+}
+.member-idcard-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.member-idcard-icon:hover { border-color: #f1d27a; }
+.member-idcard-no, .member-idcard-gap { margin-top: auto; }
+.member-idcard-no {
+  font: 600 25px/1 "Courier New", Menlo, monospace; letter-spacing: 2px; white-space: nowrap;
+  background: linear-gradient(180deg, #fff3c2, #e3b53a 55%, #b8891d);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.65));
+}
+.member-idcard-gap { height: 25px; }
+.member-idcard-bottom { display: flex; align-items: flex-end; gap: 12px; margin-top: 12px; }
+.member-idcard-who { flex: 1; min-width: 0; display: grid; }
+.member-idcard-who small, .member-idcard-stat small {
+  font: 600 8.5px/1.2 Arial, sans-serif; letter-spacing: 1.6px; text-transform: uppercase;
+  color: rgba(246, 236, 208, 0.62); white-space: nowrap;
+}
+.member-idcard-who b {
+  font: 600 13px/1.3 Arial, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: #f6ecd0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.member-idcard-who em {
+  font: 400 10.5px/1.3 Arial, sans-serif; font-style: normal; color: rgba(246, 236, 208, 0.7);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.member-idcard-stat { flex: none; display: grid; justify-items: end; text-align: right; gap: 0; }
+.member-idcard-stat b { font: 700 17px/1.2 Georgia, serif; color: #ffe9a6; white-space: nowrap; }
+.member-idcard-strip { display: flex; align-items: center; gap: 10px; margin: 11px 2px 0; }
+.member-idcard-strip p { flex: 1; min-width: 0; margin: 0; display: grid; gap: 1px; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+.member-idcard-strip p b { color: var(--badge-foil-2, #cda631); }
+.member-idcard-strip .member-qr-toggle { margin-left: 0; height: 32px; min-height: 32px; line-height: 1; padding: 0 13px; border-radius: 16px; font-size: 12.5px; }
+.member-idwrap .member-qr-box { margin-top: 12px; }
+.guest-account.tier-skin-dark .member-idcard,
+.guest-account.tier-skin-gilded .member-idcard { -webkit-backdrop-filter: none; backdrop-filter: none; }
