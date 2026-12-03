@@ -65,6 +65,9 @@ const ACTIVE_SQL = ACTIVE_RESERVATION_STATUSES.map(
 /** The records: a year at a time at most. */
 const MAX_LISTED_DAYS = 366;
 
+/** A booking's dining type as saved with it (a snapshot, so a renamed or removed type leaves old bookings readable). */
+const DINING_SQL = `(SELECT dining.snapshot FROM reservation_dining AS dining WHERE dining.reservation_id = reservations.id AND dining.tenant_id = reservations.tenant_id) AS dining_type`;
+
 const INSERT_RESERVATION_SQL = `INSERT INTO reservations
   (tenant_id, id, reference, token_hash, date, time, party, name, phone, email, notes, language, status, table_no, source, customer_id, created_at, updated_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
@@ -76,7 +79,7 @@ const INSERT_RESERVATION_SQL = `INSERT INTO reservations
  * the SELECT list's no-show-since parameter comes before it in the
  * parameter order, because the SELECT list precedes the WHERE.
  */
-const LISTED_SQL = `SELECT reservations.*, customers.email AS account_email,
+const LISTED_SQL = `SELECT reservations.*, ${DINING_SQL}, customers.email AS account_email,
     (SELECT COUNT(*) FROM reservations AS missed WHERE missed.tenant_id = reservations.tenant_id AND missed.customer_id = reservations.customer_id AND missed.status = 'no_show' AND missed.date >= ?) AS guest_no_shows
   FROM reservations LEFT JOIN customers ON customers.id = reservations.customer_id AND customers.tenant_id = reservations.tenant_id`;
 
@@ -122,7 +125,7 @@ export function createReservationStore(
 
   const byId = (id) =>
     driver.first(
-      "SELECT * FROM reservations WHERE tenant_id = ? AND id = ?",
+      `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND id = ?`,
       tenantId,
       String(id),
     );
@@ -235,7 +238,7 @@ export function createReservationStore(
   async function expireMissed(rules, clock) {
     if (!rules.noShowAfterMinutes) return;
     const rows = await driver.all(
-      "SELECT * FROM reservations WHERE tenant_id = ? AND status IN ('pending', 'confirmed') AND date >= ? AND date <= ?",
+      `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND status IN ('pending', 'confirmed') AND date >= ? AND date <= ?`,
       tenantId,
       addDays(clock.date, -1),
       clock.date,
@@ -279,6 +282,13 @@ export function createReservationStore(
           at,
           at,
         );
+        if (booking.dining)
+          await driver.run(
+            "INSERT INTO reservation_dining (tenant_id, reservation_id, snapshot) VALUES (?, ?, ?)",
+            tenantId,
+            id,
+            JSON.stringify(booking.dining),
+          );
         return id;
       } catch (error) {
         // Two bookings drew the same six-letter code: draw again.
@@ -579,7 +589,7 @@ export function createReservationStore(
       const { now: clock, rules } = await context();
       await expireMissed(rules, clock);
       const row = await driver.first(
-        "SELECT * FROM reservations WHERE tenant_id = ? AND reference = ? AND date >= ?",
+        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND reference = ? AND date >= ?`,
         tenantId,
         reference,
         addDays(clock.date, -RESERVATION_RETENTION_DAYS),
@@ -607,7 +617,7 @@ export function createReservationStore(
       const { now: clock, rules } = await context();
       await expireMissed(rules, clock);
       const rows = await driver.all(
-        "SELECT * FROM reservations WHERE tenant_id = ? AND customer_id = ? AND date >= ? ORDER BY date DESC, time DESC LIMIT 50",
+        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND customer_id = ? AND date >= ? ORDER BY date DESC, time DESC LIMIT 50`,
         tenantId,
         String(customerId),
         addDays(clock.date, -RESERVATION_RETENTION_DAYS),
@@ -734,7 +744,7 @@ export function createReservationStore(
       const { now: clock, rules } = await context();
       await expireMissed(rules, clock);
       const rows = await driver.all(
-        "SELECT * FROM reservations WHERE tenant_id = ? AND date = ? AND table_no IS NOT NULL AND table_no <> '' AND status IN ('pending', 'confirmed') ORDER BY time, created_at",
+        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND date = ? AND table_no IS NOT NULL AND table_no <> '' AND status IN ('pending', 'confirmed') ORDER BY time, created_at`,
         tenantId,
         clock.date,
       );
@@ -757,7 +767,7 @@ export function createReservationStore(
       const { now: clock, rules } = await context();
       await expireMissed(rules, clock);
       const rows = await driver.all(
-        "SELECT * FROM reservations WHERE tenant_id = ? AND date = ? AND table_no = ? AND status IN ('pending', 'confirmed') ORDER BY time, created_at",
+        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND date = ? AND table_no = ? AND status IN ('pending', 'confirmed') ORDER BY time, created_at`,
         tenantId,
         clock.date,
         table,
@@ -788,7 +798,7 @@ export function createReservationStore(
       const { now: clock, rules } = await context();
       await expireMissed(rules, clock);
       const rows = await driver.all(
-        "SELECT * FROM reservations WHERE tenant_id = ? AND date = ? AND table_no = ? AND status IN ('pending', 'confirmed') ORDER BY time, created_at",
+        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND date = ? AND table_no = ? AND status IN ('pending', 'confirmed') ORDER BY time, created_at`,
         tenantId,
         clock.date,
         table,

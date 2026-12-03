@@ -2463,6 +2463,54 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { enabled: false } } });
     }],
 
+    ["a guest picks what the booking is for from the owner's enabled dining types, and nothing else is accepted", async () => {
+      const hours = [{ days: EVERY_DAY, from: "12:00", to: "20:00" }];
+      const rules = { enabled: true, hours, intervalMinutes: 30, durationMinutes: 120, capacity: 100, leadMinutes: 60, daysAhead: 30, autoConfirm: true, closedDates: [], tables: [], maxActivePerGuest: 5, maxPerDayPerGuest: 5, noShowLimit: 0, minPoints: 0, bookingPoints: 0 };
+      const types = [
+        { id: "hotpot", enabled: true, names: { zh: "火锅", de: "Hot Pot", en: "Hot pot" } },
+        { id: "buffet", enabled: false, names: { zh: "自助餐", de: "", en: "" } },
+        { id: "bbq", enabled: true, names: { zh: "烧烤", de: "BBQ", en: "BBQ" } }
+      ];
+      const put = (diningTypes) => call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, diningTypes } } });
+      assert.equal((await put([{ ...types[0], id: "Bad Id!" }])).status, 400, "an id is lowercase letters, digits, dashes");
+      assert.equal((await put([types[0], types[0]])).status, 400, "no id twice");
+      assert.equal((await put([{ ...types[0], names: { zh: "", de: "", en: "" } }])).status, 400, "a type needs a name");
+      const saved = await put(types);
+      assert.equal(saved.status, 200, JSON.stringify(saved.json));
+      assert.deepEqual(saved.json.reservations.diningTypes[1].names, { zh: "自助餐", de: "自助餐", en: "自助餐" }, "a blank name takes the first written");
+
+      const { booking } = (await call("GET", "/api/reservations/availability")).json;
+      assert.deepEqual(booking.diningTypes.map((type) => type.id), ["hotpot", "bbq"], "only the enabled ones, in the owner's order");
+      const day = addDaysTo(booking.today, 3);
+      const customerToken = (await call("POST", "/api/customer/register", { body: { email: `dining-${Date.now().toString(36)}@example.com`, password: "secret123" } })).json.token;
+      await verifyEmail(call, assert, customerToken);
+      const book = (body = {}) => call("POST", "/api/reservations", { customerToken, body: { date: day, time: "18:00", party: 2, name: "Gia", phone: "0660 5551234", ...body } });
+      assert.equal((await book({ diningType: "buffet" })).status, 400, "a switched-off type is refused");
+      assert.equal((await book({ diningType: "sushi" })).status, 400, "so is one made up");
+      const none = await book();
+      assert.equal(none.status, 400, "a guest must choose while any type is on offer");
+      assert.equal(none.json.code, "DINING_REQUIRED");
+      const picked = await book({ diningType: "hotpot", time: "18:30" });
+      assert.equal(picked.status, 201, JSON.stringify(picked.json));
+      assert.deepEqual(picked.json.reservation.diningType, { id: "hotpot", names: { zh: "火锅", de: "Hot Pot", en: "Hot pot" } });
+
+      // Renamed or removed later: the booking keeps what the guest saw.
+      assert.equal((await put([{ ...types[2], names: { zh: "韩式烧烤", de: "BBQ", en: "BBQ" } }])).status, 200);
+      const listed = (await call("GET", `/api/admin/reservations?from=${day}&to=${day}`, { admin: true })).json.reservations;
+      assert.equal(listed.find((row) => row.id === picked.json.reservation.id).diningType.names.zh, "火锅");
+      const mine = (await call("GET", "/api/customer/reservations", { customerToken })).json;
+      assert.equal(JSON.stringify(mine).includes('"hotpot"'), true, "the guest's own list carries it too");
+
+      // None enabled: the booking page has no such choice, and a guest cannot send one.
+      assert.equal((await put(types.map((type) => ({ ...type, enabled: false })))).status, 200);
+      assert.deepEqual((await call("GET", "/api/reservations/availability")).json.booking.diningTypes, []);
+      assert.equal((await book({ diningType: "hotpot", time: "19:00" })).status, 400);
+      const free = await book({ time: "19:30" });
+      assert.equal(free.status, 201, "nothing on offer, nothing to choose");
+      assert.equal(free.json.reservation.diningType, null);
+      await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { enabled: false } } });
+    }],
+
     ["online bookings are held to limits per guest and per phone, no-shows stop them, and the floor finds every booking in its records", async () => {
       const rules = { enabled: true, hours: [{ days: EVERY_DAY, from: "12:00", to: "20:00" }], intervalMinutes: 30, durationMinutes: 120, capacity: 100, maxParty: 8, leadMinutes: 60, daysAhead: 30, autoConfirm: true, closedDates: [], tables: [], maxActivePerGuest: 2, maxPerDayPerGuest: 1, noShowLimit: 1, minPoints: 0, bookingPoints: 0 };
       assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, maxActivePerGuest: 0 } } })).status, 400);

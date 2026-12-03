@@ -764,7 +764,14 @@ export interface ApiReservationSettings {
   holdBeforeMinutes: number;
   /** Minutes past a booking's time with nobody checked in before its table is freed. */
   releaseAfterMinutes: number;
+  /** What a guest may book for (点餐 / 火锅 …), in the order shown; only enabled ones are offered. */
+  diningTypes: ApiDiningType[];
 }
+
+/** A dining type: a stable id, a name per language, on or off. */
+export interface ApiDiningType { id: string; enabled: boolean; names: Record<"zh" | "de" | "en", string> }
+/** The type a booking was made for, as the guest saw it. */
+export interface ApiBookingDiningType { id: string; names: Record<"zh" | "de" | "en", string> }
 
 /** A table a booking is holding right now (reserved, waiting for the guest). */
 export interface HeldTable {
@@ -793,6 +800,8 @@ export interface ApiReservation {
   phone: string;
   email: string;
   notes: string;
+  /** What it was booked for; null when the guest named none (or the restaurant offers none). */
+  diningType: ApiBookingDiningType | null;
   status: ReservationStatus;
   table: string | null;
   source: "online" | "staff";
@@ -839,6 +848,8 @@ export interface ApiBookingInfo {
   signupPoints?: number;
   bookingPoints?: number;
   noShowPoints?: number;
+  /** The dining types on offer, in order; absent or empty: the booking page shows no such choice. */
+  diningTypes?: ApiBookingDiningType[];
 }
 
 export interface ApiReservationSlot { time: string; available: boolean }
@@ -889,6 +900,8 @@ export interface ReservationCommand {
   language?: MenuLanguage;
   /** The table the guest picked, where the restaurant lets them. */
   table?: string;
+  /** The id of one of the offered dining types (ApiBookingInfo.diningTypes); omitted: none. */
+  diningType?: string;
 }
 
 export interface StaffReservationCommand extends Omit<ReservationCommand, "phone" | "language"> {

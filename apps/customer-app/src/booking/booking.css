@@ -1531,6 +1531,32 @@ html.bk-root body {
   font-weight: 600;
 }
 
+/* What the booking is for: one tap, a quiet row like the party presets, not heavier. */
+.bk-dining {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bk-dining button {
+  flex: 1 1 0;
+  min-width: 64px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bk-dining button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 /* The calendar. */
 .bk-cal-head {
   display: flex;

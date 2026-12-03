@@ -5722,6 +5722,53 @@ button.report-tile-link:hover {
   min-height: 34px;
 }
 
+.res-dining {
+  display: grid;
+  gap: 8px;
+}
+
+.res-dining-row {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.res-dining-row input[type="text"],
+.res-dining-row input:not([type]) {
+  min-width: 0;
+  min-height: 34px;
+}
+
+.res-dining-ctl {
+  display: flex;
+  gap: 4px;
+}
+
+.res-dining-ctl .ghost-action {
+  width: 34px;
+  min-width: 0;
+  padding: 0;
+  min-height: 34px;
+}
+
+.res-dining-tag {
+  color: var(--a-accent, inherit);
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .res-dining-row {
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  }
+  .res-dining-ctl {
+    grid-column: 2 / -1;
+    justify-content: flex-end;
+  }
+}
+
 .res-note-field {
   display: grid;
   gap: 4px;

@@ -31,6 +31,16 @@ export const RESERVATION_RETENTION_DAYS = 30;
 export const MAX_RESERVATION_HOURS = 14;
 export const MAX_CLOSED_DATES = 200;
 
+export const MAX_DINING_TYPES = 12;
+const DINING_ID = /^[a-z0-9][a-z0-9-]{0,23}$/;
+/** Shipped off: the booking page changes only once the owner switches one on. */
+export const DEFAULT_DINING_TYPES = [
+  { id: "a-la-carte", enabled: false, names: { zh: "点餐", de: "À la carte", en: "À la carte" } },
+  { id: "hotpot", enabled: false, names: { zh: "火锅", de: "Hot Pot", en: "Hot pot" } },
+  { id: "buffet", enabled: false, names: { zh: "自助餐", de: "Buffet", en: "Buffet" } },
+  { id: "bbq", enabled: false, names: { zh: "烧烤", de: "BBQ", en: "BBQ" } }
+];
+
 export const RESERVATION_DEFAULTS = {
   enabled: false,
   hours: [
@@ -78,7 +88,11 @@ export const RESERVATION_DEFAULTS = {
   // booking's time with nobody checked in, the hold lifts and the table is free
   // again. 0 for either: that edge of the window is off.
   holdBeforeMinutes: 30,
-  releaseAfterMinutes: 10
+  releaseAfterMinutes: 10,
+  // What the guest is booking for (点餐 / 火锅 / 自助餐 / 烧烤 …): the owner's
+  // list, in the order the guest sees it. Only the enabled ones are offered;
+  // with none enabled the booking page shows nothing of it. Name only — no price.
+  diningTypes: DEFAULT_DINING_TYPES
 };
 export const NO_SHOW_WINDOW_DAYS = 180;
 export const MAX_BOOKABLE_TABLES = 200;
@@ -198,8 +212,41 @@ export function normalizeReservationSettings(value) {
     noShowPoints: integer("Points a missed booking costs", input.noShowPoints, 0, 100_000),
     noShowAfterMinutes: integer("Minutes before a booking not checked in counts as missed", input.noShowAfterMinutes, 0, 720),
     holdBeforeMinutes: integer("Minutes before a booking its table is held", input.holdBeforeMinutes, 0, 720),
-    releaseAfterMinutes: integer("Minutes past a booking before its table is freed", input.releaseAfterMinutes, 0, 720)
+    releaseAfterMinutes: integer("Minutes past a booking before its table is freed", input.releaseAfterMinutes, 0, 720),
+    diningTypes: normalizeDiningTypes(input.diningTypes)
   };
+}
+
+/** The owner's dining types: an id, a name in each language (a blank one takes the first written), on or off. */
+export function normalizeDiningTypes(value) {
+  if (!Array.isArray(value)) throw new Error("Dining types must be a list");
+  if (value.length > MAX_DINING_TYPES) throw new Error(`At most ${MAX_DINING_TYPES} dining types`);
+  const seen = new Set();
+  return value.map((entry) => {
+    const id = String(entry?.id ?? "").trim().toLowerCase();
+    if (!DINING_ID.test(id)) throw new Error("A dining type's id is 1-24 lowercase letters, digits or dashes");
+    if (seen.has(id)) throw new Error(`Dining type ${id} is listed twice`);
+    seen.add(id);
+    if (typeof entry.enabled !== "boolean") throw new Error("A dining type is on or off");
+    const written = ["zh", "de", "en"].map((lang) => String(entry.names?.[lang] ?? "").trim());
+    if (written.some((name) => name.length > 24)) throw new Error("A dining type's name is at most 24 characters");
+    const first = written.find(Boolean);
+    if (!first) throw new Error("A dining type needs a name");
+    const [zh, de, en] = written.map((name) => name || first);
+    return { id, enabled: entry.enabled, names: { zh, de, en } };
+  });
+}
+
+/** The guest's pick, as the enabled type it names — or null when none is on offer (a guest must pick when any is). A made-up or switched-off id is refused. */
+export function resolveDiningType(rules, id, { required = false } = {}) {
+  const wanted = String(id ?? "").trim();
+  if (!wanted) {
+    if (required && (rules?.diningTypes ?? []).some((type) => type.enabled)) throw reservationError("Please choose what the booking is for", "DINING_REQUIRED");
+    return null;
+  }
+  const found = (rules?.diningTypes ?? []).find((type) => type.enabled && type.id === wanted);
+  if (!found) throw reservationError("That dining type is not offered", "INVALID");
+  return { id: found.id, names: { ...found.names } };
 }
 
 /**
@@ -327,7 +374,9 @@ export function bookingView(rules, { timeZone, restaurantName, languages }, at =
     welcomePoints: rules.welcomePoints,
     signupPoints: rules.signupPoints,
     bookingPoints: rules.bookingPoints,
-    noShowPoints: rules.noShowPoints
+    noShowPoints: rules.noShowPoints,
+    // Only what is switched on, in the owner's order: empty, the booking page shows no such choice.
+    diningTypes: (rules.diningTypes ?? []).filter((type) => type.enabled).map(({ id, names }) => ({ id, names }))
   };
 }
 
@@ -418,7 +467,10 @@ export function normalizeReservationInput(input, rules, { staff = false } = {}) 
   if (!staff && !phone && !email) throw reservationError("Please leave a mobile number or an email", "CONTACT_REQUIRED", 400);
   const notes = text("The note", input.notes, 500);
   const language = LANGUAGES.includes(input.language) ? input.language : "";
-  return { date, time, minute: toMinutes(time), party, name, phone, email, notes, language };
+  // Only a guest's own booking carries one: a staff edit leaves it as it was.
+  // With any type on offer a guest must pick one; the staff may leave it out.
+  const dining = rules ? resolveDiningType(rules, input.diningType, { required: !staff }) : null;
+  return { date, time, minute: toMinutes(time), party, name, phone, email, notes, language, dining };
 }
 
 /** A reservation's short code, for the phone: no 0/O, 1/I/L. */
@@ -440,6 +492,7 @@ export function reservationView(row) {
     phone: row.phone,
     email: row.email,
     notes: row.notes,
+    diningType: row.dining_type ? JSON.parse(row.dining_type) : null,
     status: row.status,
     table: row.table_no || null,
     source: row.source,

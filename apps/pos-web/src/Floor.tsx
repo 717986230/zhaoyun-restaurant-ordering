@@ -214,7 +214,7 @@ function TodayBookings({ pos, bookings, onDone, onSeat }: { pos: Pos; bookings: 
     <summary><h2>📅 {t("bookings", { count: bookings.length, guests })}</h2></summary>
     <ul>{bookings.map((booking) => <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
       <span>
-        <b>{booking.time}</b> · {booking.name} · {booking.party} 👤{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
+        <b>{booking.time}</b> · {booking.name} · {booking.party} 👤{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}{booking.diningType ? ` · ${booking.diningType.names[pos.language as "zh" | "de" | "en"] ?? booking.diningType.names.zh}` : ""}
         {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}
         {booking.notes && <small>{booking.notes}</small>}
       </span>
