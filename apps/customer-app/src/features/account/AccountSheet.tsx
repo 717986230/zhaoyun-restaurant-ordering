@@ -402,11 +402,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       </div>
       {showQr && qrSrc && <div className="member-qr-box">
         <div className="member-qr-tile"><img src={qrSrc} alt={g(language, "memberQrAlt")} width="132" height="132" /></div>
-        <div className="member-qr-info">
-          {customer.name && <strong>{customer.name}</strong>}
-          {customer.membership?.tier && <span className="member-qr-tier">{customer.membership.tier}</span>}
-          <small>{g(language, "memberQrHint")}</small>
-        </div>
+        {customer.name && <div className="member-qr-info"><strong>{customer.name}</strong></div>}
       </div>}
     </div>
     {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusKind === "verify" ? "signupBonusVerified" : account.bonusKind === "later" ? "signupBonusLater" : "signupBonusGot", { n: account.signupBonus })}</p>}
