@@ -404,7 +404,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       {showQr && qrSrc && <div className="member-qr-box">
         <div className="member-qr-tile"><img src={qrSrc} alt={g(language, "memberQrAlt")} width="132" height="132" /></div>
         <div className="member-qr-info">
-          <strong>{displayName}</strong>
+          {customer.name && <strong>{customer.name}</strong>}
           {customer.membership?.tier && <span className="member-qr-tier">{customer.membership.tier}</span>}
           <small>{g(language, "memberQrHint")}</small>
         </div>
