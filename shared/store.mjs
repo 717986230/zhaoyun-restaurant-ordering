@@ -64,7 +64,7 @@ import {
   customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
   normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
   refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
-  reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
+  pointsBase, reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
 } from "./customer.mjs";
 import { createCustomerStore } from "./customer-store.mjs";
 import { createDeliveryStore } from "./delivery-store.mjs";
@@ -790,7 +790,7 @@ export function createStore(driver, options = {}) {
           ...(closePaidTableStatements(tenantId, table))
         ] : []),
         // Points for the signed-in guests whose orders this paid (shared/customer.mjs).
-        ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at)),
+        ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at, pointsBase(plan.receipt.lines))),
         // A member's first paid visit: the bonus that lets them book (shared/reservations.mjs).
         ...(welcomePointsStatements(tenantId, plan.receipt.id, settings.reservations?.enabled ? settings.reservations.welcomePoints : 0, at)),
         printStatement(receiptPrintPayload(view, settings, { memberBalance: spentFrom ? { afterCents: spentFrom.balance_cents - spentDebit } : null }), at),

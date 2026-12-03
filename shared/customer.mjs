@@ -942,14 +942,36 @@ export function pointsFor(cents, loyalty) {
 }
 
 /**
+ * What a receipt's dishes cost before and after its price cuts: the item lines
+ * against the item, comp (赠菜) and discount lines together. Tips and sold
+ * vouchers are not dishes and are left out.
+ */
+export function pointsBase(lines) {
+  let grossCents = 0;
+  let netCents = 0;
+  for (const line of lines ?? []) {
+    if (line.kind === "item") { grossCents += line.totalCents; netCents += line.totalCents; }
+    else if (line.kind === "comp" || line.kind === "discount") netCents += line.totalCents;
+  }
+  return { grossCents, netCents };
+}
+
+/**
  * A receipt issued: the points its guests earned, while the programme is on.
  * Points follow what is spent, on the whole bill, however it is paid (cash,
- * card, voucher or stored value alike). A top-up itself earns none.
+ * card, voucher or stored value alike), and on what the dishes cost after the
+ * member price, a discount or a comp: the list price is scaled by the bill's
+ * net/gross share (`base`, from pointsBase). A top-up itself earns none.
  */
-export function earnPointsStatements(tenantId, receiptId, loyalty, at) {
+export function earnPointsStatements(tenantId, receiptId, loyalty, at, base = null) {
   if (!loyalty?.enabled || !loyalty.pointsPerEuro) return [];
-  const numerator = loyalty.pointsPerEuro;
-  const denominator = 100 * (loyalty.eurosPerPoint || 1);
+  let numerator = loyalty.pointsPerEuro;
+  let denominator = 100 * (loyalty.eurosPerPoint || 1);
+  if (base && base.grossCents > 0 && base.netCents < base.grossCents) {
+    if (base.netCents <= 0) return [];
+    numerator *= base.netCents;
+    denominator *= base.grossCents;
+  }
   return [
     [
       EARN_POINTS_SQL,

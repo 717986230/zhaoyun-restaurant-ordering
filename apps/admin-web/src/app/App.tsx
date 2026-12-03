@@ -812,7 +812,7 @@ export function App() {
         printersReady={state.printers.length > 0 || state.printBridges.length > 0}
       />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
-      {state.tab === "members" && <MembersPanel api={adminApi} settings={state.settings} notify={notify} failed={saveFailed} onSaveSettings={saveSettings} />}
+      {state.tab === "members" && <MembersPanel api={adminApi} products={state.products} settings={state.settings} notify={notify} failed={saveFailed} onSaveSettings={saveSettings} />}
       {state.tab === "system" && <SettingsPanel
         api={adminApi}
         notify={notify}

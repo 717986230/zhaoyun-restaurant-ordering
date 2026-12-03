@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { ApiCustomer } from "@zhaoyun/contracts";
 import { api } from "./App";
 import type { Pos, Screen } from "./App";
+import { askConfirm } from "./Confirm";
 import { BookingScanner } from "./BookingScanner";
 import type { Scanned } from "./BookingScanner";
 
@@ -11,6 +12,8 @@ const toCents = (text: string) => {
   return Number.isFinite(value) && value > 0 ? value : 0;
 };
 const PRESETS_EURO = [50, 100, 200] as const;
+/** A top-up above this asks "is this the amount?" once: a stray extra zero is the one costly slip. */
+const CONFIRM_ABOVE_CENTS = 50_000;
 
 /**
  * 会员储值充值: a member puts money on their account at the counter. The staff
@@ -64,6 +67,10 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     const cents = toCents(amount);
     if (cents <= 0) return;
     const tenderedCents = method === "cash" ? toCents(tendered) : 0;
+    if (cents > CONFIRM_ABOVE_CENTS) {
+      const ok = await askConfirm({ message: t("topUpBigConfirm", { amount: money(cents), name: member.name || member.phone || member.email }), confirmLabel: t("topUpConfirm") });
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       const { receipt, member: updated } = await api.topUp({
