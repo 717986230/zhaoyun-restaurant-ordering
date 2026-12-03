@@ -18,9 +18,12 @@ const MEDIA = "zy-media-v1";
 const KEEP = [SHELL, ASSETS, MEDIA];
 const scope = new URL(self.registration.scope);
 const menuPage = new URL("index.html", scope).href;
+// The member card's watermark: small, fixed name (bump the -v1 when the picture changes).
+const crest = new URL("icons/member-crest-v1.webp", scope).href;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.add(new Request(menuPage, { cache: "reload" }))).catch(() => {}));
+  event.waitUntil(caches.open(ASSETS).then((cache) => cache.add(crest)).catch(() => {}));
   self.skipWaiting();
 });
 
@@ -41,7 +44,7 @@ self.addEventListener("fetch", (event) => {
     if (sameOrigin && (url.pathname === scope.pathname || url.href.split(/[?#]/)[0] === menuPage)) event.respondWith(menu(request));
     return;
   }
-  if (sameOrigin && url.pathname.startsWith(`${scope.pathname}assets/`)) {
+  if (sameOrigin && (url.pathname.startsWith(`${scope.pathname}assets/`) || url.href === crest)) {
     event.respondWith(kept(request, ASSETS, 120));
     return;
   }

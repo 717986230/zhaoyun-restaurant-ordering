@@ -364,30 +364,40 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     className={`guest-account${visual ? " member-themed" : ""}${visual?.skin ? ` tier-skin-${visual.skin}` : ""}${entering ? " tier-entering" : ""}`}
     data-tier-theme={visual?.theme}
   >
-    <div className={`guest-card member-hero${visual ? " member-crest" : ""}`} data-tier-theme={visual?.theme}>
-      <div className="member-hero-top">
-        {visual && <div className="member-crest-art">
-          <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="md" animate={entering} initial={displayName} />
-        </div>}
-        <div className="member-hero-identity">
-          {visual && <span className="member-crest-rank">{tierRank(language, visual.theme)} · {customer.membership?.tier}</span>}
-          <strong className={visual ? "member-hero-greeting" : ""}>{g(language, "welcome", { name: displayName })}</strong>
-          {phoneNumber && <small>📱 {phoneNumber}</small>}
-          {realEmail && <small>✉ {realEmail}</small>}
-          <span className="member-crest-meta">
-            {customer.membership && customer.membership.discountPercent > 0 && <em>{g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}</em>}
-            {!visual && customer.membership?.tier && <small>{customer.membership.tier}</small>}
-            {visual && <small>{g(language, "memberGrowth", { amount: formatPrice(customer.membership?.growthCents ?? 0, language) })}</small>}
-          </span>
-          {visual?.skin && <span className="member-crest-skin">{g(language, visual.skin === "gilded" ? "exclusiveGilded" : "exclusiveDark")}</span>}
+    <div className="member-idwrap">
+      <div className="member-idcard">
+        <span className="member-idcard-crest" aria-hidden="true" />
+        <div className="member-idcard-top">
+          {visual && <span className="member-idcard-badge" data-tier-theme={visual.theme}>
+            <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="sm" animate={entering} initial={displayName} />
+          </span>}
+          <span className="member-idcard-rank">{visual ? `${tierRank(language, visual.theme)} · ${customer.membership?.tier ?? ""}` : (customer.membership?.tier ?? "")}</span>
+          {visual && <button type="button" className="member-idcard-icon" onClick={toggleMuted} aria-pressed={!muted} aria-label={g(language, muted ? "soundOff" : "soundOn")} title={g(language, muted ? "soundOff" : "soundOn")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{muted ? <><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z" /><path d="M10 21h4" /><path d="M4 4l16 16" /></> : <><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z" /><path d="M10 21h4" /></>}</svg>
+          </button>}
+          <button type="button" className="member-idcard-icon" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)} aria-label={g(language, showQr ? "hideMemberCode" : "showMemberCode")} title={g(language, showQr ? "hideMemberCode" : "showMemberCode")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" /><path d="M14 14h3v3M20 14v6h-4M14 20v.01" /></svg>
+          </button>
         </div>
-        {visual && <button type="button" className="member-mute member-mute-icon" onClick={toggleMuted} aria-pressed={!muted} aria-label={g(language, muted ? "soundOff" : "soundOn")} title={g(language, muted ? "soundOff" : "soundOn")}>
-          {muted ? "🔕" : "🔔"}
-        </button>}
+        {customer.cardNo && /^\d{12}$/.test(customer.cardNo)
+          ? <div className="member-idcard-no">{customer.cardNo.replace(/(\d{4})(?=\d)/g, "$1 ")}</div>
+          : <div className="member-idcard-gap" />}
+        <div className="member-idcard-bottom">
+          <div className="member-idcard-who">
+            <small>{g(language, "memberLabel")}</small>
+            <b>{displayName}</b>
+            {phoneNumber && <em>{phoneNumber}</em>}
+            {realEmail && <em>{realEmail}</em>}
+          </div>
+          {loyalty && <div className="points-balance member-idcard-stat" aria-label={g(language, "points")}><b>{customer.points}</b><small>{g(language, "points")}</small></div>}
+          {(customer.balanceCents ?? 0) > 0 && <div className="member-idcard-stat" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b><small>{g(language, "myBalance")}</small></div>}
+        </div>
       </div>
-      <div className="member-hero-metrics">
-        {loyalty && <div className="points-balance" aria-label={g(language, "points")}><b>{customer.points}</b><small>{g(language, "points")}</small></div>}
-        {(customer.balanceCents ?? 0) > 0 && <div className="member-metric" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b><small>{g(language, "myBalance")}</small></div>}
+      <div className="member-idcard-strip">
+        <p>
+          {customer.membership && customer.membership.discountPercent > 0 && <b>{g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}</b>}
+          {visual && <span>{g(language, "memberGrowth", { amount: formatPrice(customer.membership?.growthCents ?? 0, language) })}</span>}
+        </p>
         <button type="button" className="secondary member-qr-toggle" id="accountShowQr" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)}>
           {g(language, showQr ? "hideMemberCode" : "showMemberCode")}
         </button>
