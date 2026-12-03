@@ -176,13 +176,12 @@ export function formatPrice(cents: number, language: Language): string {
 }
 
 /**
- * The line under a dish's name: its name in another language, for the guest
- * who wants to point at it for the waiter. German under everything except
- * German, which gets English — and nothing when the two are the same, rather
- * than the same name twice.
+ * The line under a dish's name: only in the German menu, where it is the English name
+ * (nothing when it equals the German one). Chinese and English show no subtitle.
  */
 export function secondaryName(product: Product, language: Language): string {
+  if (language !== "de") return "";
   const primary = productName(product, language);
-  const secondary = language === "de" ? product.names.en : product.names.de;
+  const secondary = product.names.en;
   return secondary && secondary !== primary ? secondary : "";
 }

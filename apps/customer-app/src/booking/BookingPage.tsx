@@ -443,12 +443,10 @@ function VerifyEmailCard({ language, customer, onVerified }: { language: Booking
 }
 
 /** Signing in, or registering, before a booking: a booking someone has to stand behind. */
-/** The points rules in one line, only those the restaurant has switched on: sign-up, each booking, a missed one. */
+/** The booking points rules in one line, only those the restaurant has switched on: each booking, a missed one. (Sign-up and first-visit points are said elsewhere.) */
 function pointsRules(language: BookingLanguage, info: ApiBookingInfo): string {
   return [
-    info.signupPoints ? b(language, "ruleSignup", { n: info.signupPoints }) : "",
     info.bookingPoints ? b(language, "ruleBooking", { n: info.bookingPoints }) : "",
-    info.welcomePoints ? b(language, "ruleWelcome", { n: info.welcomePoints }) : "",
     info.noShowPoints && (info.minPoints || info.bookingPoints) ? b(language, "ruleNoShow", { n: info.noShowPoints }) : ""
   ].filter(Boolean).join(" · ");
 }
@@ -635,7 +633,7 @@ function BookingCalendar({ language, value, onPick, bookable, today, lastDate }:
           onClick={() => onPick(date)}>{day}</button>;
       })}
     </div>
-    <p className="bk-cal-foot">{b(language, "bookUntil", { date: formatDay(language, lastDate, { weekday: "short", day: "numeric", month: "long" }) })} · {b(language, "pastDay")}</p>
+    <p className="bk-cal-foot">{b(language, "bookUntil", { date: formatDay(language, lastDate, { weekday: "short", day: "numeric", month: "long" }) })}</p>
   </div>;
 }
 
@@ -839,7 +837,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
         {[2, 4, 6, 8].filter((n) => n <= info.maxParty).map((n) => <button key={n} type="button" className={party === n ? "active" : ""} aria-pressed={party === n}
           onClick={() => { setParty(n); setPartyText(String(n)); }}>{b(language, "partyOf", { n })}</button>)}
       </div>}
-      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst">{b(language, "signInFirst")} <button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
+      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst"><button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
       <div className="bk-times">
         <p className="bk-times-label">{b(language, "time")}</p>
@@ -1075,7 +1073,6 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
             <strong>{booking.reference}</strong>
             <span>{[b(language, "partyOf", { n: booking.party }), booking.table ? b(language, "tableName", { table: booking.table }) : "", booking.name].filter(Boolean).join(" · ")}</span>
           </span>
-          {qr && <span className="bk-pass-scan">{b(language, "qrHint")}</span>}
           <small className="bk-pass-hint">{b(language, "backToTime")} ↻</small>
         </span>
       </span>

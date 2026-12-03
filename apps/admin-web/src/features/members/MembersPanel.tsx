@@ -98,7 +98,7 @@ export function MembersPanel({ api, products, settings, notify, failed, onSaveSe
           <MemberList api={api} notify={notify} failed={failed} tierNames={settings.memberTiers.enabled ? settings.memberTiers.tiers.map((tier) => tier.name).filter(Boolean) : []} />
         </div>
       </section>
-      <Section id="member-stats" title={t("memberStatsTitle")} summary={t("memberStatsHint")} wide>
+      <Section id="member-stats" title={t("memberStatsTitle")} wide>
         <MemberStats api={api} timeZone={settings.timeZone} failed={failed} />
       </Section>
       <Section id="member-settings" title={t("sectionMembership")} summary={t(settings.membership.enabled ? "orderingOn" : "orderingOff")}>
