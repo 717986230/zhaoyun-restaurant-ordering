@@ -1531,29 +1531,33 @@ html.bk-root body {
   font-weight: 600;
 }
 
-/* What the booking is for: one tap, a quiet row like the party presets, not heavier. */
+/* What the booking is for: set apart from the party presets by space and a quieter style
+   (text on a soft panel, the pick outlined), not by a label or a rule. */
+#bookingDining {
+  margin-top: 14px;
+}
 .bk-dining {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 .bk-dining button {
   flex: 1 1 0;
   min-width: 64px;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: var(--ink);
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 .bk-dining button.active {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: transparent;
+  color: var(--accent);
   font-weight: 600;
 }
 

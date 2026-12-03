@@ -848,7 +848,6 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
           onClick={() => { setParty(n); setPartyText(String(n)); }}>{b(language, "partyOf", { n })}</button>)}
       </div>}
       {diningTypes.length > 0 && <div id="bookingDining">
-        <p className="bk-times-label">{b(language, "dining")}</p>
         <div className="bk-dining" role="radiogroup" aria-label={b(language, "dining")}>
         {diningTypes.map((type) => <button key={type.id} type="button" role="radio" aria-checked={dining === type.id} data-dining={type.id}
           className={dining === type.id ? "active" : ""} onClick={() => { setDining(type.id); setError(""); }}>{type.names[language]}</button>)}
