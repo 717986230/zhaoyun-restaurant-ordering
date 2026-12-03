@@ -18,20 +18,9 @@ export type MemberTierSkin = null | "dark" | "gilded";
 export interface MemberTierVisual {
   /** Badge material / colourway, used as a CSS `data-tier-theme` hook. */
   theme: MemberTierTheme;
-  /** 龙王称号 — the flavour rank shown beside the owner's own tier name. */
-  rank: string;
   /** The exclusive full-screen member skin this level turns on (5+ / 7+). */
   skin: MemberTierSkin;
 }
-
-const RANKS: Record<MemberTierTheme, string> = {
-  bronze: "青铜龙纹",
-  silver: "白银龙纹",
-  gold: "黄金龙纹",
-  platinum: "铂金龙鳞",
-  dark: "暗黑龙王",
-  gilded: "鎏金龙王"
-};
 
 /** The theme a 1-indexed level sits in (0 or below = no tier reached). */
 export function memberTierTheme(level: number): MemberTierTheme | null {
@@ -49,7 +38,7 @@ export function memberTierVisual(level: number): MemberTierVisual | null {
   const theme = memberTierTheme(level);
   if (!theme) return null;
   const skin: MemberTierSkin = theme === "gilded" ? "gilded" : theme === "dark" ? "dark" : null;
-  return { theme, rank: RANKS[theme], skin };
+  return { theme, skin };
 }
 
 /** Roman numeral for the badge face (I–VIII). Plain number past VIII. */

@@ -8,7 +8,7 @@ import { ApiError } from "@zhaoyun/api-client";
 import type { Product } from "@zhaoyun/domain";
 import { memberTierVisual } from "@zhaoyun/domain";
 import { restaurantApi } from "../../app/api";
-import { balanceReason, g, pointsReason, tierRank } from "../../app/guest-i18n";
+import { balanceReason, g, pointsReason, tierLabel } from "../../app/guest-i18n";
 import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
 import type { OrderingState } from "../../app/ordering";
@@ -369,7 +369,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
         <span className="member-idcard-crest" aria-hidden="true" />
         <div className="member-idcard-top">
           {visual && <span className="member-idcard-badge">
-            <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="sm" animate={entering} initial={displayName} />
+            <MemberBadge level={tierLevel} rank={tierLabel(language, tierLevel)} size="sm" animate={entering} initial={displayName} />
           </span>}
           <span className="member-idcard-spacer" />
           {visual && <button type="button" className="member-idcard-icon" onClick={toggleMuted} aria-pressed={!muted} aria-label={g(language, muted ? "soundOff" : "soundOn")} title={g(language, muted ? "soundOff" : "soundOn")}>
