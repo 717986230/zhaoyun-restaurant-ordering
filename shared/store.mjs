@@ -773,7 +773,8 @@ export function createStore(driver, options = {}) {
       const at = plan.receipt.createdAt;
       const view = plannedReceiptView(plan.receipt);
       const table = plan.receipt.table;
-      // The member whose stored value pays this bill, for the balance left on the paper.
+      // The member whose stored value pays this bill, for the balance left on the paper
+      // (a snapshot read before the batch, see the top-up path).
       const spentDebit = plan.balanceDebits[0]?.amountCents ?? 0;
       const spentFrom = spentDebit ? memberRows.find((row) => String(row.id) === String(plan.balanceDebits[0].memberId)) : null;
       const statements = [
@@ -865,6 +866,9 @@ export function createStore(driver, options = {}) {
       });
       const at = plan.receipt.createdAt;
       const view = plannedReceiptView(plan.receipt);
+      // The balance printed is a snapshot read just before the batch: a concurrent
+      // top-up or spend in the same instant could make the paper differ by that amount
+      // (the ledger is the truth; the receipt is a convenience line).
       const before = (await first("SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?", tenantId, plan.credit.memberId))?.balance_cents ?? 0;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),

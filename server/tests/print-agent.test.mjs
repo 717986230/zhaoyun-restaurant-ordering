@@ -206,4 +206,15 @@ test("a receipt paid or topped up with stored value names it and prints the bonu
   assert.match(topUp, /Guthaben neu {2,}130\.00/);
   assert.match(renderReceipt({ kind: "receipt", company: {}, receipt: { ...receipt, payments: [{ type: "balance", amountCents: 3000 }] }, memberBalance: { afterCents: 500 } }, { capabilities: { printLanguage: "zh", encoding: "utf8" } }).toString("utf8"), /储值/);
   assert.doesNotMatch(renderReceipt({ kind: "receipt", company: {}, receipt }, options).toString("utf8"), /Guthaben neu/);
+  // A reprint (Belegkopie) is built without the balance, so it prints no balance line.
+  const reprint = renderReceipt({ kind: "receipt", copy: true, company: {}, receipt }, options).toString("utf8");
+  assert.match(reprint, /BELEGKOPIE/);
+  assert.doesNotMatch(reprint, /Guthaben neu/);
+  assert.match(reprint, /Guthaben {2,}30\.00/, "the payment line itself is still there");
+  const english = renderReceipt({ kind: "receipt", company: {}, receipt: { ...receipt, payments: [{ type: "balance", amountCents: 3000 }] }, memberBalance: { afterCents: 500, bonusCents: 1000 } }, { capabilities: { printLanguage: "en", encoding: "utf8" } }).toString("utf8");
+  assert.match(english, /Balance {2,}30\.00/);
+  assert.match(english, /Bonus {2,}10\.00/);
+  assert.match(english, /Balance now {2,}5\.00/);
+  // eslint-disable-next-line no-control-regex -- stripping the ESC/POS init/cut sequences to measure printable width.
+  for (const text of [spent, topUp, english]) for (const line of text.split("\n")) assert.ok(line.replace(/^\u001b@/, "").replace(/\u001dV\u0000$/, "").length <= 32, `too wide: ${line}`);
 });

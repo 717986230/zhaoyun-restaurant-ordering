@@ -175,18 +175,14 @@ function MemberStats({ api, timeZone, failed }: { api: AdminApi; timeZone: strin
   </div>;
 }
 
-/**
- * 生日营销：会员生日月享一个结账折扣，与会员等级折扣取较大者，走收银台整单折扣。
- * 会员只填月/日（不含年份），由顾客在账户里自行填写。
- */
-/** 积分规则：每 X 欧元得 Y 积分，以及充值是否也得积分。兑换菜品列表原样保留、随整体提交。 */
+/** 积分规则：每 X 欧元得 Y 积分，只按消费计算（充值不送积分）。兑换菜品列表原样保留、随整体提交。 */
 function PointsRuleForm({ loyalty, onSave }: { loyalty: ApiLoyalty; onSave: (value: ApiLoyalty) => Promise<void> | void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(loyalty);
   const changed = JSON.stringify(draft) !== JSON.stringify(loyalty);
   const invalid = draft.eurosPerPoint < 1 || draft.pointsPerEuro < 1;
   return <form className="editor-form" onSubmit={(event) => { event.preventDefault(); if (!invalid) void onSave(draft); }}>
-    <Toggle checked={draft.enabled} label={t("loyaltyEnabled")} onChange={(enabled) => { setDraft({ ...draft, enabled }); void onSave({ ...draft, enabled }); }} />
+    <Toggle checked={draft.enabled} label={t("loyaltyEnabled")} onChange={(enabled) => { setDraft({ ...draft, enabled }); void onSave({ ...loyalty, enabled }); }} />
     <label><span>{t("loyaltyEurosPerPoint")}</span><WholeNumberInput max={1000} value={draft.eurosPerPoint} onChange={(eurosPerPoint) => setDraft({ ...draft, eurosPerPoint })} /></label>
     <label><span>{t("loyaltyPerEuro")}</span><WholeNumberInput max={100} value={draft.pointsPerEuro} onChange={(pointsPerEuro) => setDraft({ ...draft, pointsPerEuro })} /></label>
     {!invalid && <p className="settings-hint">{t("loyaltyRateHint", { euros: draft.eurosPerPoint, points: draft.pointsPerEuro })}</p>}
@@ -194,6 +190,10 @@ function PointsRuleForm({ loyalty, onSave }: { loyalty: ApiLoyalty; onSave: (val
   </form>;
 }
 
+/**
+ * 生日营销：会员生日月享一个结账折扣，与会员等级折扣取较大者，走收银台整单折扣。
+ * 会员只填月/日（不含年份），由顾客在账户里自行填写。
+ */
 function BirthdayPerkForm({ perk, onSave }: { perk: ApiBirthdayPerk; onSave: (value: ApiBirthdayPerk) => Promise<void> | void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(perk);
@@ -258,7 +258,7 @@ function MemberTiersForm({ memberTiers, onSave }: { memberTiers: ApiMemberTiers;
 /** A new bonus tier: €100 above the highest (capped at a top-up's €1,000), 10% on top. */
 function nextBonusTier(tiers: ApiMembership["tiers"]): ApiMembership["tiers"][number] {
   const top = Math.max(0, ...tiers.map((tier) => tier.thresholdCents));
-  const thresholdCents = top + 10000;
+  const thresholdCents = Math.min(1_000_000_000, top + 10000);
   return { thresholdCents, bonusCents: Math.round(thresholdCents / 10) };
 }
 
