@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import type { AdminApi, CustomerDetail } from "@zhaoyun/api-client";
-import type { ApiBirthdayPerk, ApiCustomer, ApiMemberReport, ApiMembership, ApiMemberTiers, ApiSettings, BalanceReason } from "@zhaoyun/contracts";
+import type { ApiBirthdayPerk, ApiLoyalty, ApiCustomer, ApiMemberReport, ApiMembership, ApiMemberTiers, ApiSettings, BalanceReason } from "@zhaoyun/contracts";
 import { TierChip } from "./TierChip";
 import { DeleteMemberDialog } from "./DeleteMemberDialog";
 import { formatMoney, formatTime, useI18n } from "../../app/i18n";
@@ -105,6 +105,9 @@ export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: 
       <Section id="member-tiers" title={t("sectionMemberTiers")} summary={t(settings.memberTiers.enabled ? "orderingOn" : "orderingOff")}>
         <MemberTiersForm key={JSON.stringify(settings.memberTiers)} memberTiers={settings.memberTiers} onSave={(memberTiers) => onSaveSettings({ memberTiers }, "memberTiersSaved")} />
       </Section>
+      <Section id="member-points" title={t("sectionPointsRule")} summary={t(settings.loyalty.enabled ? "orderingOn" : "orderingOff")}>
+        <PointsRuleForm key={JSON.stringify(settings.loyalty)} loyalty={settings.loyalty} onSave={(loyalty) => onSaveSettings({ loyalty }, "loyaltySaved")} />
+      </Section>
       <Section id="member-birthday" title={t("sectionBirthdayPerk")} summary={t(settings.birthdayPerk.enabled ? "orderingOn" : "orderingOff")}>
         <BirthdayPerkForm key={JSON.stringify(settings.birthdayPerk)} perk={settings.birthdayPerk} onSave={(birthdayPerk) => onSaveSettings({ birthdayPerk }, "birthdayPerkSaved")} />
       </Section>
@@ -176,6 +179,22 @@ function MemberStats({ api, timeZone, failed }: { api: AdminApi; timeZone: strin
  * 生日营销：会员生日月享一个结账折扣，与会员等级折扣取较大者，走收银台整单折扣。
  * 会员只填月/日（不含年份），由顾客在账户里自行填写。
  */
+/** 积分规则：每 X 欧元得 Y 积分，以及充值是否也得积分。兑换菜品列表原样保留、随整体提交。 */
+function PointsRuleForm({ loyalty, onSave }: { loyalty: ApiLoyalty; onSave: (value: ApiLoyalty) => Promise<void> | void }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(loyalty);
+  const changed = JSON.stringify(draft) !== JSON.stringify(loyalty);
+  const invalid = draft.eurosPerPoint < 1 || draft.pointsPerEuro < 1;
+  return <form className="editor-form" onSubmit={(event) => { event.preventDefault(); if (!invalid) void onSave(draft); }}>
+    <Toggle checked={draft.enabled} label={t("loyaltyEnabled")} onChange={(enabled) => { setDraft({ ...draft, enabled }); void onSave({ ...draft, enabled }); }} />
+    <label><span>{t("loyaltyEurosPerPoint")}</span><WholeNumberInput max={1000} value={draft.eurosPerPoint} onChange={(eurosPerPoint) => setDraft({ ...draft, eurosPerPoint })} /></label>
+    <label><span>{t("loyaltyPerEuro")}</span><WholeNumberInput max={100} value={draft.pointsPerEuro} onChange={(pointsPerEuro) => setDraft({ ...draft, pointsPerEuro })} /></label>
+    {!invalid && <p className="settings-hint">{t("loyaltyRateHint", { euros: draft.eurosPerPoint, points: draft.pointsPerEuro })}</p>}
+    <Toggle checked={draft.topUpPoints} label={t("loyaltyTopUpPoints")} onChange={(topUpPoints) => setDraft({ ...draft, topUpPoints })} />
+    <button className="primary-action" type="submit" disabled={!changed || invalid}>{t("save")}</button>
+  </form>;
+}
+
 function BirthdayPerkForm({ perk, onSave }: { perk: ApiBirthdayPerk; onSave: (value: ApiBirthdayPerk) => Promise<void> | void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(perk);
