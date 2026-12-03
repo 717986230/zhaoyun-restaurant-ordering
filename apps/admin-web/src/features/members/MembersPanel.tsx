@@ -212,7 +212,7 @@ export function RewardsForm({ loyalty, products, onSave }: { loyalty: ApiLoyalty
   return <form className="editor-form" onSubmit={(event) => { event.preventDefault(); if (!invalid) void onSave(draft); }}>
     <p className="settings-hint">{t("rewardsHint")}</p>
     {draft.rewards.length > 0 && <ul className="reward-rows">{draft.rewards.map((reward, index) => <li key={reward.productId}>
-      <span>{nameOf(reward.productId)}</span>
+      <span className="reward-dish">{nameOf(reward.productId)}</span>
       <label><span>{t("loyaltyPoints")}</span><WholeNumberInput max={100_000} value={reward.points} onChange={(points) => setPoints(index, points)} /></label>
       <button type="button" className="ghost-action" aria-label={t("remove")} onClick={() => setDraft({ ...draft, rewards: draft.rewards.filter((_, at) => at !== index) })}>✕</button>
     </li>)}</ul>}
