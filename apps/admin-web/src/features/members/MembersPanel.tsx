@@ -205,18 +205,23 @@ export function RewardsForm({ loyalty, products, onSave }: { loyalty: ApiLoyalty
     const product = products.find((item) => item.id === id);
     return product ? (product.names[language] || product.names.zh || product.names.en || product.names.de || product.sku) : id;
   };
+  // A dish taken off the menu (or deleted) can still be listed here: say so, so it can be removed.
+  const gone = (id: string) => { const product = products.find((item) => item.id === id); return !product || !product.published; };
   const taken = new Set(draft.rewards.map((reward) => reward.productId));
   const choices = products.filter((product) => product.published && product.kind === "food" && !taken.has(product.id));
-  const invalid = draft.rewards.some((reward) => reward.points < 1) || draft.maxRewardsPerOrder < 1;
+  const pointsZero = draft.rewards.some((reward) => reward.points < 1);
+  const maxZero = draft.maxRewardsPerOrder < 1;
+  const invalid = pointsZero || maxZero;
   const setPoints = (index: number, points: number) => setDraft({ ...draft, rewards: draft.rewards.map((reward, at) => (at === index ? { ...reward, points } : reward)) });
   return <form className="editor-form" onSubmit={(event) => { event.preventDefault(); if (!invalid) void onSave(draft); }}>
     <p className="settings-hint">{t("rewardsHint")}</p>
     {draft.rewards.length > 0 && <ul className="reward-rows">{draft.rewards.map((reward, index) => <li key={reward.productId}>
-      <span className="reward-dish">{nameOf(reward.productId)}</span>
+      <span className="reward-dish">{gone(reward.productId) ? `${nameOf(reward.productId)} · ${t("rewardsGone")}` : nameOf(reward.productId)}</span>
       <label><span>{t("loyaltyPoints")}</span><WholeNumberInput max={100_000} value={reward.points} onChange={(points) => setPoints(index, points)} /></label>
       <button type="button" className="ghost-action" aria-label={t("remove")} onClick={() => setDraft({ ...draft, rewards: draft.rewards.filter((_, at) => at !== index) })}>✕</button>
     </li>)}</ul>}
-    {invalid && <p className="settings-hint form-warning" role="alert">{t("rewardsPointsZero")}</p>}
+    {pointsZero && <p className="settings-hint form-warning" role="alert">{t("rewardsPointsZero")}</p>}
+    {maxZero && <p className="settings-hint form-warning" role="alert">{t("rewardsMaxZero")}</p>}
     {draft.rewards.length < 30 && <div className="reward-add">
       <select value={picked} aria-label={t("loyaltyPick")} onChange={(event) => setPicked(event.target.value)}>
         <option value="">{t("loyaltyPick")}</option>

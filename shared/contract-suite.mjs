@@ -1850,6 +1850,26 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(mixed.status, 201, JSON.stringify(mixed.json));
       assert.equal((await me()).points, 45, "5.00 from the balance and 7.50 in cash both count: 25 points");
 
+      // One dish comped, one re-priced, one half price: points follow what is left to pay.
+      const extra = (await call("POST", "/api/admin/products", { admin: true, body: { names: { zh: "PS", de: "PS", en: "PS" }, sku: "PS-1", kind: "food", category: "PSTEST", price: 20, printStation: "kitchen", published: true, available: true } })).json.product;
+      const pairBill = async (changeOf) => {
+        const placed = (await pickup([{ id: "photo-r1", qty: 1 }, { id: extra.id, qty: 1 }])).json.order;
+        const bill = (await call("GET", `/api/admin/tables/${placed.table}/bill`, staff)).json.bill;
+        const items = bill.items.map((line) => ({ orderItemId: line.orderItemId, quantity: line.qty, ...(line.name === "PS" || line.productId === extra.id ? changeOf : {}) }));
+        return { placed, items };
+      };
+      const before = (await me()).points;
+      for (const [change, paidEuros, expected] of [[{ comp: true }, 12.5, 25], [{ overridePriceCents: 500 }, 17.5, 35], [{ discountPercent: 50 }, 22.5, 45]]) {
+        const { placed, items } = await pairBill(change);
+        const sale = await call("POST", "/api/admin/checkout", { ...staff, body: { table: placed.table, items, discountReason: "test", payments: [{ type: "cash", amount: paidEuros }] } });
+        assert.equal(sale.status, 201, JSON.stringify(sale.json));
+        assert.equal(sale.json.receipt.totalCents, Math.round(paidEuros * 100));
+        assert.equal((await me()).points, before + expected, `${JSON.stringify(change)}: ${expected} points`);
+        assert.equal((await call("POST", `/api/admin/receipts/${sale.json.receipt.id}/storno`, { admin: true, body: { reason: "reset" } })).status, 201);
+        assert.equal((await me()).points, before, "cancelled again, back to where it was");
+      }
+      await call("DELETE", `/api/admin/products/${extra.id}`, { admin: true });
+
       // Cancelled: the same points go back, the discounted one first.
       assert.equal((await call("POST", `/api/admin/receipts/${mixed.json.receipt.id}/storno`, { admin: true, body: { reason: "wrong" } })).status, 201);
       assert.equal((await me()).points, 20);

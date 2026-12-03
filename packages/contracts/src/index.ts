@@ -83,7 +83,7 @@ export interface ApiBalanceEntry { id: string; deltaCents: number; reason: Balan
 /** A member's code scanned at the counter: the guest, and whether this visit gave the first visit's bonus. */
 export interface ApiMemberVisit { customer: ApiCustomer; granted: boolean; welcomePoints: number; minPoints: number }
 /** A member looked up at the till by email or mobile number (GET /api/admin/members?login=): the guest with their balance. */
-export interface ApiMemberLookup { member: ApiCustomer }
+export interface ApiMemberLookup { member: ApiCustomer; topUp?: { enabled: boolean; tiers: Array<{ thresholdCents: number; bonusCents: number }> } }
 /** A top-up at the counter (POST /api/admin/topup): principal paid in, plus any bonus from the tiers. */
 export interface TopUpCommand {
   clientRequestId?: string;

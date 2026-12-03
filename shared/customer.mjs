@@ -821,15 +821,6 @@ export function changeBalanceStatements(tenantId, memberId, delta, at) {
  * Parameters: tenant, numerator, denominator, at, tenant, receipt id, numerator, denominator.
  * The lines it reads are the tenant's own, joined on the tenant too.
  */
-export const EARN_POINTS_SQL = `INSERT INTO points_ledger (tenant_id, id, customer_id, delta, reason, ref, note, created_at)
-  SELECT ?, 'earn-' || receipt_items.receipt_id || '-' || guest_orders.customer_id, guest_orders.customer_id,
-    CAST(SUM(receipt_items.quantity * order_items.unit_price_cents) * ? / ? AS INTEGER), 'earn', receipt_items.receipt_id, '', ?
-  FROM receipt_items
-  JOIN order_items ON order_items.id = receipt_items.order_item_id AND order_items.tenant_id = receipt_items.tenant_id
-  JOIN guest_orders ON guest_orders.order_id = order_items.order_id AND guest_orders.tenant_id = order_items.tenant_id
-  WHERE receipt_items.tenant_id = ? AND receipt_items.receipt_id = ? AND guest_orders.customer_id IS NOT NULL
-  GROUP BY guest_orders.customer_id
-  HAVING CAST(SUM(receipt_items.quantity * order_items.unit_price_cents) * ? / ? AS INTEGER) > 0`;
 /**
  * The ledger lines of one kind for one receipt or order, added to each guest's balance (applyPointsParams).
  * Parameters: ref, reason, at, tenant, ref, reason. The ledger rows summed are the tenant's own.
@@ -942,43 +933,52 @@ export function pointsFor(cents, loyalty) {
 }
 
 /**
- * What a receipt's dishes cost before and after its price cuts: the item lines
- * against the item, comp (赠菜) and discount lines together. Tips and sold
- * vouchers are not dishes and are left out.
+ * What each signed-in guest's dishes on a receipt cost after the price cuts,
+ * in cents: Map(customerId -> cents). `customerOf(orderItemId)` names the guest
+ * who ordered a line (or null). A line's own price is the receipt's (so a
+ * changed price counts), a comp (赠菜) or a discount on that very line comes off
+ * that guest's share, and a cut on the whole bill (no orderItemId) is spread
+ * over every dish line by the same proportion. Tips and sold vouchers are not
+ * dishes and never count.
  */
-export function pointsBase(lines) {
-  let grossCents = 0;
-  let netCents = 0;
+export function pointsShares(lines, customerOf) {
+  const own = new Map();
+  let dishes = 0;
+  let wide = 0;
   for (const line of lines ?? []) {
-    if (line.kind === "item") { grossCents += line.totalCents; netCents += line.totalCents; }
-    else if (line.kind === "comp" || line.kind === "discount") netCents += line.totalCents;
+    if (line.kind === "item" || ((line.kind === "comp" || line.kind === "discount") && line.orderItemId)) {
+      dishes += line.totalCents;
+      const customerId = customerOf(line.orderItemId);
+      if (customerId) own.set(customerId, (own.get(customerId) ?? 0) + line.totalCents);
+    } else if (line.kind === "discount" || line.kind === "comp") {
+      wide += line.totalCents;
+    }
   }
-  return { grossCents, netCents };
+  const keep = dishes > 0 ? Math.min(1, Math.max(0, (dishes + wide) / dishes)) : 0;
+  const shares = new Map();
+  for (const [customerId, cents] of own) {
+    const share = Math.floor(Math.max(0, cents) * keep);
+    if (share > 0) shares.set(customerId, share);
+  }
+  return shares;
 }
 
 /**
- * A receipt issued: the points its guests earned, while the programme is on.
- * Points follow what is spent, on the whole bill, however it is paid (cash,
- * card, voucher or stored value alike), and on what the dishes cost after the
- * member price, a discount or a comp: the list price is scaled by the bill's
- * net/gross share (`base`, from pointsBase). A top-up itself earns none.
+ * A receipt issued: the points its signed-in guests earned, while the
+ * programme is on. Points follow what each guest's dishes cost after the
+ * discounts and comps (`shares`, from pointsShares), however the bill is paid
+ * (cash, card, voucher or stored value alike). A top-up itself earns none.
  */
-export function earnPointsStatements(tenantId, receiptId, loyalty, at, base = null) {
-  if (!loyalty?.enabled || !loyalty.pointsPerEuro) return [];
-  let numerator = loyalty.pointsPerEuro;
-  let denominator = 100 * (loyalty.eurosPerPoint || 1);
-  if (base && base.grossCents > 0 && base.netCents < base.grossCents) {
-    if (base.netCents <= 0) return [];
-    numerator *= base.netCents;
-    denominator *= base.grossCents;
+export function earnPointsStatements(tenantId, receiptId, loyalty, at, shares) {
+  if (!loyalty?.enabled || !loyalty.pointsPerEuro || !shares?.size) return [];
+  const statements = [];
+  for (const [customerId, cents] of shares) {
+    const points = Math.floor((cents * loyalty.pointsPerEuro) / (100 * (loyalty.eurosPerPoint || 1)));
+    if (points > 0) statements.push([INSERT_POINTS_SQL, [tenantId, `earn-${receiptId}-${customerId}`, customerId, points, "earn", receiptId, "", at]]);
   }
-  return [
-    [
-      EARN_POINTS_SQL,
-      [tenantId, numerator, denominator, at, tenantId, receiptId, numerator, denominator],
-    ],
-    [APPLY_POINTS_SQL, applyPointsParams(tenantId, receiptId, "earn", at)],
-  ];
+  if (!statements.length) return [];
+  statements.push([APPLY_POINTS_SQL, applyPointsParams(tenantId, receiptId, "earn", at)]);
+  return statements;
 }
 
 /** A receipt issued: the first-visit bonus for its guests who never had one. */
