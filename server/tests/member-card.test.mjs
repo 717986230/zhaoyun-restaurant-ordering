@@ -5,6 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { buildServer } from "../index.mjs";
+import { createDatabase } from "../database.mjs";
+import { createCustomerStore } from "../../shared/customer-store.mjs";
 import { cardDigits, formatCardNo, generateCardNo, isValidCardNo, luhnCheckDigit } from "../../shared/member-card.mjs";
 
 const ADMIN = "card-admin-token-card-admin-token-card";
@@ -67,7 +69,7 @@ test("accounts registered at the same moment all get different numbers", async (
   assert.equal(new Set(guests.map((guest) => guest.cardNo)).size, 12);
 });
 
-test("a taken number is redrawn, a member's second issue changes nothing", async (context) => {
+test("the backfill gives a card only to the member who has none, and again changes nothing", async (context) => {
   const { app, databasePath, signUp } = await setup(context);
   const first = await signUp();
   const raw = new DatabaseSync(databasePath);
@@ -148,9 +150,6 @@ test("the QR code is a short-lived token: it resolves to the member, then expire
   raw.exec("UPDATE member_code_tokens SET expires_at = '2000-01-01T00:00:00.000Z'");
   assert.equal((await resolve(second)).statusCode, 404);
 
-  // A password reset at the counter ends every code of theirs.
-  const third = (await app.inject({ method: "POST", url: "/api/customer/member-code", headers: guest.headers })).json().code;
-  assert.equal((await resolve(third)).statusCode, 200);
   raw.close();
   assert.equal((await app.inject({ method: "POST", url: "/api/customer/member-code" })).statusCode, 401, "signed-in guests only");
 });
@@ -209,4 +208,132 @@ test("deleting an account removes its card and codes", async (context) => {
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM member_cards").get().n, 0);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM member_code_tokens").get().n, 0);
   raw.close();
+});
+
+const registration = (index) => ({ email: `store${index}@example.com`, name: `S${index}`, password: "karte-passwort-1" });
+
+test("a number somebody else holds is redrawn: at sign-up, on first read and in the backfill", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-card-store-"));
+  const database = createDatabase(path.join(directory, "r.sqlite"));
+  context.after(() => { database.close(); rmSync(directory, { recursive: true, force: true }); });
+  const draws = [];
+  // The generator hands out 111111111117 first every time it is asked for the first draw of a member.
+  const script = ["111111111117", "111111111117", "111111111117", "222222222224", "111111111117", "333333333335", "444444444446"];
+  const store = createCustomerStore(database.driver, { newCardNo: () => { const next = script.shift() ?? generateCardNo(); draws.push(next); return next; } });
+
+  const first = await store.register(registration(1));
+  assert.equal(first.customer.cardNo, "111111111117");
+  // Sign-up of a second member: the first draw is taken, the batch is refused whole and redrawn.
+  const second = await store.register(registration(2));
+  assert.equal(second.customer.cardNo, "222222222224", "the sign-up redrew after a taken number");
+  assert.ok(draws.length >= 4);
+  assert.notEqual(second.customer.id, first.customer.id);
+
+  // First read of an account with no card: the same redraw.
+  database.driver.sync.run("DELETE FROM member_cards WHERE customer_id = ?", second.customer.id);
+  const lazy = await store.ensureCard(second.customer.id);
+  assert.equal(lazy, "333333333335", "the draw that collided was redrawn");
+  assert.equal(await store.ensureCard(second.customer.id), lazy, "a second call changes nothing");
+
+  // The backfill: two members without cards, the first draw collides.
+  database.driver.sync.run("DELETE FROM member_cards WHERE customer_id = ?", first.customer.id);
+  database.driver.sync.run("DELETE FROM member_cards WHERE customer_id = ?", second.customer.id);
+  script.push("333333333335", "333333333335", "555555555558", "666666666660");
+  const done = await store.backfillCards(10);
+  assert.equal(done.remaining, 0);
+  const numbers = database.driver.sync.all("SELECT card_no FROM member_cards").map((row) => row.card_no);
+  assert.equal(numbers.length, 2);
+  assert.equal(new Set(numbers).size, 2, "no two members share a number");
+});
+
+test("a password change, a reset by email and a reset at the counter all end the member's codes", async (context) => {
+  const { app, signUp } = await setup(context);
+  const resolve = (code) => app.inject({ method: "POST", url: "/api/admin/members/resolve", headers: admin, payload: { code } });
+  const open = async (guest) => (await app.inject({ method: "POST", url: "/api/customer/member-code", headers: guest.headers })).json().code;
+
+  const changed = await signUp();
+  const code1 = await open(changed);
+  assert.equal((await resolve(code1)).statusCode, 200);
+  const update = await app.inject({ method: "PUT", url: "/api/customer", headers: changed.headers, payload: { currentPassword: "karte-passwort-1", password: "neues-passwort-22" } });
+  assert.equal(update.statusCode, 200, update.body);
+  assert.equal((await resolve(code1)).statusCode, 404, "a new password ends the old codes");
+
+  const counter = await signUp();
+  const code2 = await open(counter);
+  const reset = await app.inject({ method: "POST", url: `/api/admin/customers/${counter.id}/password`, headers: admin, payload: { password: "vom-tresen-pass-3" } });
+  assert.equal(reset.statusCode, 200, reset.body);
+  assert.equal((await resolve(code2)).statusCode, 404, "a reset at the counter ends the codes");
+});
+
+test("a reset by email ends the member's codes", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-card-reset-"));
+  const database = createDatabase(path.join(directory, "r.sqlite"));
+  context.after(() => { database.close(); rmSync(directory, { recursive: true, force: true }); });
+  const store = database.customers;
+  const guest = await store.register(registration(7));
+  const { code } = await store.issueMemberCode(guest.customer.id);
+  assert.ok((await store.resolveMemberCode(code))?.member);
+  const issued = await store.issueResetCode(registration(7).email);
+  await store.confirmPasswordReset({ email: registration(7).email, code: issued.code, password: "ganz-neues-pass-9" });
+  assert.equal(await store.resolveMemberCode(code), null);
+});
+
+test("opening the QR is limited per member", async (context) => {
+  const { app, signUp } = await setup(context);
+  const guest = await signUp();
+  const other = await signUp();
+  for (let index = 0; index < 20; index += 1) {
+    assert.equal((await app.inject({ method: "POST", url: "/api/customer/member-code", headers: guest.headers })).statusCode, 201);
+  }
+  const over = await app.inject({ method: "POST", url: "/api/customer/member-code", headers: guest.headers });
+  assert.equal(over.statusCode, 429);
+  assert.ok(over.headers["retry-after"]);
+  assert.equal((await app.inject({ method: "POST", url: "/api/customer/member-code", headers: other.headers })).statusCode, 201, "another member is not held back");
+});
+
+test("codes and numbers stay inside their restaurant", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-card-tenant-"));
+  const database = createDatabase(path.join(directory, "r.sqlite"));
+  context.after(() => { database.close(); rmSync(directory, { recursive: true, force: true }); });
+  const tenant = await database.createTenant({ slug: "second", name: "Second" });
+  const second = database.withTenant(tenant.id);
+  await second.provisionTenant(tenant.id);
+
+  const mine = await database.customers.register(registration(1));
+  const theirs = await second.customers.register(registration(1));
+  assert.notEqual(mine.customer.id, theirs.customer.id);
+  const { code } = await database.customers.issueMemberCode(mine.customer.id);
+  assert.ok(await database.customers.resolveMemberCode(code), "the issuing restaurant resolves it");
+  assert.equal(await second.customers.resolveMemberCode(code), null, "another restaurant does not");
+  assert.equal(await second.customers.resolveMemberCode(`ZYMEM:${mine.customer.id}`, { legacyAllowed: true }), null, "nor the old code of its member");
+  // The same number may exist in two restaurants; the index is per tenant.
+  database.driver.sync.run("UPDATE member_cards SET card_no = '123456789016' WHERE customer_id = ?", mine.customer.id);
+  database.driver.sync.run("UPDATE member_cards SET card_no = '123456789016' WHERE customer_id = ?", theirs.customer.id);
+  assert.equal(database.driver.sync.all("SELECT 1 FROM member_cards WHERE card_no = '123456789016'").length, 2);
+  assert.equal((await second.customers.list("123456789016")).map((row) => row.id).join(), theirs.customer.id);
+});
+
+test("floor staff may scan and confirm a member, but not run the backfill", async (context) => {
+  const { app, signUp } = await setup(context, { staffToken: "card-staff-token-card-staff-token-1" });
+  const staff = { "x-admin-token": "card-staff-token-card-staff-token-1" };
+  const guest = await signUp();
+  const { code } = (await app.inject({ method: "POST", url: "/api/customer/member-code", headers: guest.headers })).json();
+  assert.equal((await app.inject({ method: "POST", url: "/api/admin/members/resolve", headers: staff, payload: { code } })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url: "/api/admin/members/visit", headers: staff, payload: { code } })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url: "/api/admin/members/backfill-cards", headers: staff })).statusCode, 403);
+});
+
+test("the member list gives old members their number as it shows them, and a few digits of a phone find no card", async (context) => {
+  const { app, databasePath, signUp } = await setup(context);
+  const guest = await signUp();
+  const raw = new DatabaseSync(databasePath);
+  raw.exec("DELETE FROM member_cards");
+  raw.close();
+  const listed = (await app.inject({ method: "GET", url: "/api/admin/customers", headers: admin })).json().customers;
+  assert.equal(isValidCardNo(listed[0].cardNo), true);
+  const digits = listed[0].cardNo.slice(3, 7);
+  const short = (await app.inject({ method: "GET", url: `/api/admin/customers?q=${digits}`, headers: admin })).json().customers;
+  assert.equal(short.length, 0, "four digits do not search card numbers");
+  const whole = (await app.inject({ method: "GET", url: `/api/admin/customers?q=${listed[0].cardNo.slice(0, 6)}`, headers: admin })).json().customers;
+  assert.equal(whole[0].id, guest.id);
 });

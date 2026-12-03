@@ -1327,6 +1327,10 @@ export function reverseBalanceStatements(
 // ——— Member card number and the short-lived QR code (shared/member-card.mjs).
 /** Parameters: customer_id, tenant_id, card_no, created_at. Refused (UNIQUE) when the number or the customer already has one. */
 export const INSERT_MEMBER_CARD_SQL = "INSERT INTO member_cards (customer_id, tenant_id, card_no, created_at) VALUES (?, ?, ?, ?)";
+/** Like the insert, but a number or a member that already has a card is skipped, not refused: one batch can hold many. */
+export const INSERT_MEMBER_CARD_IGNORE_SQL = "INSERT OR IGNORE INTO member_cards (customer_id, tenant_id, card_no, created_at) VALUES (?, ?, ?, ?)";
+/** Cards of the given members; build with `cardsOfSql(count)`. Parameters: tenant, ids… */
+export const cardsOfSql = (count) => `SELECT customer_id, card_no FROM member_cards WHERE tenant_id = ? AND customer_id IN (${Array(count).fill("?").join(", ")})`;
 /** Parameters: tenant, customer. */
 export const MEMBER_CARD_SQL = "SELECT card_no FROM member_cards WHERE tenant_id = ? AND customer_id = ?";
 /** Customers with no card yet, oldest first. Parameters: tenant, limit. */
@@ -1342,5 +1346,5 @@ export const INSERT_MEMBER_CODE_TOKEN_SQL = "INSERT INTO member_code_tokens (tok
 export const MEMBER_CODE_TOKEN_SQL = "SELECT customer_id, expires_at, revoked_at FROM member_code_tokens WHERE tenant_id = ? AND token_hash = ?";
 /** Parameters: revoked_at, tenant, customer. Every code of theirs still open stops working. */
 export const REVOKE_MEMBER_CODE_TOKENS_SQL = "UPDATE member_code_tokens SET revoked_at = ? WHERE tenant_id = ? AND customer_id = ? AND revoked_at IS NULL";
-/** Parameters: tenant, now. Spent codes are swept as new ones are made. */
-export const DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL = "DELETE FROM member_code_tokens WHERE tenant_id = ? AND (expires_at <= ? OR revoked_at IS NOT NULL)";
+/** Parameters: tenant, customer, now. This member's spent codes are swept as they make a new one (their own few rows, by the customer index). */
+export const DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL = "DELETE FROM member_code_tokens WHERE tenant_id = ? AND customer_id = ? AND (expires_at <= ? OR revoked_at IS NOT NULL)";

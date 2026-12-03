@@ -27,6 +27,7 @@ import {
 } from "./http-response.mjs";
 
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
+import { MEMBER_CODES_PER_WINDOW, MEMBER_CODE_WINDOW_MS } from "./customer-store.mjs";
 import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
@@ -762,10 +763,16 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         // The member's own ledger: their money, not who at the till booked it —
         // the operator is the restaurant's audit trail, kept off the guest's view.
         if (rest === "balance" && method === "GET") return json({ entries: (await customers.balanceHistory(customer.id)).map(({ operator: _operator, ...entry }) => entry) });
-        // 生日营销: the member's own birthday (month and day only), to read or set.
         // The QR on the member's phone: a fresh short-lived code each time it is opened.
-        if (rest === "member-code" && method === "POST") return json(await customers.issueMemberCode(customer.id), 201);
+        if (rest === "member-code" && method === "POST") {
+          if (typeof store.rateLimit === "function") {
+            const { allowed, retryAfter } = await store.rateLimit([`membercode:${ctx.tenantId}:${customer.id}`], MEMBER_CODES_PER_WINDOW, MEMBER_CODE_WINDOW_MS);
+            if (!allowed) return json({ error: "Too many codes: wait a moment", retryAfter }, 429, { "retry-after": String(retryAfter) });
+          }
+          return json(await customers.issueMemberCode(customer.id), 201);
+        }
         if (rest === "member-code" && method === "DELETE") { await customers.revokeMemberCodes(customer.id); return new Response(null, { status: 204, headers: SECURITY_HEADERS }); }
+        // 生日营销: the member's own birthday (month and day only), to read or set.
         if (rest === "birthday" && method === "GET") return json({ birthday: await customers.birthday(customer.id) });
         if (rest === "birthday" && method === "POST") {
           const { value, invalid } = await body(request, BirthdayBody);
@@ -1605,7 +1612,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path[2] === "members" && path.length === 4 && path[3] === "backfill-cards" && method === "POST") {
         const { denied } = await gate("manager");
         if (denied) return denied;
-        return json(await store.customers.backfillCards(Number(url.searchParams.get("limit")) || 200));
+        return json(await store.customers.backfillCards(Number(url.searchParams.get("limit")) || 100));
       }
 
       // A member looked up at the till by their email or mobile number, to

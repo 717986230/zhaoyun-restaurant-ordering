@@ -83,7 +83,9 @@ import {
   RELEASE_GREETING_SQL,
   birthdayDaysFor,
   INSERT_MEMBER_CARD_SQL,
+  INSERT_MEMBER_CARD_IGNORE_SQL,
   MEMBER_CARD_SQL,
+  cardsOfSql,
   CUSTOMERS_WITHOUT_CARD_SQL,
   COUNT_CUSTOMERS_WITHOUT_CARD_SQL,
   INSERT_MEMBER_CODE_TOKEN_SQL,
@@ -123,6 +125,10 @@ export const MEMBER_CODE_TTL_MS = 5 * 60_000;
 export const MEMBER_CODE_PREFIX = "ZYMT:";
 const MEMBER_CODE_TOKEN = /^[0-9a-f]{32}$/;
 const MEMBER_CARD_ATTEMPTS = 8;
+const MAX_BACKFILL_BATCH = 100;
+/** At most this many codes per member per window: opening the QR is a tap, not a loop. */
+export const MEMBER_CODES_PER_WINDOW = 20;
+export const MEMBER_CODE_WINDOW_MS = 10 * 60_000;
 const isCardCollision = (error) => /UNIQUE/i.test(String(error?.message)) && /card_no/i.test(String(error?.message));
 
 // More than any guest has: an export is all of it.
@@ -148,7 +154,7 @@ function coded(message, code, status, extra = {}) {
  */
 export function createCustomerStore(
   driver,
-  { ordersFor, membershipConfig, tenantId: tenantIdOption } = {},
+  { ordersFor, membershipConfig, tenantId: tenantIdOption, newCardNo = generateCardNo } = {},
 ) {
   const tenantId = tenantIdOption ?? DEFAULT_TENANT_ID;
   // 会员等级 + 生日营销: the owner's levels, birthday perk and time zone, or
@@ -207,25 +213,33 @@ export function createCustomerStore(
   }
 
   /**
-   * Issues `customerId` a card number if they have none, and returns theirs.
-   * Safe to run again and from two requests at once: the customer_id key and
-   * the (tenant, number) index decide, a taken number is redrawn, and a
-   * number once issued is never changed.
+   * Gives each of `ids` a card number if they have none, in one batch per
+   * pass (INSERT OR IGNORE: a member who has one, or a number somebody else
+   * holds, is skipped), and redraws for whoever is still without. Returns
+   * id → card number for those that have one. Safe to repeat and to race:
+   * the customer_id key and the (tenant, number) index decide, and a number
+   * once issued is never changed.
    */
-  async function ensureCard(customerId) {
-    for (let attempt = 0; attempt < MEMBER_CARD_ATTEMPTS; attempt += 1) {
-      const have = await driver.first(MEMBER_CARD_SQL, tenantId, customerId);
-      if (have) return have.card_no;
-      try {
-        await driver.run(INSERT_MEMBER_CARD_SQL, customerId, tenantId, generateCardNo(), now());
-      } catch (error) {
-        if (isCardCollision(error)) continue;
-        // Lost a race with another request for the same member: theirs stands.
-        if (/UNIQUE|PRIMARY/i.test(String(error?.message))) continue;
-        throw error;
+  async function issueCards(ids) {
+    const cards = new Map();
+    let pending = [...new Set(ids)];
+    for (let pass = 0; pending.length && pass < MEMBER_CARD_ATTEMPTS; pass += 1) {
+      const at = now();
+      await driver.batch(pending.map((id) => [INSERT_MEMBER_CARD_IGNORE_SQL, [id, tenantId, newCardNo(), at]]));
+      // D1 allows 100 bound values a query: read back in chunks.
+      for (let from = 0; from < pending.length; from += 50) {
+        const chunk = pending.slice(from, from + 50);
+        for (const row of await driver.all(cardsOfSql(chunk.length), tenantId, ...chunk)) cards.set(row.customer_id, row.card_no);
       }
+      pending = pending.filter((id) => !cards.has(id));
     }
-    return (await driver.first(MEMBER_CARD_SQL, tenantId, customerId))?.card_no ?? "";
+    return cards;
+  }
+
+  async function ensureCard(customerId) {
+    const have = await driver.first(MEMBER_CARD_SQL, tenantId, customerId);
+    if (have) return have.card_no;
+    return (await issueCards([customerId])).get(customerId) ?? "";
   }
 
   /** A view with the card number on it, issuing one first for a member who has none (old accounts). */
@@ -236,15 +250,16 @@ export function createCustomerStore(
   }
 
   /**
-   * Gives every member without a card one, `limit` at a time (oldest first).
-   * Run it again until `remaining` is 0; members who have a card are skipped.
+   * Gives members without a card one, `limit` at a time (at most 100, oldest
+   * first; one write batch each). Run it again until `remaining` is 0;
+   * members who have a card are skipped.
    */
-  async function backfillCards(limit = 200) {
-    const wanted = Math.min(Math.max(Number(limit) || 200, 1), 1000);
+  async function backfillCards(limit = 100) {
+    const wanted = Math.min(Math.max(Number(limit) || 100, 1), MAX_BACKFILL_BATCH);
     const rows = await driver.all(CUSTOMERS_WITHOUT_CARD_SQL, tenantId, wanted);
-    for (const row of rows) await ensureCard(row.id);
+    const cards = await issueCards(rows.map((row) => row.id));
     const { missing } = await driver.first(COUNT_CUSTOMERS_WITHOUT_CARD_SQL, tenantId);
-    return { issued: rows.length, remaining: Number(missing) || 0 };
+    return { issued: cards.size, remaining: Number(missing) || 0 };
   }
 
   /**
@@ -255,7 +270,7 @@ export function createCustomerStore(
     const token = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     const at = now();
     const expiresAt = new Date(Date.now() + MEMBER_CODE_TTL_MS).toISOString();
-    await driver.run(DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL, tenantId, at);
+    await driver.run(DELETE_EXPIRED_MEMBER_CODE_TOKENS_SQL, tenantId, customerId, at);
     await driver.run(INSERT_MEMBER_CODE_TOKEN_SQL, await hashSessionToken(token), tenantId, customerId, expiresAt, at);
     return { code: `${MEMBER_CODE_PREFIX}${token}`, expiresAt, expiresInMs: MEMBER_CODE_TTL_MS };
   }
@@ -353,11 +368,14 @@ export function createCustomerStore(
             [tenantId, id, email, name, stored.hash, stored.salt, stored.iterations, at, at],
           ],
           [UPSERT_CUSTOMER_CONTACT_SQL, [id, tenantId, phone, contactEmail, at]],
-          [INSERT_MEMBER_CARD_SQL, [id, tenantId, generateCardNo(), at]],
+          [INSERT_MEMBER_CARD_SQL, [id, tenantId, newCardNo(), at]],
         ]);
         break;
       } catch (error) {
-        if (isCardCollision(error) && attempt < MEMBER_CARD_ATTEMPTS) continue;
+        if (isCardCollision(error)) {
+          if (attempt < MEMBER_CARD_ATTEMPTS) continue;
+          throw error;
+        }
         // Two registrations of one email at once: the UNIQUE index decides.
         if (/UNIQUE/i.test(String(error?.message)))
           throw coded(
@@ -1022,6 +1040,8 @@ export function createCustomerStore(
         .toLowerCase()
         .slice(0, 64);
       const wanted = Math.min(Math.max(Number(limit) || 50, 1), 200);
+      // A card number is searched for by 6 digits or more: a few digits of a phone number must not find cards.
+      const searchCard = cardDigits(text).length >= 6 ? cardDigits(text) : "";
       const reorder = ["balance", "points", "level"].includes(sort) || Boolean(tier);
       const rows = (
         await driver.all(
@@ -1031,11 +1051,18 @@ export function createCustomerStore(
           text,
           text,
           text,
-          cardDigits(text),
-          cardDigits(text),
+          searchCard,
+          searchCard,
           reorder ? 5000 : wanted,
         )
       ).map(customerView);
+      // Members from before card numbers get theirs as the list shows them
+      // (up to a batch at a time), so the number is on the screen before it is searched for.
+      const without = rows.filter((view) => !view.cardNo).slice(0, MAX_BACKFILL_BATCH);
+      if (without.length) {
+        const cards = await issueCards(without.map((view) => view.id));
+        for (const view of rows) if (!view.cardNo && cards.has(view.id)) view.cardNo = cards.get(view.id);
+      }
       // The list shows each member's level: one grouped query for all of
       // them, and nothing extra when levels are off.
       const { memberTiers } = await configNow();
