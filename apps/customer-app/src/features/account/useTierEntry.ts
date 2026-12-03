@@ -64,7 +64,7 @@ export function unlockAudioOnFirstGesture(): void {
 }
 
 /** A short, synthesised 入场音效 — no audio file, so nothing to load. A rising
- *  gong-like swell, richer for the higher 龙王 tiers. Skipped when muted. */
+ *  gong-like swell, richer for the higher tiers. Skipped when muted. */
 let lastChimeAt = 0;
 export function playChime(theme: MemberTierTheme, { force = false }: { force?: boolean } = {}): void {
   if (reads(MUTE_KEY)) return;

@@ -8,7 +8,7 @@ import { ApiError } from "@zhaoyun/api-client";
 import type { Product } from "@zhaoyun/domain";
 import { memberTierVisual } from "@zhaoyun/domain";
 import { restaurantApi } from "../../app/api";
-import { balanceReason, g, pointsReason, tierRank } from "../../app/guest-i18n";
+import { balanceReason, g, pointsReason, tierLabel } from "../../app/guest-i18n";
 import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
 import type { OrderingState } from "../../app/ordering";
@@ -365,13 +365,13 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
     data-tier-theme={visual?.theme}
   >
     <div className="member-idwrap">
-      <div className="member-idcard">
+      <div className="member-idcard" data-tier-theme={visual?.theme} data-tier-level={tierLevel || undefined}>
         <span className="member-idcard-crest" aria-hidden="true" />
         <div className="member-idcard-top">
-          {visual && <span className="member-idcard-badge" data-tier-theme={visual.theme}>
-            <MemberBadge level={tierLevel} rank={tierRank(language, visual.theme)} size="sm" animate={entering} initial={displayName} />
+          {visual && <span className="member-idcard-badge">
+            <MemberBadge level={tierLevel} rank={tierLabel(language, tierLevel)} size="sm" animate={entering} initial={displayName} />
           </span>}
-          <span className="member-idcard-rank">{visual ? `${tierRank(language, visual.theme)} · ${customer.membership?.tier ?? ""}` : (customer.membership?.tier ?? "")}</span>
+          <span className="member-idcard-spacer" />
           {visual && <button type="button" className="member-idcard-icon" onClick={toggleMuted} aria-pressed={!muted} aria-label={g(language, muted ? "soundOff" : "soundOn")} title={g(language, muted ? "soundOff" : "soundOn")}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{muted ? <><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z" /><path d="M10 21h4" /><path d="M4 4l16 16" /></> : <><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15z" /><path d="M10 21h4" /></>}</svg>
           </button>}
@@ -384,19 +384,17 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
           : <div className="member-idcard-gap" />}
         <div className="member-idcard-bottom">
           <div className="member-idcard-who">
-            <small>{g(language, "memberLabel")}</small>
-            <b>{displayName}</b>
+            {customer.name && <b>{customer.name}</b>}
             {phoneNumber && <em>{phoneNumber}</em>}
             {realEmail && <em>{realEmail}</em>}
           </div>
           {loyalty && <div className="points-balance member-idcard-stat" aria-label={g(language, "points")}><b>{customer.points}</b><small>{g(language, "points")}</small></div>}
-          {(customer.balanceCents ?? 0) > 0 && <div className="member-idcard-stat" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b><small>{g(language, "myBalance")}</small></div>}
+          {(customer.balanceCents ?? 0) > 0 && <div className="member-idcard-stat" aria-label={g(language, "myBalance")}><b>{formatPrice(customer.balanceCents ?? 0, language)}</b></div>}
         </div>
       </div>
       <div className="member-idcard-strip">
         <p>
           {customer.membership && customer.membership.discountPercent > 0 && <b>{g(language, "memberPriceOff", { percent: customer.membership.discountPercent })}</b>}
-          {visual && <span>{g(language, "memberGrowth", { amount: formatPrice(customer.membership?.growthCents ?? 0, language) })}</span>}
         </p>
         <button type="button" className="secondary member-qr-toggle" id="accountShowQr" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)}>
           {g(language, showQr ? "hideMemberCode" : "showMemberCode")}
@@ -404,11 +402,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       </div>
       {showQr && qrSrc && <div className="member-qr-box">
         <div className="member-qr-tile"><img src={qrSrc} alt={g(language, "memberQrAlt")} width="132" height="132" /></div>
-        <div className="member-qr-info">
-          <strong>{displayName}</strong>
-          {customer.membership?.tier && <span className="member-qr-tier">{customer.membership.tier}</span>}
-          <small>{g(language, "memberQrHint")}</small>
-        </div>
+        {customer.name && <div className="member-qr-info"><strong>{customer.name}</strong></div>}
       </div>}
     </div>
     {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusKind === "verify" ? "signupBonusVerified" : account.bonusKind === "later" ? "signupBonusLater" : "signupBonusGot", { n: account.signupBonus })}</p>}
@@ -417,7 +411,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
 
     {loyalty && <section className="guest-section">
       <h3>{g(language, "rewards")}</h3>
-      <p className="cart-hint">{g(language, "pointsLead", { n: loyalty.pointsPerEuro, e: loyalty.eurosPerPoint ?? 1 })}</p>
+      <p className="cart-hint">{g(language, loyalty.pointsPerEuro === 1 ? "pointsLeadOne" : "pointsLead", { n: loyalty.pointsPerEuro, e: loyalty.eurosPerPoint ?? 1 })}</p>
       {rewards.length > 0 && <ul className="reward-list">{rewards.map(({ product, points }) => {
         const affordable = customer.points >= points;
         const soldOut = product.available === false || (product.leftToday != null && product.leftToday <= 0);
