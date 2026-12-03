@@ -441,6 +441,10 @@ h2 {
 
 .editor-form {
   display: grid;
+  /* minmax(0, 1fr), not the implicit auto column: that one grew to its widest
+     child's min-content (a German switch label, a row of hour fields) and
+     pushed the whole page sideways on a 390px phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -4929,6 +4933,10 @@ button.report-tile-link:hover {
 .res-closed button,
 .res-link button {
   flex: none;
+  /* A long German label wraps inside the screen rather than pushing it wider. */
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 /* Buttons that add a line sit at the start, as wide as their words. */
