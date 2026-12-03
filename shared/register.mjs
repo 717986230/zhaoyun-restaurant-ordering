@@ -659,7 +659,7 @@ export function planTopUp(input, { member, receiptNo, settings, membership, role
   if (!member) throw Object.assign(new Error("No such member"), { code: "NOT_FOUND" });
   if (!membership?.enabled) throw new Error("Member top-up is switched off");
   const principalCents = cents(input.amount, "A top-up");
-  if (principalCents > MAX_TOPUP_CENTS) throw new Error("A top-up is at most 1000 euros");
+  if (principalCents > MAX_TOPUP_CENTS) throw new Error("A top-up amount is too large");
   // Why this credit is booked (必填, server-enforced) and who booked it: both
   // land on the member's balance ledger so no untraceable free credit is possible.
   const reason = normalizeTopUpReason(input.reason);
@@ -825,8 +825,10 @@ export function companyOf(settings) {
 
 /** What goes to the front printer for a receipt. */
 /** `copy`: a receipt printed again (Belegkopie), marked so on paper. */
-export function receiptPrintPayload(view, settings, { copy = false } = {}) {
-  return { kind: "receipt", company: companyOf(settings), receipt: view, ...(copy ? { copy: true } : {}) };
+export function receiptPrintPayload(view, settings, { copy = false, memberBalance = null } = {}) {
+  // memberBalance (print only, not the journal): { afterCents, bonusCents? } of the member the
+  // receipt moved stored value for, so the paper shows what is left.
+  return { kind: "receipt", company: companyOf(settings), receipt: view, ...(copy ? { copy: true } : {}), ...(memberBalance ? { memberBalance } : {}) };
 }
 
 /** What goes to the front printer for a day's closing. */

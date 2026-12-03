@@ -28,7 +28,7 @@ export const labels = {
     disclaimer: "内部账单，不是税务收据",
     kitchen: "后厨单 · 不是收据",
     unsigned: "测试小票 · 未签名（RKSV）", receipt: "小票", register: "收银机", storno: "冲销", stornoOf: "冲销小票 {no}",
-    sum: "合计", cash: "现金", card: "银行卡", voucher: "代金券", tendered: "收", change: "找零", gross: "含税",
+    sum: "合计", cash: "现金", card: "银行卡", voucher: "代金券", balance: "储值", balanceLeft: "储值余额", topUpBonus: "赠送", tendered: "收", change: "找零", gross: "含税",
     voucherCode: "代金券码", closing: "日结", sales: "销售", stornos: "冲销", receipts: "小票", vouchersSold: "售出代金券", uid: "UID",
     waiter: "服务员", pickup: "外带 取餐号", settlement: "跑堂结算", discount: "折扣", tip: "小费", tips: "小费（不计营业额）", handIn: "应交现金",
     drawer: "点钞 · 交班", float: "备用金", cashSales: "现金收入", payIn: "存入", payOut: "取出", cardTips: "卡付小费（付给员工）", expected: "应有现金", counted: "实点现金", difference: "差额", opened: "开班", countedBy: "点钞",
@@ -45,7 +45,7 @@ export const labels = {
     disclaimer: "Interne Rechnung, kein Kassenbeleg",
     kitchen: "KÜCHENBON – KEIN BELEG",
     unsigned: "TESTBELEG – NICHT SIGNIERT", receipt: "Beleg", register: "Kasse", storno: "STORNO", stornoOf: "Storno zu Beleg {no}",
-    sum: "SUMME", cash: "Bar", card: "Karte", voucher: "Gutschein", tendered: "gegeben", change: "Rückgeld", gross: "Brutto",
+    sum: "SUMME", cash: "Bar", card: "Karte", voucher: "Gutschein", balance: "Guthaben", balanceLeft: "Guthaben neu", topUpBonus: "Bonus", tendered: "gegeben", change: "Rückgeld", gross: "Brutto",
     voucherCode: "Gutschein-Code", closing: "TAGESABSCHLUSS", sales: "Verkäufe", stornos: "Stornos", receipts: "Belege", vouchersSold: "Gutscheine verkauft", uid: "UID",
     waiter: "Kellner", pickup: "ABHOLUNG Nr.", settlement: "KELLNERABRECHNUNG", discount: "Rabatt", tip: "Trinkgeld", tips: "Trinkgeld (kein Umsatz)", handIn: "Abzugeben bar",
     drawer: "KASSENSTURZ", float: "Wechselgeld Anfang", cashSales: "Bareinnahmen", payIn: "Einlage", payOut: "Entnahme", cardTips: "Kartentrinkgeld ausbezahlt", expected: "Soll", counted: "Ist (gezählt)", difference: "Differenz", opened: "Geöffnet", countedBy: "Gezählt",
@@ -62,7 +62,7 @@ export const labels = {
     disclaimer: "Internal bill, not a fiscal receipt",
     kitchen: "Kitchen ticket – not a receipt",
     unsigned: "TEST RECEIPT – NOT SIGNED", receipt: "Receipt", register: "Register", storno: "CANCELLATION", stornoOf: "Cancels receipt {no}",
-    sum: "TOTAL", cash: "Cash", card: "Card", voucher: "Voucher", tendered: "given", change: "change", gross: "Gross",
+    sum: "TOTAL", cash: "Cash", card: "Card", voucher: "Voucher", balance: "Balance", balanceLeft: "Balance now", topUpBonus: "Bonus", tendered: "given", change: "change", gross: "Gross",
     voucherCode: "Voucher code", closing: "DAY CLOSING", sales: "sales", stornos: "cancellations", receipts: "Receipts", vouchersSold: "Vouchers sold", uid: "UID",
     waiter: "Waiter", pickup: "TAKEAWAY No.", settlement: "WAITER SETTLEMENT", discount: "Discount", tip: "Tip", tips: "Tips (not takings)", handIn: "Cash to hand in",
     drawer: "CASH COUNT", float: "Float", cashSales: "Cash sales", payIn: "Paid in", payOut: "Paid out", cardTips: "Card tips paid out", expected: "Expected", counted: "Counted", difference: "Difference", opened: "Opened", countedBy: "Counted",
@@ -321,6 +321,11 @@ function receiptLines(payload, context) {
     // Below the payment and outside the sum: a tip is not part of the sale.
     if (payment.tipCents) lines.push({ left: `  + ${copy.tip}`, right: euros(payment.tipCents) });
     if (payment.tenderedCents) lines.push(`  ${copy.tendered} ${euros(payment.tenderedCents)}  ${copy.change} ${euros(payment.changeCents)}`);
+  }
+  // Stored value: what the top-up's house bonus was, and what is left on the member's balance.
+  if (payload.memberBalance && receipt.type === "sale") {
+    if (payload.memberBalance.bonusCents) lines.push({ left: copy.topUpBonus, right: euros(payload.memberBalance.bonusCents) });
+    lines.push({ left: copy.balanceLeft, right: euros(payload.memberBalance.afterCents) });
   }
   for (const line of receipt.lines) if (line.kind === "voucher" && receipt.type === "sale") lines.push(rule, `${copy.voucherCode}: ${line.code}`, { left: copy.voucher, right: euros(line.totalCents) });
   lines.push(rule, ...(unsigned ? [copy.unsigned] : []), "\n");

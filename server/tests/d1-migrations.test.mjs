@@ -67,6 +67,8 @@ const incremental = [
   { file: "0108_shared_table_claims.sql", drop: "DROP TABLE table_claim_meta;" },
   { file: "0109_order_item_notes.sql", drop: "DROP TABLE order_item_notes;" },
   { file: "0110_order_item_holds.sql", drop: "DROP TABLE order_item_holds;" },
+  // Data only: the retired topUpPoints key leaves the stored loyalty settings.
+  { file: "0122_loyalty_drop_topup_points.sql", drop: "" },
   { file: "0113_promotions.sql", drop: "DROP INDEX idx_promotions_tenant; DROP TABLE promotions;" },
   { file: "0114_member_marketing.sql", drop: "DROP TABLE broadcast_sends; DROP INDEX idx_broadcasts_tenant; DROP TABLE broadcasts; DROP INDEX idx_member_consent_token; DROP TABLE member_consent;" },
   { file: "0115_roster.sql", drop: "DROP INDEX idx_roster_shifts_date; DROP TABLE roster_shifts;" },
@@ -485,4 +487,24 @@ test("0053 moves drinks to 20% and fixes open bills, never settled ones", () => 
   });
   assert.deepEqual(result.rates, { cola: 20, tea13: 13 }, "a drink at 10% goes to 20%; a rate the owner chose stays");
   assert.deepEqual(result.lines, { "i-open": 20, "i-paid": 10 }, "the open bill is put right, the settled one is history");
+});
+
+test("0122 removes only the retired topUpPoints key from loyalty settings, once", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE app_settings (tenant_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key))");
+  const insert = db.prepare("INSERT INTO app_settings VALUES (?, ?, ?, 'x')");
+  insert.run("a", "loyalty", JSON.stringify({ enabled: true, pointsPerEuro: 2, eurosPerPoint: 5, topUpPoints: true, rewards: [{ productId: "p", points: 3 }], maxRewardsPerOrder: 1 }));
+  insert.run("b", "loyalty", JSON.stringify({ enabled: false, topUpPoints: false }));
+  insert.run("c", "loyalty", "not json");
+  insert.run("d", "loyalty", JSON.stringify({ enabled: true }));
+  insert.run("a", "other", JSON.stringify({ topUpPoints: true }));
+  const sql = readFileSync(path.join(migrationsDir, "0122_loyalty_drop_topup_points.sql"), "utf8");
+  db.exec(sql);
+  db.exec(sql);
+  const get = (tenant, key) => db.prepare("SELECT value FROM app_settings WHERE tenant_id = ? AND key = ?").get(tenant, key).value;
+  assert.deepEqual(JSON.parse(get("a", "loyalty")), { enabled: true, pointsPerEuro: 2, eurosPerPoint: 5, rewards: [{ productId: "p", points: 3 }], maxRewardsPerOrder: 1 });
+  assert.deepEqual(JSON.parse(get("b", "loyalty")), { enabled: false });
+  assert.deepEqual(JSON.parse(get("d", "loyalty")), { enabled: true });
+  assert.equal(get("c", "loyalty"), "not json");
+  assert.deepEqual(JSON.parse(get("a", "other")), { topUpPoints: true }, "another key is left alone");
 });

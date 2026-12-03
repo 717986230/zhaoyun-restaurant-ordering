@@ -193,3 +193,28 @@ test("the drawer's count prints what should be there, what was, and every euro i
   assert.match(text, /Differenz -122\.60/);
   assert.match(text, /2 x 50\.00\s+100\.00/);
 });
+
+test("a receipt paid or topped up with stored value names it and prints the bonus and the balance left", () => {
+  const receipt = { receiptNo: 8, cashRegisterId: "KASSE-1", type: "sale", fiscalStatus: "unsigned", createdAt: "2026-09-26T10:00:00.000Z", lines: [], vat: [], totalCents: 5000, payments: [{ type: "balance", amountCents: 3000 }, { type: "cash", amountCents: 2000 }] };
+  const options = { capabilities: { printLanguage: "de", encoding: "utf8" } };
+  const spent = renderReceipt({ kind: "receipt", company: {}, receipt, memberBalance: { afterCents: 12000 } }, options).toString("utf8");
+  assert.match(spent, /Guthaben {2,}30\.00/);
+  assert.match(spent, /Guthaben neu {2,}120\.00/);
+  assert.doesNotMatch(spent, /Bonus/);
+  const topUp = renderReceipt({ kind: "receipt", company: {}, receipt: { ...receipt, payments: [{ type: "cash", amountCents: 10000 }] }, memberBalance: { afterCents: 13000, bonusCents: 1000 } }, options).toString("utf8");
+  assert.match(topUp, /Bonus {2,}10\.00/);
+  assert.match(topUp, /Guthaben neu {2,}130\.00/);
+  assert.match(renderReceipt({ kind: "receipt", company: {}, receipt: { ...receipt, payments: [{ type: "balance", amountCents: 3000 }] }, memberBalance: { afterCents: 500 } }, { capabilities: { printLanguage: "zh", encoding: "utf8" } }).toString("utf8"), /储值/);
+  assert.doesNotMatch(renderReceipt({ kind: "receipt", company: {}, receipt }, options).toString("utf8"), /Guthaben neu/);
+  // A reprint (Belegkopie) is built without the balance, so it prints no balance line.
+  const reprint = renderReceipt({ kind: "receipt", copy: true, company: {}, receipt }, options).toString("utf8");
+  assert.match(reprint, /BELEGKOPIE/);
+  assert.doesNotMatch(reprint, /Guthaben neu/);
+  assert.match(reprint, /Guthaben {2,}30\.00/, "the payment line itself is still there");
+  const english = renderReceipt({ kind: "receipt", company: {}, receipt: { ...receipt, payments: [{ type: "balance", amountCents: 3000 }] }, memberBalance: { afterCents: 500, bonusCents: 1000 } }, { capabilities: { printLanguage: "en", encoding: "utf8" } }).toString("utf8");
+  assert.match(english, /Balance {2,}30\.00/);
+  assert.match(english, /Bonus {2,}10\.00/);
+  assert.match(english, /Balance now {2,}5\.00/);
+  // eslint-disable-next-line no-control-regex -- stripping the ESC/POS init/cut sequences to measure printable width.
+  for (const text of [spent, topUp, english]) for (const line of text.split("\n")) assert.ok(line.replace(/^\u001b@/, "").replace(/\u001dV\u0000$/, "").length <= 32, `too wide: ${line}`);
+});

@@ -214,14 +214,14 @@ export const SettingsBody = Type.Object({
     enabled: Type.Optional(Type.Boolean()),
     pointsPerEuro: Type.Optional(Type.Number()),
     eurosPerPoint: Type.Optional(Type.Number()),
-    topUpPoints: Type.Optional(Type.Boolean()),
+    topUpPoints: Type.Optional(Type.Boolean()), // retired, accepted and ignored so an old admin tab still saves
     maxRewardsPerOrder: Type.Optional(Type.Number()),
     rewards: Type.Optional(Type.Array(Type.Object({ productId: ProductId, points: Type.Number() }), { maxItems: 30 }))
   }, { maxProperties: 8 })),
   // Members' stored value: the bonus tiers are shared/customer.mjs's to check.
   membership: Type.Optional(Type.Object({
     enabled: Type.Optional(Type.Boolean()),
-    tiers: Type.Optional(Type.Array(Type.Object({ thresholdCents: Type.Number(), bonusCents: Type.Number() }), { maxItems: 20 }))
+    tiers: Type.Optional(Type.Array(Type.Object({ thresholdCents: Type.Number(), bonusCents: Type.Number() }), { maxItems: 200 }))
   }, { maxProperties: 4 })),
   // 会员等级 + 会员价: the levels are shared/customer.mjs's to check.
   memberTiers: Type.Optional(Type.Object({
