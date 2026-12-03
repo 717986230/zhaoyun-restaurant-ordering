@@ -351,7 +351,8 @@ function MailCard({ api, notify, failed }: { api: AdminApi; notify: Props["notif
       else if (error instanceof ApiError && error.code === "MAIL_FAILED") {
         const brevo = Number(error.details.brevoStatus ?? 0);
         const key = ([0, 400, 401, 402, 403, 429].includes(brevo) ? `mailFail${brevo}` : "mailFailOther") as CopyKey;
-        notify(t("mailTestFailed", { reason: t(key), status: String(brevo), detail: String(error.details.brevoDetail ?? "") }), "error");
+        // No Brevo answer at all (status 0): just say the network failed.
+        notify(brevo === 0 ? t(key) : t("mailTestFailed", { reason: t(key), status: String(brevo), detail: String(error.details.brevoDetail ?? "") }), "error");
       } else failed(error);
     } finally {
       setBusy(false);
