@@ -1796,7 +1796,7 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       }
       const saved = await call("PUT", "/api/admin/settings", { admin: true, body: { loyalty: { enabled: true, pointsPerEuro: 2, eurosPerPoint: 1, rewards: [{ productId: "photo-n1-6", points: 5 }], maxRewardsPerOrder: 1 } } });
       assert.equal(saved.status, 200);
-      assert.deepEqual((await call("GET", "/api/catalog")).json.menu.loyalty, { pointsPerEuro: 2, eurosPerPoint: 1, topUpPoints: true, rewards: [{ productId: "photo-n1-6", points: 5 }], maxRewardsPerOrder: 1 });
+      assert.deepEqual((await call("GET", "/api/catalog")).json.menu.loyalty, { pointsPerEuro: 2, eurosPerPoint: 1, topUpPoints: false, rewards: [{ productId: "photo-n1-6", points: 5 }], maxRewardsPerOrder: 1 });
 
       const guest = (await call("POST", "/api/customer/register", { body: { email: "points@example.com", password: "collect-them-all" } })).json;
       const me = async () => (await call("GET", "/api/customer", { customerToken: guest.token })).json.customer;

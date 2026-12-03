@@ -246,7 +246,7 @@ export const LOYALTY_DEFAULTS = Object.freeze({
   enabled: false,
   pointsPerEuro: 1,
   eurosPerPoint: 10,
-  topUpPoints: true,
+  topUpPoints: false,
   rewards: [],
   maxRewardsPerOrder: 1,
 });
