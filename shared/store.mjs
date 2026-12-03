@@ -773,6 +773,9 @@ export function createStore(driver, options = {}) {
       const at = plan.receipt.createdAt;
       const view = plannedReceiptView(plan.receipt);
       const table = plan.receipt.table;
+      // The member whose stored value pays this bill, for the balance left on the paper.
+      const spentDebit = plan.balanceDebits[0]?.amountCents ?? 0;
+      const spentFrom = spentDebit ? memberRows.find((row) => String(row.id) === String(plan.balanceDebits[0].memberId)) : null;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
         ...plan.receiptItems.map((item) => sql("INSERT INTO receipt_items (tenant_id, receipt_id, order_item_id, quantity) VALUES (?, ?, ?, ?)", tenantId, plan.receipt.id, item.orderItemId, item.quantity)),
@@ -789,7 +792,7 @@ export function createStore(driver, options = {}) {
         ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at)),
         // A member's first paid visit: the bonus that lets them book (shared/reservations.mjs).
         ...(welcomePointsStatements(tenantId, plan.receipt.id, settings.reservations?.enabled ? settings.reservations.welcomePoints : 0, at)),
-        printStatement(receiptPrintPayload(view, settings), at),
+        printStatement(receiptPrintPayload(view, settings, { memberBalance: spentFrom ? { afterCents: spentFrom.balance_cents - spentDebit } : null }), at),
         await journalStatement(last, "receipt.issued", plan.receipt.id, view, at)
       ];
       try {
@@ -862,10 +865,11 @@ export function createStore(driver, options = {}) {
       });
       const at = plan.receipt.createdAt;
       const view = plannedReceiptView(plan.receipt);
+      const before = (await first("SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?", tenantId, plan.credit.memberId))?.balance_cents ?? 0;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
         ...(topUpBalanceStatements(tenantId, plan.credit.memberId, plan.credit.principalCents, plan.credit.bonusCents, plan.receipt.id, at, plan.credit.reason, plan.credit.operator)),
-        printStatement(receiptPrintPayload(view, settings), at),
+        printStatement(receiptPrintPayload(view, settings, { memberBalance: { afterCents: before + plan.credit.principalCents + plan.credit.bonusCents, bonusCents: plan.credit.bonusCents } }), at),
         await journalStatement(last, "receipt.issued", plan.receipt.id, view, at)
       ];
       try {

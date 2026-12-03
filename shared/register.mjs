@@ -825,8 +825,10 @@ export function companyOf(settings) {
 
 /** What goes to the front printer for a receipt. */
 /** `copy`: a receipt printed again (Belegkopie), marked so on paper. */
-export function receiptPrintPayload(view, settings, { copy = false } = {}) {
-  return { kind: "receipt", company: companyOf(settings), receipt: view, ...(copy ? { copy: true } : {}) };
+export function receiptPrintPayload(view, settings, { copy = false, memberBalance = null } = {}) {
+  // memberBalance (print only, not the journal): { afterCents, bonusCents? } of the member the
+  // receipt moved stored value for, so the paper shows what is left.
+  return { kind: "receipt", company: companyOf(settings), receipt: view, ...(copy ? { copy: true } : {}), ...(memberBalance ? { memberBalance } : {}) };
 }
 
 /** What goes to the front printer for a day's closing. */
