@@ -343,7 +343,6 @@ const zh = {
   gateEnter: "登录",
   gateRegister: "注册并进入",
   gateFirstOwnerWarning: "注意：谁先打开管理台、谁就注册成店主。上线后请立刻用店主身份注册一个强口令，不要用默认或简单的口令；注册后请在设置里及时改掉弱口令。",
-  gateStored: "忘了密码请联系店主重置。",
   signInFailed: "登录失败",
 
   // Catalog
@@ -1599,7 +1598,6 @@ const en = {
   gateEnter: "Sign in",
   gateRegister: "Register and open",
   gateFirstOwnerWarning: "Heads up: whoever opens the console first becomes the owner. Right after going live, register as the owner with a strong password — never a default or simple one — and change any weak password in the settings afterwards.",
-  gateStored: "Forgotten it? Ask the owner to reset it.",
   signInFailed: "Sign-in failed",
 
   catalogTitle: "Dishes",
@@ -2844,7 +2842,6 @@ const de = {
   gateEnter: "Anmelden",
   gateRegister: "Registrieren und öffnen",
   gateFirstOwnerWarning: "Achtung: Wer die Konsole zuerst öffnet, wird Inhaber. Direkt nach dem Livegang als Inhaber mit einem starken Passwort registrieren — nie ein Standard- oder einfaches Passwort — und ein schwaches Passwort danach in den Einstellungen ändern.",
-  gateStored: "Vergessen? Bitte den Inhaber um ein Zurücksetzen.",
   signInFailed: "Anmeldung fehlgeschlagen",
 
   catalogTitle: "Gerichte",
