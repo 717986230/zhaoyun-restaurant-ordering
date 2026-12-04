@@ -2,9 +2,9 @@ import { useId } from "react";
 import { tierNumeral } from "@zhaoyun/domain";
 
 /**
- * 会员龙纹徽章 — a member's medallion: an ornate tier-coloured frame around a
+ * 会员徽章 — a member's medallion: an ornate tier-coloured frame around a
  * round avatar slot. The frame's metal warms as the level climbs (recoloured by
- * `data-tier-theme`), a 鎏金 (gilded) badge sweeps a foil sheen, a flaming pearl
+ * `data-tier-theme`), a gilded badge sweeps a foil sheen, a flaming pearl
  * crowns it and a numeral plate marks the level. The centre holds the member's
  * uploaded avatar when there is one; until then it falls back to their initial.
  * Drawn from primitives, so it stays light and crisp at any size.

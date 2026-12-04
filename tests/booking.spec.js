@@ -149,15 +149,15 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await expect(page.locator("#bookingMemberQr")).toHaveCount(0);
   await page.locator("#bookingMemberQrToggle").click();
   const memberCode = await decodeQr(page.locator("#bookingMemberQr"));
-  expect(memberCode).toMatch(/^ZYMEM:[0-9a-f-]{36}$/);
+  expect(memberCode).toMatch(/^ZYMT:[0-9a-f]{32}$/);
   // The first visit: the waiter scans it when Mia pays (as the POS does), and she may book.
-  const visit = await admin(request, "post", `/api/admin/members/${memberCode.slice("ZYMEM:".length)}/visit`, {});
+  const visit = await admin(request, "post", "/api/admin/members/visit", { code: memberCode });
   expect((await visit.json()).granted).toBe(true);
   await page.locator("#bookingRefreshPoints").click();
   await expect(page.locator("#bookingMember")).toHaveCount(0);
   await page.locator("#bookingDockAccount").click();
   await expect(page.locator("#bookingPoints")).toHaveText("10 积分");
-  await expect(page.locator("#bookingMemberRule")).toHaveText("每次预约扣 5 积分（取消退回） · 首次到店消费送 10 积分 · 预约未到另扣 5 积分");
+  await expect(page.locator("#bookingMemberRule")).toHaveText("每次预约扣 5 积分（取消退回） · 预约未到另扣 5 积分");
   await page.locator("#bookingPanel .sheet-close").click();
   await expect(page.locator("#bookingPanel")).toHaveCount(0);
 
@@ -168,7 +168,7 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   // Three at the table: how many, which day on the calendar, what time, then a table big enough.
   await page.locator("#bookingParty").fill("3");
   const day = await pickDay(page, 2);
-  await page.locator('.bk-slot[data-time="19:00"]').click();
+  await page.locator("#bookingTime").selectOption("19:00");
   await expect(page.locator('[data-table="2"]')).toBeDisabled();
   await expect(page.locator('[data-table="2"]')).toContainText("座位不够");
   await page.locator('[data-table="4"]').click();
@@ -231,14 +231,14 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await expect(page.locator("#bookingPanel")).toHaveCount(0);
   await page.locator("#bookingParty").fill("2");
   await clickDay(page, day);
-  await page.locator('.bk-slot[data-time="13:00"]').click();
+  await page.locator("#bookingTime").selectOption("13:00");
   await page.locator('[data-table="2"]').click();
   await page.locator("#bookingContact").fill("mia@example.com");
   await page.locator("#bookingSubmit").click();
   await expect(page.locator("#bookingError")).toHaveText("同一天最多预约 1 次。");
 
   // The table taken at 19:00 is taken for the whole stay.
-  await page.locator('.bk-slot[data-time="20:00"]').click();
+  await page.locator("#bookingTime").selectOption("20:00");
   await expect(page.locator('[data-table="4"]')).toBeDisabled();
   await expect(page.locator('[data-table="4"]')).toContainText("已订");
 

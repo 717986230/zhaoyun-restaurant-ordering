@@ -293,6 +293,15 @@ html.bk-root body {
   font-weight: 600;
   appearance: none;
 }
+/* The list the system opens: this page's own surface and ink, the full times dimmed but readable. */
+.bk-field select option,
+.bk-field select optgroup {
+  background: var(--bg-2);
+  color: var(--ink);
+}
+.bk-field select option:disabled {
+  color: var(--muted);
+}
 .bk-field input:focus,
 .bk-field select:focus,
 .bk-field textarea:focus {
@@ -1044,6 +1053,14 @@ html.bk-root body {
   border-radius: 14px;
   background: var(--light-panel);
 }
+.bk-member-code-wait {
+  min-height: 220px;
+  align-content: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
 .bk-member-code img {
   width: min(220px, 70%);
   height: auto;
@@ -1627,70 +1644,12 @@ html.bk-root body {
   letter-spacing: 0.01em;
   color: var(--ink-2);
 }
-.bk-meal {
-  margin: 8px 0 7px;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-.bk-slots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.bk-slot {
-  min-width: 74px;
-  min-height: 46px;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--panel-2);
-  color: var(--ink);
-  font-family: var(--bk-serif);
-  font-weight: 500;
-  font-size: 18px;
-  font-variant-numeric: tabular-nums lining-nums;
-  cursor: pointer;
-  transition: background 0.2s var(--bk-ease), border-color 0.2s var(--bk-ease), color 0.2s, transform 0.2s var(--bk-ease), box-shadow 0.2s;
-}
-.bk-slot:not(:disabled):not(.active):hover {
-  border-color: var(--line-strong);
-}
-.bk-slot:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.bk-slot small {
-  font-family: var(--bk-serif);
-  font-size: 10px;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-.bk-slot.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-  transform: translateY(-1px);
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .bk-cal-day,
-  .bk-cal-nav,
-  .bk-slot {
+  .bk-cal-nav {
     transition: none;
   }
-  .bk-cal-day.active,
-  .bk-slot.active {
+  .bk-cal-day.active {
     transform: none;
   }
 }
@@ -1766,6 +1725,8 @@ html.bk-root body {
 .bk-restaurant { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: var(--ink); }
 .bk-cal-foot { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .bk-signin-first { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
+.bk-signin-first { display: flex; justify-content: center; }
+.bk-signin-first .bk-link { display: inline; min-height: 0; padding: 4px 0; }
 .bk-cal-nav { min-width: 44px; min-height: 44px; }
 .bk-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
@@ -1797,3 +1758,4 @@ html.bk-root body {
   width: 20px;
   height: 20px;
 }
+#bookingVerify > .bk-muted { overflow-wrap: anywhere; }

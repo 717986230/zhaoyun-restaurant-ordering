@@ -7,6 +7,7 @@ import { AnimatePresence } from "motion/react";
 import type { ApiBookingInfo, ApiCustomer, ApiGuestReservation, ApiReservationSlot, ApiTableChoice } from "@zhaoyun/contracts";
 import { ApiError, RestaurantApi } from "@zhaoyun/api-client";
 import { apiBaseUrl, customerToken, setCustomerToken } from "../app/api";
+import { useMemberCodeQr } from "../app/memberCode";
 import { Sheet } from "../components/Sheet";
 import { CalendarIcon, PersonIcon, QrIcon, RefreshIcon } from "../components/LineIcons";
 import { b, bookingError, formatDay, formatMonth, initialLanguage, weekdayInitials } from "./booking-i18n";
@@ -294,15 +295,20 @@ function AccountPanel({ language, info, customer, onRefreshed, onSignOut }: {
   </div>;
 }
 
-/** The guest's member code (ZYMEM: and their account), shown on a tap, for the waiter to scan when they pay. */
+/** The guest's member code (a short-lived ZYMT: token), shown on a tap, for the waiter to scan when they pay. */
 function MemberCode({ language, customer, id }: { language: BookingLanguage; customer: ApiCustomer; id: string }) {
   const [shown, setShown] = useState(false);
-  const qr = useQr(shown ? `ZYMEM:${customer.id}` : "");
+  const { qr, status, retry } = useMemberCodeQr(api, shown);
   return <>
     <button type="button" className="bk-pill" id={`${id}Toggle`} aria-expanded={shown} onClick={() => setShown((value) => !value)}>
       <QrIcon />{b(language, shown ? "hideMemberCode" : "showMemberCode")}
     </button>
     {shown && qr ? <span className="bk-member-code"><img id={id} src={qr} alt={b(language, "memberQrAlt")} width="220" height="220" /></span> : null}
+    {shown && !qr ? <span className="bk-member-code bk-member-code-wait" role="status">
+      {status === "failed"
+        ? <><span>{b(language, "memberCodeFailed")}</span><button type="button" className="bk-text-button" onClick={retry}>{b(language, "memberCodeRetry")}</button></>
+        : <span>{b(language, "memberCodeLoading")}</span>}
+    </span> : null}
   </>;
 }
 
@@ -440,12 +446,10 @@ function VerifyEmailCard({ language, customer, onVerified }: { language: Booking
 }
 
 /** Signing in, or registering, before a booking: a booking someone has to stand behind. */
-/** The points rules in one line, only those the restaurant has switched on: sign-up, each booking, a missed one. */
+/** The booking points rules in one line, only those the restaurant has switched on: each booking, a missed one. (Sign-up and first-visit points are said elsewhere.) */
 function pointsRules(language: BookingLanguage, info: ApiBookingInfo): string {
   return [
-    info.signupPoints ? b(language, "ruleSignup", { n: info.signupPoints }) : "",
     info.bookingPoints ? b(language, "ruleBooking", { n: info.bookingPoints }) : "",
-    info.welcomePoints ? b(language, "ruleWelcome", { n: info.welcomePoints }) : "",
     info.noShowPoints && (info.minPoints || info.bookingPoints) ? b(language, "ruleNoShow", { n: info.noShowPoints }) : ""
   ].filter(Boolean).join(" · ");
 }
@@ -542,6 +546,9 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
 const PARTY_CHIPS = 8;
 const DINNER_FROM_HOUR = 16;
 
+/** iOS shows a select as a wheel that stays open while it turns (iPads that look like Macs included). */
+const WHEEL_PICKER = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
 /** The day's times split into lunch and dinner, each group kept only when it has times. */
 function groupSlots(slots: ApiReservationSlot[]): Array<{ key: "lunch" | "dinner"; slots: ApiReservationSlot[] }> {
   const lunch = slots.filter((slot) => Number(slot.time.slice(0, 2)) < DINNER_FROM_HOUR);
@@ -632,7 +639,7 @@ function BookingCalendar({ language, value, onPick, bookable, today, lastDate }:
           onClick={() => onPick(date)}>{day}</button>;
       })}
     </div>
-    <p className="bk-cal-foot">{b(language, "bookUntil", { date: formatDay(language, lastDate, { weekday: "short", day: "numeric", month: "long" }) })} · {b(language, "pastDay")}</p>
+    <p className="bk-cal-foot">{b(language, "bookUntil", { date: formatDay(language, lastDate, { weekday: "short", day: "numeric", month: "long" }) })}</p>
   </div>;
 }
 
@@ -850,26 +857,31 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
           className={dining === type.id ? "active" : ""} onClick={() => { setDining(type.id); setError(""); }}>{type.names[language]}</button>)}
         </div>
       </div>}
-      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst">{b(language, "signInFirst")} <button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
+      {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst"><button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
       <div className="bk-times">
-        <p className="bk-times-label">{b(language, "time")}</p>
         {slots === null
-          ? <p className="bk-muted">{b(language, "timesLoading")}</p>
+          ? <><p className="bk-times-label">{b(language, "time")}</p><p className="bk-muted">{b(language, "timesLoading")}</p></>
           : !slots.length
-            ? <p className="bk-muted" id="bookingNoTimes">{b(language, "noTimes")}</p>
-            : <div className="bk-slot-groups" role="radiogroup" aria-label={b(language, "time")}>
-              {mealGroups.map((group) => <div className="bk-slot-group" key={group.key}>
-                {mealGroups.length > 1 ? <p className="bk-meal">{b(language, group.key)}</p> : null}
-                <div className="bk-slots">
-                  {group.slots.map((slot) => <button key={slot.time} type="button" role="radio" aria-checked={slot.time === time}
-                    data-time={slot.time} disabled={!slot.available} className={`bk-slot ${slot.time === time ? "active" : ""}`}
-                    onClick={() => { setTime(slot.time); setError(""); setBringUp(seatSelection ? "bookingSeats" : "bookingFinish"); }}>
-                    <span>{slot.time}</span>{!slot.available ? <small>{b(language, "full")}</small> : null}
-                  </button>)}
-                </div>
-              </div>)}
-            </div>}
+            ? <><p className="bk-times-label">{b(language, "time")}</p><p className="bk-muted" id="bookingNoTimes">{b(language, "noTimes")}</p></>
+            // One compact select instead of a wall of buttons: only the valid half-hour slots are listed, lunch and
+            // dinner as groups, a full one greyed out. On a phone it opens the system's own wheel/list.
+            : <label className="bk-field" htmlFor="bookingTime">
+              <span>{b(language, "time")}</span>
+              <select id="bookingTime" value={time}
+                onChange={(event) => {
+                  setTime(event.target.value); setError("");
+                  // iPhone's wheel fires a change at every stop while it is still open: scroll on closing it, not under it.
+                  if (event.target.value && !WHEEL_PICKER) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish");
+                }}
+                onBlur={() => { if (WHEEL_PICKER && time) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish"); }}>
+                <option value="" disabled>{b(language, "pickTime")}</option>
+                {mealGroups.map((group) => {
+                  const options = group.slots.map((slot) => <option key={slot.time} value={slot.time} disabled={!slot.available}>{slot.available ? slot.time : `${slot.time} · ${b(language, "full")}`}</option>);
+                  return mealGroups.length > 1 ? <optgroup key={group.key} label={b(language, group.key)}>{options}</optgroup> : options;
+                })}
+              </select>
+            </label>}
         {slots?.length && !anyFree ? <p className="bk-muted" id="bookingFullDay">{b(language, "fullDay")}</p> : null}
       </div>
     </section>
@@ -1086,7 +1098,6 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
             <strong>{booking.reference}</strong>
             <span>{[b(language, "partyOf", { n: booking.party }), booking.table ? b(language, "tableName", { table: booking.table }) : "", booking.name].filter(Boolean).join(" · ")}</span>
           </span>
-          {qr && <span className="bk-pass-scan">{b(language, "qrHint")}</span>}
           <small className="bk-pass-hint">{b(language, "backToTime")} ↻</small>
         </span>
       </span>

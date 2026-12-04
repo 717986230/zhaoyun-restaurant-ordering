@@ -672,6 +672,14 @@ export class PosApi {
   updateReservation(id: string, command: ReservationUpdateCommand): Promise<{ reservation: ApiReservation }> {
     return this.#request(`/api/admin/reservations/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(command) });
   }
+  /** A member's QR token (ZYMT:…) read at the counter: who it is, with their level's discount. Changes nothing. */
+  resolveMember(code: string): Promise<{ member: ApiCustomer; legacy: boolean }> {
+    return this.#request("/api/admin/members/resolve", { method: "POST", body: JSON.stringify({ code }) });
+  }
+  /** The same token scanned at the door: the first visit's bonus, if they never had it. */
+  memberVisitByCode(code: string): Promise<ApiMemberVisit> {
+    return this.#request("/api/admin/members/visit", { method: "POST", body: JSON.stringify({ code }) });
+  }
   /** A member's code scanned at the counter: their first visit's bonus, if they never had it. */
   memberVisit(customerId: string): Promise<ApiMemberVisit> {
     return this.#request(`/api/admin/members/${encodeURIComponent(customerId)}/visit`, { method: "POST", body: "{}" });
@@ -800,6 +808,8 @@ export class RestaurantApi {
     return this.#request(`/api/customer/favorites/${encodeURIComponent(productId)}`, { method: on ? "PUT" : "DELETE" });
   }
   customerPoints(): Promise<{ entries: ApiPointsEntry[] }> { return this.#request("/api/customer/points"); }
+  /** The QR token on the member's phone: fresh and short-lived (ZYMT:…), asked for each time the code is opened. */
+  customerMemberCode(): Promise<{ code: string; expiresAt: string; expiresInMs: number }> { return this.#request("/api/customer/member-code", { method: "POST", body: "{}" }); }
   /** 会员储值: this guest's own stored-value ledger (read-only; top-ups are at the counter). */
   customerBalance(): Promise<{ entries: ApiBalanceEntry[] }> { return this.#request("/api/customer/balance"); }
   /** 生日营销: the guest's own birthday (month and day), or null. */

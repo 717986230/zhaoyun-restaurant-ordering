@@ -1643,7 +1643,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("staff");
         if (denied) return denied;
         const member = await store.customers.byLogin(url.searchParams.get("login") ?? "");
-        return member ? json({ member }) : fail("No such member", 404);
+        if (!member) return fail("No such member", 404);
+        // The bonus tiers ride along so the till can show what a big top-up adds before it is booked (the server still decides).
+        const { membership } = await store.getSettings();
+        return json({ member, topUp: { enabled: membership.enabled, tiers: membership.tiers } });
       }
 
       // A member putting money in (会员储值充值): a top-up receipt, the money and

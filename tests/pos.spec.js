@@ -399,13 +399,22 @@ test("a guest's call is on the waiter's floor at once, and gone once they deal w
   const call = await request.post(`${API}/api/service-requests`, { data: { table: "6", type: "water" } });
   expect(call.status()).toBe(201);
 
+  await expect(page.locator(".pos-calls")).toHaveCount(0); // not on the table page
+  await expect(page.locator(".pos-tab-count")).toHaveText("1");
+  await page.locator("#posTabTasks").click();
   const calls = page.locator(".pos-calls");
   await expect(calls).toContainText("桌 6");
   await expect(calls).toContainText("加水");
-  await expect(page.locator(".pos-table[data-table='6'] .pos-call-badge")).toBeVisible();
+  // The table number jumps to that table.
+  await calls.getByRole("button", { name: "桌 6" }).click();
+  await expect(page.locator("#posTabTasks")).toHaveCount(0);
+  await page.getByRole("button", { name: /返回/ }).first().click();
+  await expect(page.locator("#posTabTasks")).toBeVisible();
+  // The table page itself carries no task lists.
+  await expect(page.locator(".pos-calls, .pos-bookings")).toHaveCount(0);
+  await page.locator("#posTabTasks").click();
   await calls.getByRole("button", { name: "已处理" }).click();
   await expect(calls).toHaveCount(0);
-  await expect(page.locator(".pos-table[data-table='6'] .pos-call-badge")).toHaveCount(0);
 });
 
 test("a booking is checked in at the door by its number: seated at its table, or at the one the waiter gives", async ({ page, request }, testInfo) => {
@@ -416,6 +425,7 @@ test("a booking is checked in at the door by its number: seated at its table, or
   const novak = await book({ time: "23:30", name: "Novak" });
 
   await pairAndSignIn(page, "Tablet door", "Li", "1234");
+  await page.locator("#posTabTasks").click();
   const bookings = page.locator(".pos-bookings");
   await expect(bookings).toContainText("Fam. Gruber");
   const toast = page.locator(".pos-toast");
@@ -657,4 +667,96 @@ test("a ticket that did not print is on the floor for every waiter, with why, an
   await banner.getByRole("button", { name: "重打" }).click();
   await expect.poll(() => retried).toMatch(/\/api\/admin\/print-jobs\/job-9\/retry$/);
   await expect(banner).toHaveCount(0);
+});
+
+test("scanning a member's QR token at the bill fills in their level's discount, and an expired code says so", async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.name !== PROJECT, "one server, one project");
+  const [dish] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
+  expect((await admin(request, "put", "/api/admin/settings", { customerAccounts: true, memberTiers: { enabled: true, tiers: [{ name: "Silber", thresholdCents: 100, discountPercent: 15 }] } })).ok()).toBe(true);
+  const registered = await request.post(`${API}/api/customer/register`, { data: { email: "+43 660 5550101", name: "Scan Gast", password: "scan-member-1" } });
+  expect(registered.status()).toBe(201);
+  const member = (await registered.json()).customer;
+  expect((await admin(request, "post", `/api/admin/customers/${member.id}/balance`, { amount: 10, note: "tier" })).ok()).toBe(true);
+  const { token } = await (await request.post(`${API}/api/customer/sign-in`, { data: { email: "+43 660 5550101", password: "scan-member-1" } })).json();
+  const issued = await request.post(`${API}/api/customer/member-code`, { headers: { "x-customer-token": token }, data: {} });
+  expect(issued.status()).toBe(201);
+  const { code } = await issued.json();
+  expect(code).toMatch(/^ZYMT:[0-9a-f]{32}$/);
+
+  await pairAndSignIn(page, "Tablet scan", "Li", "1234");
+  await page.getByLabel("打开桌号").fill("9");
+  await page.getByRole("button", { name: "打开", exact: true }).click();
+  await page.locator(`.pos-dishes button[data-sku="${dish.sku}"]`).click();
+  await confirmOptions(page);
+  await page.getByRole("button", { name: "送厨" }).click();
+  await expect(page.locator(".pos-lines.sent li")).toHaveCount(1);
+  await page.getByRole("button", { name: "结账" }).click();
+  await expect(page.getByLabel("折扣 %")).toHaveCount(0);
+
+  // A code nobody issued: refused, nothing filled in.
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(`ZYMT:${"0".repeat(32)}`);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.locator(".pos-toast")).toContainText("会员码已过期");
+  await expect(page.getByLabel("折扣 %")).toHaveCount(0);
+
+  // The member's own code: their level's 15% goes straight in.
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.getByLabel("折扣 %")).toHaveValue("15");
+  // Only the discount: their stored value is not drawn until the cashier taps for it.
+  await expect(page.locator(".pos-member-strip")).toContainText("Scan Gast");
+  await expect(page.locator(".pos-payments li")).toHaveCount(0);
+  await expect(page.locator(".pos-member-strip")).toContainText("会员折扣 15%");
+  await page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ }).click();
+  await expect(page.locator(".pos-payments li")).toHaveCount(1);
+  // Less balance (10.00) than due (10.62): all of the balance, no more.
+  await expect(page.locator(".pos-payments li").first().getByLabel("金额")).toHaveValue("10.00");
+  await expect(page.locator(".pos-payments li.pos-pay-new")).toHaveCount(1);
+  // The tap is gone once used; scanned again, still one stored-value payment.
+  await expect(page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.locator(".pos-toast")).toContainText("Scan Gast");
+  await expect(page.locator(".pos-payments li")).toHaveCount(1);
+  // A bigger discount the waiter already keyed in is never pushed down by the member's 15%.
+  await page.getByLabel("折扣 %").fill("30");
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.locator(".pos-toast")).toContainText("Scan Gast");
+  await expect(page.getByLabel("折扣 %")).toHaveValue("30");
+  await admin(request, "put", "/api/admin/settings", { memberTiers: { enabled: false, tiers: [] } });
+});
+
+test("with more balance than is due, the stored-value tap covers exactly what is due and no more", async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.name !== PROJECT, "one server, one project");
+  const [dish] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
+  expect((await admin(request, "put", "/api/admin/settings", { customerAccounts: true, memberTiers: { enabled: true, tiers: [{ name: "Silber", thresholdCents: 100, discountPercent: 15 }] } })).ok()).toBe(true);
+  const registered = await request.post(`${API}/api/customer/register`, { data: { email: "+43 660 5550102", name: "Maximilian-Alexander Hochwohlgeboren-Mu", password: "scan-member-2" } });
+  expect(registered.status()).toBe(201);
+  const member = (await registered.json()).customer;
+  expect((await admin(request, "post", `/api/admin/customers/${member.id}/balance`, { amount: 50, note: "tier" })).ok()).toBe(true);
+  const { token } = await (await request.post(`${API}/api/customer/sign-in`, { data: { email: "+43 660 5550102", password: "scan-member-2" } })).json();
+  const { code } = await (await request.post(`${API}/api/customer/member-code`, { headers: { "x-customer-token": token }, data: {} })).json();
+
+  await pairAndSignIn(page, "Tablet balance", "Li", "1234");
+  await page.getByLabel("打开桌号").fill("10");
+  await page.getByRole("button", { name: "打开", exact: true }).click();
+  await page.locator(`.pos-dishes button[data-sku="${dish.sku}"]`).click();
+  await confirmOptions(page);
+  await page.getByRole("button", { name: "送厨" }).click();
+  await expect(page.locator(".pos-lines.sent li")).toHaveCount(1);
+  await page.getByRole("button", { name: "结账" }).click();
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.getByLabel("折扣 %")).toHaveValue("15");
+  const due = Math.round(dish.price * 100) - Math.round(Math.round(dish.price * 100) * 0.15);
+  await page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ }).click();
+  await expect(page.locator(".pos-payments li").first().getByLabel("金额")).toHaveValue((due / 100).toFixed(2));
+  await expect(page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ })).toHaveCount(0);
+  await admin(request, "put", "/api/admin/settings", { memberTiers: { enabled: false, tiers: [] } });
 });

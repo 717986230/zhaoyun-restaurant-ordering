@@ -518,7 +518,7 @@ export function SettingsPanel(props: Props) {
         {/* Dress the menu for the season on its own: a festive style whose
             window covers today is worn in place of the one above, and the one
             above comes back when the season is over. */}
-        <Toggle checked={settings.seasonalTheme} label={t("seasonalTheme")} hint={t("seasonalThemeHint")} onChange={(seasonalTheme) => void props.onSaveSettings({ seasonalTheme }, "appearanceSaved")} />
+        <Toggle checked={settings.seasonalTheme} label={t("seasonalTheme")} onChange={(seasonalTheme) => void props.onSaveSettings({ seasonalTheme }, "appearanceSaved")} />
         {settings.seasonalTheme && (() => {
           const now = festiveThemeInSeason();
           return <p className="settings-hint theme-season" id="themeSeasonNow" role="status">

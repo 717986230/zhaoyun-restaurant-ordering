@@ -64,7 +64,7 @@ import {
   customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
   normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
   refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
-  reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
+  pointsShares, reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
 } from "./customer.mjs";
 import { createCustomerStore } from "./customer-store.mjs";
 import { createDeliveryStore } from "./delivery-store.mjs";
@@ -773,6 +773,12 @@ export function createStore(driver, options = {}) {
       const at = plan.receipt.createdAt;
       const view = plannedReceiptView(plan.receipt);
       const table = plan.receipt.table;
+      // Who ordered each dish, for the points (a table can hold several guests' dishes).
+      const guestOfItem = new Map();
+      if (settings.loyalty?.enabled && ids.length) {
+        for (const row of await selectByIds("SELECT order_items.id AS id, guest_orders.customer_id AS customer_id FROM order_items JOIN guest_orders ON guest_orders.order_id = order_items.order_id AND guest_orders.tenant_id = order_items.tenant_id WHERE order_items.tenant_id = ? AND guest_orders.customer_id IS NOT NULL AND order_items.id IN (?)", ids, tenantId))
+          guestOfItem.set(String(row.id), row.customer_id);
+      }
       // The member whose stored value pays this bill, for the balance left on the paper
       // (a snapshot read before the batch, see the top-up path).
       const spentDebit = plan.balanceDebits[0]?.amountCents ?? 0;
@@ -790,7 +796,7 @@ export function createStore(driver, options = {}) {
           ...(closePaidTableStatements(tenantId, table))
         ] : []),
         // Points for the signed-in guests whose orders this paid (shared/customer.mjs).
-        ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at)),
+        ...(earnPointsStatements(tenantId, plan.receipt.id, settings.loyalty, at, pointsShares(plan.receipt.lines, (orderItemId) => guestOfItem.get(String(orderItemId)) ?? null))),
         // A member's first paid visit: the bonus that lets them book (shared/reservations.mjs).
         ...(welcomePointsStatements(tenantId, plan.receipt.id, settings.reservations?.enabled ? settings.reservations.welcomePoints : 0, at)),
         printStatement(receiptPrintPayload(view, settings, { memberBalance: spentFrom ? { afterCents: spentFrom.balance_cents - spentDebit } : null }), at),

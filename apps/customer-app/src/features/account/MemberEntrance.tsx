@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ApiCustomer } from "@zhaoyun/contracts";
 import { memberTierVisual } from "@zhaoyun/domain";
-import { g, tierRank } from "../../app/guest-i18n";
+import { g, tierLabel } from "../../app/guest-i18n";
 import type { Language } from "../../app/i18n";
 import { MemberBadge } from "./MemberBadge";
 import { playChime, prefersReducedMotion } from "./useTierEntry";
@@ -26,7 +26,7 @@ export function forgetEntrances(): void {
 
 /**
  * 会员入场 — the moment a tiered member signs in (or first opens the menu this
- * visit): a full-screen reveal of their medallion, 龙王称号 and level name over
+ * visit): a full-screen reveal of their medallion and level over
  * their tier's skin, with the entry chime. Once per visit; a tap dismisses it.
  */
 export function MemberEntrance({ customer, language }: { customer: ApiCustomer | null; language: Language }) {
@@ -61,8 +61,8 @@ export function MemberEntrance({ customer, language }: { customer: ApiCustomer |
     >
       <div className="member-entrance-rays" aria-hidden="true" />
       <div className="member-entrance-card">
-        <MemberBadge level={level} rank={tierRank(language, visual.theme)} size="lg" animate initial={name} />
-        <span className="member-entrance-rank">{tierRank(language, visual.theme)}</span>
+        <MemberBadge level={level} rank={tierLabel(language, level)} size="lg" animate initial={name} />
+        <span className="member-entrance-rank">{tierLabel(language, level)}</span>
         <strong className="member-entrance-name">{customer.membership?.tier}</strong>
         <span className="member-entrance-welcome">{g(language, "welcome", { name })}</span>
       </div>
