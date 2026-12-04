@@ -168,7 +168,7 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   // Three at the table: how many, which day on the calendar, what time, then a table big enough.
   await page.locator("#bookingParty").fill("3");
   const day = await pickDay(page, 2);
-  await page.locator('.bk-slot[data-time="19:00"]').click();
+  await page.locator("#bookingTime").selectOption("19:00");
   await expect(page.locator('[data-table="2"]')).toBeDisabled();
   await expect(page.locator('[data-table="2"]')).toContainText("座位不够");
   await page.locator('[data-table="4"]').click();
@@ -231,14 +231,14 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await expect(page.locator("#bookingPanel")).toHaveCount(0);
   await page.locator("#bookingParty").fill("2");
   await clickDay(page, day);
-  await page.locator('.bk-slot[data-time="13:00"]').click();
+  await page.locator("#bookingTime").selectOption("13:00");
   await page.locator('[data-table="2"]').click();
   await page.locator("#bookingContact").fill("mia@example.com");
   await page.locator("#bookingSubmit").click();
   await expect(page.locator("#bookingError")).toHaveText("同一天最多预约 1 次。");
 
   // The table taken at 19:00 is taken for the whole stay.
-  await page.locator('.bk-slot[data-time="20:00"]').click();
+  await page.locator("#bookingTime").selectOption("20:00");
   await expect(page.locator('[data-table="4"]')).toBeDisabled();
   await expect(page.locator('[data-table="4"]')).toContainText("已订");
 
