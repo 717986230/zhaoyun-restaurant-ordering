@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { ApiCustomer } from "@zhaoyun/contracts";
 import { api } from "./App";
 import type { Pos, Screen } from "./App";
+import { askConfirm } from "./Confirm";
 import { BookingScanner } from "./BookingScanner";
 import type { Scanned } from "./BookingScanner";
 
@@ -11,6 +12,10 @@ const toCents = (text: string) => {
   return Number.isFinite(value) && value > 0 ? value : 0;
 };
 const PRESETS_EURO = [50, 100, 200] as const;
+/** A top-up above this asks "is this the amount?" once: a stray extra zero is the one costly slip. */
+const CONFIRM_ABOVE_CENTS = 50_000;
+/** The bonus the till shows in its question: the tiers' best one the amount reaches (the server books the real one). */
+export const bonusOf = (tiers: Array<{ thresholdCents: number; bonusCents: number }>, cents: number) => tiers.reduce((bonus, tier) => (cents >= tier.thresholdCents ? tier.bonusCents : bonus), 0);
 
 /**
  * 会员储值充值: a member puts money on their account at the counter. The staff
@@ -32,7 +37,9 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [reasonKey, setReasonKey] = useState<"topUpReasonNormal" | "topUpReasonPromo" | "topUpReasonRefund" | "topUpReasonOther" | "">("");
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tiers, setTiers] = useState<Array<{ thresholdCents: number; bonusCents: number }>>([]);
   const requestId = useRef(crypto.randomUUID());
+  const inFlight = useRef(false);
 
   const reasonText = reasonKey === "topUpReasonOther" ? custom.trim() : reasonKey ? t(reasonKey) : "";
 
@@ -40,8 +47,9 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     const value = targetLogin.trim();
     if (!value) return;
     try {
-      const { member: found } = await api.member(value);
+      const { member: found, topUp } = await api.member(value);
       setMember(found);
+      setTiers(topUp?.enabled ? topUp.tiers : []);
     } catch (error) { setMember(null); pos.failed(error); }
   }
 
@@ -60,12 +68,22 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   }
 
   async function confirm() {
-    if (!member) return;
+    // Taken at once, so a second tap while the question is open books nothing twice.
+    if (!member || inFlight.current) return;
     const cents = toCents(amount);
     if (cents <= 0) return;
     const tenderedCents = method === "cash" ? toCents(tendered) : 0;
+    inFlight.current = true;
     setBusy(true);
     try {
+      if (cents > CONFIRM_ABOVE_CENTS) {
+        const bonus = bonusOf(tiers, cents);
+        const ok = await askConfirm({
+          message: t("topUpBigConfirm", { amount: money(cents), name: member.name || member.phone || member.email, bonus: money(bonus), balance: money((member.balanceCents ?? 0) + cents + bonus) }),
+          confirmLabel: t("topUpConfirm")
+        });
+        if (!ok) return;
+      }
       const { receipt, member: updated } = await api.topUp({
         clientRequestId: requestId.current,
         memberId: member.id,
@@ -92,6 +110,7 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     } catch (error) {
       pos.failed(error);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
