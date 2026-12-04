@@ -176,6 +176,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
             {reservation.accountEmail && reservation.accountEmail !== reservation.email && <span title={t("resAccount")}>👤 {reservation.accountEmail}</span>}
           </span>
           {(reservation.guestNoShows ?? 0) > 0 && <em className="res-warn">{t("resNoShows", { n: reservation.guestNoShows ?? 0 })}</em>}
+          {reservation.diningType && <em className="res-dining-tag">{reservation.diningType.names[language]}</em>}
           {reservation.notes && <em className="res-notes">{reservation.notes}</em>}
         </div>
         <div className="res-state">
@@ -258,8 +259,8 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
   const stamp = (iso: string) => new Intl.DateTimeFormat(LOCALES[language], { timeZone, dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
   const records = list?.reservations ?? [];
   const exportCsv = () => downloadCsv(`reservations_${filter.from}_${filter.to}.csv`, [
-    [t("resReference"), t("reportDate"), t("resTime"), t("resParty"), t("resTable"), t("resName"), t("resPhone"), t("resEmail"), t("resAccount"), t("resSource"), t("resStatusCol"), t("resNotes"), t("resCreatedAt")],
-    ...records.map((record) => [record.reference, record.date, record.time, record.party, record.table ?? "", record.name, record.phone, record.email, record.accountEmail ?? "", record.source, t(statusKey(record.status)), record.notes, record.createdAt])
+    [t("resReference"), t("reportDate"), t("resTime"), t("resParty"), t("resTable"), t("resName"), t("resPhone"), t("resEmail"), t("resAccount"), t("resSource"), t("resStatusCol"), t("resDiningCol"), t("resNotes"), t("resCreatedAt")],
+    ...records.map((record) => [record.reference, record.date, record.time, record.party, record.table ?? "", record.name, record.phone, record.email, record.accountEmail ?? "", record.source, t(statusKey(record.status)), record.diningType?.names[language] ?? "", record.notes, record.createdAt])
   ]);
 
   function print() {
@@ -313,6 +314,7 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
           <dt>{t("resEmail")}</dt><dd>{open.email || "—"}</dd>
           <dt>{t("resAccount")}</dt><dd>{open.accountEmail ?? "—"}{(open.guestNoShows ?? 0) > 0 ? ` · ${t("resNoShows", { n: open.guestNoShows ?? 0 })}` : ""}</dd>
           <dt>{t("resSource")}</dt><dd>{t(open.source === "online" ? "resOnline" : "resByStaff")}</dd>
+          <dt>{t("resDiningCol")}</dt><dd>{open.diningType?.names[language] ?? "—"}</dd>
           <dt>{t("resNotes")}</dt><dd>{open.notes || "—"}</dd>
           <dt>{t("resCreatedAt")}</dt><dd>{stamp(open.createdAt)}</dd>
           <dt>{t("resUpdatedAt")}</dt><dd>{stamp(open.updatedAt)}</dd>
@@ -384,7 +386,17 @@ function ReservationRules({ rules, onSave, notify, onImportTables }: { rules: Ap
   const hoursOk = draft.hours.every((period) => period.days.length && period.from < period.to);
   const tablesOk = draft.tables.every((entry) => /^[A-Z0-9][A-Z0-9-]{0,7}$/.test(entry.table) && entry.seats >= 1 && entry.seats <= 50)
     && new Set(draft.tables.map((entry) => entry.table)).size === draft.tables.length;
-  const valid = hoursOk && tablesOk;
+  const diningOk = draft.diningTypes.every((type) => Object.values(type.names).some((name) => name.trim()));
+  const valid = hoursOk && tablesOk && diningOk;
+  const setDining = (index: number, change: Partial<ApiReservationSettings["diningTypes"][number]>) =>
+    set("diningTypes", draft.diningTypes.map((item, at) => (at === index ? { ...item, ...change } : item)));
+  const moveDining = (index: number, by: number) => {
+    const next = [...draft.diningTypes];
+    const [moved] = next.splice(index, 1);
+    if (!moved) return;
+    next.splice(index + by, 0, moved);
+    set("diningTypes", next);
+  };
 
   return <details className="settings-card settings-section res-rules" open={!rules.enabled}>
     <summary><h2>{t("resSettings")}</h2><span className="settings-summary">{t(rules.enabled ? "orderingOn" : "orderingOff")}</span></summary>
@@ -462,6 +474,25 @@ function ReservationRules({ rules, onSave, notify, onImportTables }: { rules: Ap
       })}>{t("resImportTables")}</button>
     </div>
 
+    <p className="settings-label">{t("resDining")}</p>
+    <div className="res-dining" id="resDining">
+      {draft.diningTypes.map((type, index) => <div className="res-dining-row" key={type.id} data-dining={type.id}>
+        <label className="settings-switch" title={t("resDiningOn")}><input type="checkbox" checked={type.enabled} aria-label={t("resDiningOn")} onChange={(event) => setDining(index, { enabled: event.target.checked })} /></label>
+        {(["zh", "de", "en"] as const).map((code) => <input key={code} maxLength={24} value={type.names[code]} placeholder={{ zh: "中文", de: "Deutsch", en: "English" }[code]} aria-label={code}
+          onChange={(event) => setDining(index, { names: { ...type.names, [code]: event.target.value } })} />)}
+        <span className="res-dining-ctl">
+          <button type="button" className="ghost-action" aria-label={t("resDiningUp")} disabled={index === 0} onClick={() => moveDining(index, -1)}>↑</button>
+          <button type="button" className="ghost-action" aria-label={t("resDiningDown")} disabled={index === draft.diningTypes.length - 1} onClick={() => moveDining(index, 1)}>↓</button>
+          <button type="button" className="ghost-action danger" aria-label={t("resRemove")} onClick={() => set("diningTypes", draft.diningTypes.filter((_, at) => at !== index))}>×</button>
+        </span>
+      </div>)}
+    </div>
+    <div className="res-closed">
+      <button type="button" className="ghost-action" disabled={draft.diningTypes.length >= 12} onClick={() => set("diningTypes", [...draft.diningTypes, { id: `type-${Math.random().toString(36).slice(2, 8)}`, enabled: true, names: { zh: "", de: "", en: "" } }])}>+ {t("resDiningAdd")}</button>
+    </div>
+    <p className="settings-hint">{t("resDiningHint")}</p>
+    {draft.diningTypes.some((type) => Object.values(type.names).some((name) => !name.trim()) && Object.values(type.names).some((name) => name.trim())) && <p className="settings-warning" id="resDiningFallback">{t("resDiningFallback")}</p>}
+
     <label className="res-note-field"><span>{t("resNote")}</span><input maxLength={300} value={draft.note} placeholder={t("resNotePlaceholder")} onChange={(event) => set("note", event.target.value)} /></label>
 
     <p className="settings-label">{t("resLink")}</p>
@@ -472,6 +503,7 @@ function ReservationRules({ rules, onSave, notify, onImportTables }: { rules: Ap
 
     {!hoursOk && <p className="settings-warning" role="alert">{t("resRulesFixHours")}</p>}
     {!tablesOk && <p className="settings-warning" role="alert">{t("resRulesFixTables")}</p>}
+    {!diningOk && <p className="settings-warning" role="alert">{t("resDiningFix")}</p>}
     <button type="button" className="primary-action" id="resSaveRules" disabled={!valid} onClick={() => void onSave(draft)}>{t("resSaveSettings")}</button>
     </div>
   </details>;

@@ -84,7 +84,7 @@ export function withSettingDefaults(settings: Partial<ApiSettings>): ApiSettings
     membership: { ...MEMBERSHIP_DEFAULTS, tiers: [] },
     memberTiers: { ...MEMBER_TIERS_DEFAULTS, tiers: [] },
     birthdayPerk: { ...BIRTHDAY_PERK_DEFAULTS },
-    reservations: { ...RESERVATION_DEFAULTS, hours: RESERVATION_DEFAULTS.hours.map((range) => ({ ...range, days: [...range.days] })), closedDates: [], tables: [] },
+    reservations: { ...RESERVATION_DEFAULTS, hours: RESERVATION_DEFAULTS.hours.map((range) => ({ ...range, days: [...range.days] })), closedDates: [], tables: [], diningTypes: RESERVATION_DEFAULTS.diningTypes.map((type) => ({ ...type, names: { ...type.names } })) },
     delivery: { lieferando: { ...DELIVERY_PLATFORM_DEFAULTS }, foodora: { ...DELIVERY_PLATFORM_DEFAULTS } },
     announcement: { enabled: false, title: {}, body: {}, schedule: null },
     ...Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined))
@@ -110,7 +110,13 @@ export const RESERVATION_DEFAULTS: ApiReservationSettings = {
   intervalMinutes: 30, durationMinutes: 120, capacity: 40, maxParty: 8, leadMinutes: 60, daysAhead: 60, autoConfirm: true, closedDates: [], note: "", tables: [],
   maxActivePerGuest: 2, maxPerDayPerGuest: 1, noShowLimit: 2,
   minPoints: 0, welcomePoints: 0, signupPoints: 20, bookingPoints: 5, noShowPoints: 5, noShowAfterMinutes: 30,
-  holdBeforeMinutes: 30, releaseAfterMinutes: 10
+  holdBeforeMinutes: 30, releaseAfterMinutes: 10,
+  diningTypes: [
+    { id: "a-la-carte", enabled: false, names: { zh: "点餐", de: "À la carte", en: "À la carte" } },
+    { id: "hotpot", enabled: false, names: { zh: "火锅", de: "Hot Pot", en: "Hot pot" } },
+    { id: "buffet", enabled: false, names: { zh: "自助餐", de: "Buffet", en: "Buffet" } },
+    { id: "bbq", enabled: false, names: { zh: "烧烤", de: "BBQ", en: "BBQ" } }
+  ]
 };
 
 /** shared/delivery.mjs, DELIVERY_SETTING_DEFAULTS (the same for each platform). */

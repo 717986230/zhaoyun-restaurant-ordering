@@ -69,3 +69,23 @@ test("a booking's status only moves along the allowed steps: a finished visit st
   assert.equal(normalizeReservationUpdate({ status: "completed" }, row("no_show")).status, "completed", "a no-show set right: the guest came after all");
   assert.throws(() => normalizeReservationUpdate({ status: "seated" }, row("cancelled")), { code: "BAD_TRANSITION" });
 });
+
+test("dining types: ids, names and the guest's pick are checked", async () => {
+  const { normalizeDiningTypes, resolveDiningType, RESERVATION_DEFAULTS, normalizeReservationSettings } = await import("../../shared/reservations.mjs");
+  assert.ok(RESERVATION_DEFAULTS.diningTypes.every((type) => type.enabled === false), "shipped off");
+  assert.deepEqual(normalizeReservationSettings({ ...RESERVATION_DEFAULTS, enabled: true }).diningTypes.map((type) => type.id), ["a-la-carte", "hotpot", "buffet", "bbq"]);
+  const type = (id, extra = {}) => ({ id, enabled: true, names: { zh: "火锅", de: "", en: "" }, ...extra });
+  assert.deepEqual(normalizeDiningTypes([type("hotpot")])[0].names, { zh: "火锅", de: "火锅", en: "火锅" });
+  assert.throws(() => normalizeDiningTypes([type("Hot Pot")]), /id/);
+  assert.throws(() => normalizeDiningTypes([type("a"), type("a")]), /twice/);
+  assert.throws(() => normalizeDiningTypes([type("a", { names: { zh: "", de: " ", en: "" } })]), /name/);
+  assert.throws(() => normalizeDiningTypes([type("a", { names: { zh: "x".repeat(25) } })]), /24/);
+  assert.throws(() => normalizeDiningTypes(Array.from({ length: 13 }, (_, i) => type(`t${i}`))), /At most/);
+  const rules = { diningTypes: normalizeDiningTypes([type("hotpot"), type("bbq", { enabled: false })]) };
+  assert.equal(resolveDiningType(rules, "hotpot").id, "hotpot");
+  assert.throws(() => resolveDiningType(rules, "bbq"), /not offered/);
+  assert.throws(() => resolveDiningType(rules, "", { required: true }), /choose/, "a guest must pick while one is on offer");
+  assert.equal(resolveDiningType(rules, ""), null, "staff may leave it out");
+  assert.equal(resolveDiningType({ diningTypes: [] }, "", { required: true }), null, "nothing on offer, nothing to pick");
+  assert.deepEqual(bookingView({ ...RESERVATION_DEFAULTS, diningTypes: rules.diningTypes }, { timeZone: "Europe/Vienna", restaurantName: "x" }).diningTypes.map((entry) => entry.id), ["hotpot"], "the guest sees only enabled types");
+});

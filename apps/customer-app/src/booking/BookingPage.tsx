@@ -57,7 +57,7 @@ function linkFor(held: Held): string {
 function refusal(language: BookingLanguage, error: unknown, info: ApiBookingInfo | null = null): string {
   if (error instanceof ApiError) {
     if (error.status === 429 && error.code !== "NO_SHOW_BLOCKED" && error.code !== "CODE_TOO_SOON" && error.code !== "TOO_MANY_CODES") return bookingError(language, "RATE");
-    const known: BookingErrorKey[] = ["SLOT_FULL", "SLOT_UNAVAILABLE", "PARTY_TOO_LARGE", "RESERVATIONS_OFF", "INVALID", "TABLE_TAKEN", "TABLE_REQUIRED", "TABLE_TOO_SMALL", "SIGN_IN_REQUIRED", "NO_SHOW_BLOCKED", "DAY_LIMIT", "TOO_MANY_BOOKINGS",
+    const known: BookingErrorKey[] = ["SLOT_FULL", "SLOT_UNAVAILABLE", "PARTY_TOO_LARGE", "RESERVATIONS_OFF", "INVALID", "TABLE_TAKEN", "TABLE_REQUIRED", "DINING_REQUIRED", "DINING_UNAVAILABLE", "TABLE_TOO_SMALL", "SIGN_IN_REQUIRED", "NO_SHOW_BLOCKED", "DAY_LIMIT", "TOO_MANY_BOOKINGS",
       "EMAIL_UNVERIFIED", "BAD_PHONE", "NOT_MOBILE", "WRONG_CODE", "CODE_EXPIRED", "CODE_TOO_SOON", "TOO_MANY_CODES", "MAIL_FAILED", "NOT_ENOUGH_POINTS", "CONTACT_REQUIRED", "BAD_LOGIN"];
     const limit = error.code === "DAY_LIMIT" ? info?.maxPerDayPerGuest : info?.maxActivePerGuest;
     const details = (error.details ?? {}) as { attemptsLeft?: number; retryAfter?: number; minPoints?: number; points?: number };
@@ -218,9 +218,6 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   return <Sheet id="bookingModal" className="bk-modal" title={booking ? b(language, "myBooking") : b(language, "title")} closeLabel={b(language, "close")} onClose={onClose}>
   <div className="bk-page">
     {info?.restaurantName ? <p className="bk-restaurant">{info.restaurantName}</p> : null}
-    {standalone && languages.length > 1 && <div className="sheet-mode-row">
-      <div className="bk-languages" role="group" aria-label="Language">{languages.map((code) => <button key={code} type="button" className={language === code ? "active" : ""} onClick={() => setLanguage(code)}>{code.toUpperCase()}</button>)}</div>
-    </div>}
     {notFound && !booking ? <section className="bk-card bk-message" id="bookingNotFound">
       <p>{b(language, "notFound")}</p>
       <button type="button" className="bk-secondary" onClick={startOver}>{b(language, "another")}</button>
@@ -373,7 +370,7 @@ function MyBookings({ language, bookings, info, onChange }: { language: BookingL
     <ul className="bk-mine">{bookings.map((booking) => <li key={booking.id} data-reference={booking.reference} data-status={booking.status}>
       <span>
         <strong>{formatDay(language, booking.date)} · {booking.time}</strong>
-        <small>{[b(language, "partyOf", { n: booking.party }), booking.table ? b(language, "tableName", { table: booking.table }) : "", booking.reference, booking.status === "cancelled" ? b(language, "cancelled") : b(language, booking.status)].filter(Boolean).join(" · ")}</small>
+        <small>{[b(language, "partyOf", { n: booking.party }), booking.diningType?.names[language] ?? "", booking.table ? b(language, "tableName", { table: booking.table }) : "", booking.reference, booking.status === "cancelled" ? b(language, "cancelled") : b(language, booking.status)].filter(Boolean).join(" · ")}</small>
       </span>
       {booking.cancellable ? <button type="button" className="bk-danger" onClick={() => void cancel(booking)}>{b(language, "cancel")}</button> : null}
     </li>)}</ul>
@@ -721,6 +718,10 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   // Booking is for members: short of the points it takes, the page shows how to get them (MemberCard) and the button waits.
   const short = Boolean(customer && shortOfPoints(info, customer));
   const [notes, setNotes] = useState("");
+  // What the booking is for: a pick from the owner's list, required while any is on offer.
+  const [goneDining, setGoneDining] = useState<string[]>([]);
+  const diningTypes = (info.diningTypes ?? []).filter((type) => !goneDining.includes(type.id));
+  const [dining, setDining] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The step to bring up the screen once it is there.
@@ -779,6 +780,11 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (diningTypes.length && !diningTypes.some((type) => type.id === dining)) {
+      setError(b(language, "pickDining"));
+      setBringUp("bookingDining");
+      return;
+    }
     if (!time) {
       setError(b(language, "pickTime"));
       setBringUp("bookingTimes");
@@ -805,7 +811,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       // The account's email goes with it, for the floor: the guest is not asked for it again.
       // A mobile number or an email: either reaches the guest. With a number, the account's email goes along for the floor.
       const email = byEmail ? contact : customer?.phone ? undefined : customer?.email;
-      const { reservation, token } = await api.book({ date, time, party, name, ...(byEmail ? {} : { phone: contact }), ...(email ? { email } : {}), ...(notes ? { notes } : {}), ...(seatSelection ? { table } : {}), language });
+      const { reservation, token } = await api.book({ date, time, party, name, ...(byEmail ? {} : { phone: contact }), ...(email ? { email } : {}), ...(notes ? { notes } : {}), ...(seatSelection ? { table } : {}), ...(diningTypes.length ? { diningType: dining } : {}), language });
       rememberContact(name.trim(), contact);
       onBooked(reservation, token);
     } catch (failure) {
@@ -813,6 +819,8 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       // The time or the table may have just gone: show what is left.
       if (failure instanceof ApiError && failure.code === "SLOT_FULL") void loadSlots();
       if (failure instanceof ApiError && failure.code === "TABLE_TAKEN") void loadTables();
+      // The owner switched the pick off meanwhile: drop it from the row and ask again.
+      if (failure instanceof ApiError && failure.code === "DINING_UNAVAILABLE") { setGoneDining((gone) => [...gone, dining]); setDining(""); }
     } finally {
       setBusy(false);
     }
@@ -845,6 +853,12 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       {[2, 4, 6, 8].filter((n) => n <= info.maxParty).length > 0 && <div className="bk-party-presets" role="group" aria-label={b(language, "party")}>
         {[2, 4, 6, 8].filter((n) => n <= info.maxParty).map((n) => <button key={n} type="button" className={party === n ? "active" : ""} aria-pressed={party === n}
           onClick={() => { setParty(n); setPartyText(String(n)); }}>{b(language, "partyOf", { n })}</button>)}
+      </div>}
+      {diningTypes.length > 0 && <div id="bookingDining">
+        <div className="bk-dining" role="radiogroup" aria-label={b(language, "dining")}>
+        {diningTypes.map((type) => <button key={type.id} type="button" role="radio" aria-checked={dining === type.id} data-dining={type.id}
+          className={dining === type.id ? "active" : ""} onClick={() => { setDining(type.id); setError(""); }}>{type.names[language]}</button>)}
+        </div>
       </div>}
       {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst"><button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
@@ -914,7 +928,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
         <label className="bk-field"><span>{b(language, "notes")}</span><textarea id="bookingNotes" maxLength={500} rows={2} placeholder={b(language, "notesHint")} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
         {info.note ? <p className="bk-note">{info.note}</p> : null}
         {error ? <p className="bk-error" role="alert" id="bookingError">{error}</p> : null}
-        {!short && time ? <p className="bk-submit-summary" id="bookingSummaryLine">{`${formatDay(language, date)} · ${time} · ${b(language, "partyOf", { n: party })}${table ? ` · ${b(language, "tableName", { table })}` : ""}${info.bookingPoints ? ` · ${b(language, "bookingCost", { n: info.bookingPoints })}` : ""}`}</p> : null}
+        {!short && time ? <p className="bk-submit-summary" id="bookingSummaryLine">{`${formatDay(language, date)} · ${time} · ${b(language, "partyOf", { n: party })}${diningTypes.find((type) => type.id === dining) ? ` · ${diningTypes.find((type) => type.id === dining)!.names[language]}` : ""}${table ? ` · ${b(language, "tableName", { table })}` : ""}${info.bookingPoints ? ` · ${b(language, "bookingCost", { n: info.bookingPoints })}` : ""}`}</p> : null}
         {/* Short of the points it takes, the button stays, greyed, and says how many are missing (the card above says how to get them). */}
         <button type="submit" className="bk-primary" id="bookingSubmit" disabled={busy || short}>
           {short ? b(language, "needPoints", { missing: Math.max(0, (info.minPoints ?? 0) - (customer?.points ?? 0)) }) : busy ? b(language, "submitting") : b(language, "submit")}
@@ -1094,6 +1108,7 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
     <dl className="bk-summary">
       <div><dt>{b(language, "reference")}</dt><dd id="bookingReference">{booking.reference}</dd></div>
       <div><dt>{b(language, "party")}</dt><dd>{b(language, "partyOf", { n: booking.party })}</dd></div>
+      {booking.diningType ? <div><dt>{b(language, "dining")}</dt><dd id="bookingDiningType">{booking.diningType.names[language]}</dd></div> : null}
       {booking.table ? <div><dt>{b(language, "yourTable")}</dt><dd id="bookingTable">{b(language, "tableName", { table: booking.table })}</dd></div> : null}
       <div><dt>{b(language, "name")}</dt><dd>{booking.name}</dd></div>
       {booking.notes ? <div><dt>{b(language, "notes")}</dt><dd>{booking.notes}</dd></div> : null}

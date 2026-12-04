@@ -748,6 +748,15 @@ export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, 
       sent_at TEXT NOT NULL
     );
 
+    -- What a booking was made for (点餐 / 火锅 …), kept as the guest saw it so a
+    -- renamed or removed type leaves old bookings readable. A table, not a
+    -- column: see migrations/0123_reservation_dining.sql.
+    CREATE TABLE IF NOT EXISTS reservation_dining (
+      reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      snapshot TEXT NOT NULL
+    );
+
     -- Walk-in waitlist (shared/waitlist.mjs, shared/waitlist-store.mjs): parties
     -- taken at the door when full, in arrival order; notified, then seated or
     -- gone. See migrations/0070_waitlist.sql.
@@ -1124,7 +1133,7 @@ function migrateToMultiTenant(db, schemaSql) {
       "order_item_voids", "staff_settlements", "journal", "service_requests",
       "audit_log", "restaurant_tables", "printer_profiles", "print_jobs",
       "print_bridges", "printer_status", "discovered_printers", "reservations",
-      "reservation_reminders", "waitlist", "delivery_orders", "product_stock",
+      "reservation_reminders", "reservation_dining", "waitlist", "delivery_orders", "product_stock",
       "vouchers", "email_codes", "customer_verified_emails", "mail_outbox",
       "drawer_sessions", "drawer_movements", "customers", "customer_sessions",
       "customer_favorites", "points_ledger", "guest_orders", "table_sessions",

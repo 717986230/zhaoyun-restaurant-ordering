@@ -218,7 +218,7 @@ function TodayBookings({ pos, bookings, onDone, onSeat }: { pos: Pos; bookings: 
     <h2>{t("bookings", { count: waiting.length, guests })}</h2>
     <ul>{ordered.map((booking) => <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
       <button type="button" className="pos-booking-main" aria-expanded={open === booking.id} onClick={() => setOpen(open === booking.id ? null : booking.id)}>
-        <span className="pos-booking-line"><b>{booking.time}</b> · {booking.name} · <span className="pos-nowrap">{booking.party} 👤</span>{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
+        <span className="pos-booking-line"><b>{booking.time}</b> · {booking.name} · <span className="pos-nowrap">{booking.party} 👤</span>{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}{booking.diningType ? ` · ${booking.diningType.names[pos.language as "zh" | "de" | "en"] ?? booking.diningType.names.zh}` : ""}
           {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}</span>
         {booking.notes && open !== booking.id && <small className="pos-booking-note">📝 {booking.notes}</small>}
         {open === booking.id && <small className="pos-booking-detail">

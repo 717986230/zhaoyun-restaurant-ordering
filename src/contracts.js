@@ -250,8 +250,18 @@ export const SettingsBody = Type.Object({
     tables: Type.Optional(Type.Array(Type.Object({ table: Type.String({ minLength: 1, maxLength: 8 }), seats: Type.Number() }), { maxItems: 200 })),
     maxActivePerGuest: Type.Optional(Type.Number()),
     maxPerDayPerGuest: Type.Optional(Type.Number()),
-    noShowLimit: Type.Optional(Type.Number())
-  }, { maxProperties: 20 })),
+    noShowLimit: Type.Optional(Type.Number()),
+    // What a booking may be for; shared/reservations.mjs checks the ids and names.
+    diningTypes: Type.Optional(Type.Array(Type.Object({
+      id: Type.String({ minLength: 1, maxLength: 24 }),
+      enabled: Type.Boolean(),
+      names: Type.Object({
+        zh: Type.Optional(Type.String({ maxLength: 24 })),
+        de: Type.Optional(Type.String({ maxLength: 24 })),
+        en: Type.Optional(Type.String({ maxLength: 24 }))
+      }, { additionalProperties: false })
+    }, { additionalProperties: false }), { maxItems: 12 }))
+  }, { maxProperties: 40 })),
   // The delivery platforms, one switch board each (shared/delivery.mjs checks the rest).
   delivery: Type.Optional(Type.Object({
     lieferando: Type.Optional(DeliveryPlatformSettings),
@@ -604,7 +614,9 @@ export const ReservationBody = Type.Object({
   // A mobile number or an email (ReservationFields), either will do: shared/reservations.mjs checks one is there.
   language: Type.Optional(Type.Union([Type.Literal("zh"), Type.Literal("en"), Type.Literal("de")])),
   // The guest's own table, where the restaurant lets guests pick one.
-  table: Type.Optional(Type.String({ maxLength: 8 }))
+  table: Type.Optional(Type.String({ maxLength: 8 })),
+  // One of the owner's dining types (required of a guest while any is on offer; shared/reservations.mjs).
+  diningType: Type.Optional(Type.String({ maxLength: 24 }))
 }, { additionalProperties: false });
 /** A guest looking a booking up again by its number and the way they can be reached. */
 export const ReservationLookupBody = Type.Object({

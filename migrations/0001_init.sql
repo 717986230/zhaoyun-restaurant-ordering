@@ -547,6 +547,11 @@ CREATE TABLE reservation_reminders (
       tenant_id TEXT NOT NULL DEFAULT 't_default' REFERENCES tenants(id),
       sent_at TEXT NOT NULL
     );
+CREATE TABLE reservation_dining (
+      reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      snapshot TEXT NOT NULL
+    );
 CREATE TABLE waitlist (
       id TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL DEFAULT 't_default' REFERENCES tenants(id),
