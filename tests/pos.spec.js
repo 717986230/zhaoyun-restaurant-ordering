@@ -695,8 +695,13 @@ test("scanning a member's QR token at the bill fills in their level's discount, 
   await page.locator("#posScanReference").fill(code);
   await page.locator("#posScanReference").press("Enter");
   await expect(page.getByLabel("折扣 %")).toHaveValue("15");
+  // Only the discount: their stored value is not drawn until the cashier taps for it.
+  await expect(page.locator(".pos-member-strip")).toContainText("Scan Gast");
+  await expect(page.locator(".pos-payments li")).toHaveCount(0);
+  await page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ }).click();
   await expect(page.locator(".pos-payments li")).toHaveCount(1);
-  // Scanned again: still one stored-value payment, not two.
+  // The tap is gone once used; scanned again, still one stored-value payment.
+  await expect(page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ })).toHaveCount(0);
   await page.getByRole("button", { name: /扫会员码/ }).click();
   await page.locator("#posScanReference").fill(code);
   await page.locator("#posScanReference").press("Enter");
