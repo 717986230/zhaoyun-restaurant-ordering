@@ -80,6 +80,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const [scanningMember, setScanningMember] = useState(false);
   /** The member scanned or looked up at this bill: their name and balance show, with a tap to pay from it. */
   const [attached, setAttached] = useState<ApiCustomer | null>(null);
+  /** The payment row just added from the balance, lit for a moment so the tap visibly did something. */
+  const [justAdded, setJustAdded] = useState<number | null>(null);
   const [showDiscounts, setShowDiscounts] = useState(false);
   const [showSplit, setShowSplit] = useState(false);
   // AA 均分: how many people share this bill equally.
@@ -360,6 +362,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
       memberName: member.name || memberLogin,
       memberTierLevel: member.membership?.tierLevel ?? 0
     }]);
+    setJustAdded(payments.length);
+    window.setTimeout(() => setJustAdded(null), 1600);
   }
 
   async function scanMemberCode(code: Scanned) {
@@ -509,12 +513,12 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <button type="button" disabled={!totalCents} onClick={() => splitEvenly(splitN)}>{t("splitDo", { n: splitN })}</button>
       </div>}
       {attached && <div className="pos-member-strip" role="status">
-        <span><b>{attached.name || attached.phone || attached.email}</b>{attached.membership?.discountPercent ? ` · ${attached.membership.discountPercent}%` : ""} · {t("balance", { amount: money(attached.balanceCents ?? 0) })}</span>
+        <span><b>{attached.name || attached.phone || attached.email}</b>{attached.membership?.discountPercent ? ` · ${t("memberDiscountLabel", { percent: attached.membership.discountPercent })}` : ""} · {t("balance", { amount: money(attached.balanceCents ?? 0) })}</span>
         {(attached.balanceCents ?? 0) > 0 && remaining > 0 && !payments.some((entry) => entry.type === "balance" && entry.memberId === attached.id)
           && <button type="button" onClick={() => payFromBalance(attached)}>{t("payFromBalance", { amount: money(Math.min(remaining, attached.balanceCents ?? 0)) })}</button>}
         <button type="button" className="pos-quiet" aria-label={t("close")} onClick={() => setAttached(null)}>×</button>
       </div>}
-      <ul className="pos-payments">{payments.map((payment, index) => <li key={index}>
+      <ul className="pos-payments">{payments.map((payment, index) => <li key={index} className={index === justAdded ? "pos-pay-new" : undefined}>
         <b>{t(PAY_KEYS[payment.type])}</b>
         <label><span>{t("amount")}</span><input inputMode="decimal" value={payment.amount} onChange={(event) => edit(index, { amount: event.target.value })} /></label>
         {payment.type === "cash" && <label><span>{t("tendered")}</span><input inputMode="decimal" placeholder={toAmount(toCents(payment.amount) + toCents(payment.tip))} value={payment.tendered} onChange={(event) => edit(index, { tendered: event.target.value })} />
