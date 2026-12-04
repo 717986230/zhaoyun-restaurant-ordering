@@ -1455,3 +1455,5 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-tasks .pos-bookings .pos-booking-actions > button, .pos-tasks .pos-bookings .pos-booking-actions > a { min-height: 36px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
 .pos-tasks .pos-bookings li[data-status="seated"] .pos-booking-main { color: var(--p-muted); }
 .pos-tasks .pos-bookings ul, .pos-tasks .pos-calls ul { grid-template-columns: minmax(0, 1fr); }
+.pos-tasks .pos-bookings .pos-nowrap { display: inline; white-space: nowrap; }
+.pos-tasks .pos-calls .pos-call-line { display: block; }

@@ -144,7 +144,7 @@ function ServiceCalls({ pos, requests, onDone, onOpen }: { pos: Pos; requests: A
     <ul>{groups.map((group) => {
       const labels = [...new Set(group.items.map((req) => (CALL_KEYS[req.type] ? t(CALL_KEYS[req.type]!) : req.type)))].join("、");
       return <li key={group.table} data-call={group.oldest.id} className={group.urgent ? "urgent" : ""}>
-        <span><b><button type="button" className="pos-task-table" onClick={() => onOpen(group.table)}>{t("table", { table: group.table })}</button></b> · {labels}<small>{t("minutesAgo", { n: group.wait })}{group.claimed ? ` · ${t("callClaimed")}` : ""}</small></span>
+        <span><span className="pos-call-line"><b><button type="button" className="pos-task-table" onClick={() => onOpen(group.table)}>{t("table", { table: group.table })}</button></b> · {labels}</span><small>{t("minutesAgo", { n: group.wait })}{group.claimed ? ` · ${t("callClaimed")}` : ""}</small></span>
         <div className="pos-calls-actions">
           {!group.claimed && <button type="button" className="secondary" onClick={() => void claim(group.items)}>{t("callClaim")}</button>}
           <button type="button" onClick={() => void done(group.items)}>{t("callDone")}</button>
@@ -218,7 +218,7 @@ function TodayBookings({ pos, bookings, onDone, onSeat }: { pos: Pos; bookings: 
     <h2>{t("bookings", { count: waiting.length, guests })}</h2>
     <ul>{ordered.map((booking) => <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
       <button type="button" className="pos-booking-main" aria-expanded={open === booking.id} onClick={() => setOpen(open === booking.id ? null : booking.id)}>
-        <span className="pos-booking-line"><b>{booking.time}</b> · {booking.name} · {booking.party} 👤{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
+        <span className="pos-booking-line"><b>{booking.time}</b> · {booking.name} · <span className="pos-nowrap">{booking.party} 👤</span>{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
           {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}</span>
         {booking.notes && open !== booking.id && <small className="pos-booking-note">📝 {booking.notes}</small>}
         {open === booking.id && <small className="pos-booking-detail">
