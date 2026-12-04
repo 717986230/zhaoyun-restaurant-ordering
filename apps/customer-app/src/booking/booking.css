@@ -1070,6 +1070,14 @@ html.bk-root body {
   border-radius: 14px;
   background: var(--light-panel);
 }
+.bk-member-code-wait {
+  min-height: 220px;
+  align-content: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
 .bk-member-code img {
   width: min(220px, 70%);
   height: auto;

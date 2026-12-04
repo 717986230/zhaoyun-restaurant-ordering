@@ -301,12 +301,17 @@ function AccountPanel({ language, info, customer, onRefreshed, onSignOut }: {
 /** The guest's member code (a short-lived ZYMT: token), shown on a tap, for the waiter to scan when they pay. */
 function MemberCode({ language, customer, id }: { language: BookingLanguage; customer: ApiCustomer; id: string }) {
   const [shown, setShown] = useState(false);
-  const qr = useMemberCodeQr(api, shown);
+  const { qr, status, retry } = useMemberCodeQr(api, shown);
   return <>
     <button type="button" className="bk-pill" id={`${id}Toggle`} aria-expanded={shown} onClick={() => setShown((value) => !value)}>
       <QrIcon />{b(language, shown ? "hideMemberCode" : "showMemberCode")}
     </button>
     {shown && qr ? <span className="bk-member-code"><img id={id} src={qr} alt={b(language, "memberQrAlt")} width="220" height="220" /></span> : null}
+    {shown && !qr ? <span className="bk-member-code bk-member-code-wait" role="status">
+      {status === "failed"
+        ? <><span>{b(language, "memberCodeFailed")}</span><button type="button" className="bk-text-button" onClick={retry}>{b(language, "memberCodeRetry")}</button></>
+        : <span>{b(language, "memberCodeLoading")}</span>}
+    </span> : null}
   </>;
 }
 

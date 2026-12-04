@@ -695,5 +695,12 @@ test("scanning a member's QR token at the bill fills in their level's discount, 
   await page.locator("#posScanReference").fill(code);
   await page.locator("#posScanReference").press("Enter");
   await expect(page.getByLabel("折扣 %")).toHaveValue("15");
+  await expect(page.locator(".pos-payments li")).toHaveCount(1);
+  // Scanned again: still one stored-value payment, not two.
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.locator(".pos-toast")).toContainText("Scan Gast");
+  await expect(page.locator(".pos-payments li")).toHaveCount(1);
   await admin(request, "put", "/api/admin/settings", { memberTiers: { enabled: false, tiers: [] } });
 });

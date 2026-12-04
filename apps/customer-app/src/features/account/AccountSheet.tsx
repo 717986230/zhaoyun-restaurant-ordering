@@ -337,7 +337,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   }
 
   const [showQr, setShowQr] = useState(false);
-  const qrSrc = useMemberCodeQr(restaurantApi, showQr);
+  const { qr: qrSrc, status: qrStatus, retry: retryQr } = useMemberCodeQr(restaurantApi, showQr);
 
   const tierLevel = customer.membership?.tierLevel ?? 0;
   const visual = memberTierVisual(tierLevel);
@@ -391,6 +391,11 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       {showQr && qrSrc && <div className="member-qr-box">
         <div className="member-qr-tile"><img src={qrSrc} alt={g(language, "memberQrAlt")} width="132" height="132" /></div>
         {customer.name && <div className="member-qr-info"><strong>{customer.name}</strong></div>}
+      </div>}
+      {showQr && !qrSrc && <div className="member-qr-box member-qr-wait" role="status">
+        {qrStatus === "failed"
+          ? <><span>{g(language, "memberCodeFailed")}</span><button type="button" className="secondary" onClick={retryQr}>{g(language, "memberCodeRetry")}</button></>
+          : <span>{g(language, "memberCodeLoading")}</span>}
       </div>}
     </div>
     {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusKind === "verify" ? "signupBonusVerified" : account.bonusKind === "later" ? "signupBonusLater" : "signupBonusGot", { n: account.signupBonus })}</p>}

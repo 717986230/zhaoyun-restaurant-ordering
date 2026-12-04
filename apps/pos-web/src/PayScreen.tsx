@@ -340,6 +340,11 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
       const adjustedTotal = totalFor(Math.max(discount, memberDiscount));
       if (memberDiscount > 0) setDiscount((current) => Math.max(current, memberDiscount));
       const balanceCents = member.balanceCents ?? 0;
+      // Scanned again: the discount is refreshed, but their balance is not drawn a second time.
+      if (payments.some((entry) => entry.type === "balance" && entry.memberId === member.id)) {
+        pos.notify(`${memberName} · ${t("balance", { amount: money(balanceCents) })}`);
+        return;
+      }
       const covered = payments.reduce((sum, entry) => sum + toCents(entry.amount), 0);
       const due = Math.max(0, adjustedTotal - covered);
       if (balanceCents > 0 && due > 0) {
