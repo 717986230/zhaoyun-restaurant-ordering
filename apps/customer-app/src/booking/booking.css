@@ -1795,3 +1795,4 @@ html.bk-root body {
   width: 20px;
   height: 20px;
 }
+#bookingVerify > .bk-muted { overflow-wrap: anywhere; }
