@@ -705,8 +705,17 @@ test("scanning a member's QR token at the bill fills in their level's discount, 
   await page.locator("#posScanReference").fill(code);
   await page.locator("#posScanReference").press("Enter");
   await expect(page.getByLabel("折扣 %")).toHaveValue("15");
+  // Only the discount: their stored value is not drawn until the cashier taps for it.
+  await expect(page.locator(".pos-member-strip")).toContainText("Scan Gast");
+  await expect(page.locator(".pos-payments li")).toHaveCount(0);
+  await expect(page.locator(".pos-member-strip")).toContainText("会员折扣 15%");
+  await page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ }).click();
   await expect(page.locator(".pos-payments li")).toHaveCount(1);
-  // Scanned again: still one stored-value payment, not two.
+  // Less balance (10.00) than due (10.62): all of the balance, no more.
+  await expect(page.locator(".pos-payments li").first().getByLabel("金额")).toHaveValue("10.00");
+  await expect(page.locator(".pos-payments li.pos-pay-new")).toHaveCount(1);
+  // The tap is gone once used; scanned again, still one stored-value payment.
+  await expect(page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ })).toHaveCount(0);
   await page.getByRole("button", { name: /扫会员码/ }).click();
   await page.locator("#posScanReference").fill(code);
   await page.locator("#posScanReference").press("Enter");
@@ -719,5 +728,35 @@ test("scanning a member's QR token at the bill fills in their level's discount, 
   await page.locator("#posScanReference").press("Enter");
   await expect(page.locator(".pos-toast")).toContainText("Scan Gast");
   await expect(page.getByLabel("折扣 %")).toHaveValue("30");
+  await admin(request, "put", "/api/admin/settings", { memberTiers: { enabled: false, tiers: [] } });
+});
+
+test("with more balance than is due, the stored-value tap covers exactly what is due and no more", async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.name !== PROJECT, "one server, one project");
+  const [dish] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
+  expect((await admin(request, "put", "/api/admin/settings", { customerAccounts: true, memberTiers: { enabled: true, tiers: [{ name: "Silber", thresholdCents: 100, discountPercent: 15 }] } })).ok()).toBe(true);
+  const registered = await request.post(`${API}/api/customer/register`, { data: { email: "+43 660 5550102", name: "Maximilian-Alexander Hochwohlgeboren-Mu", password: "scan-member-2" } });
+  expect(registered.status()).toBe(201);
+  const member = (await registered.json()).customer;
+  expect((await admin(request, "post", `/api/admin/customers/${member.id}/balance`, { amount: 50, note: "tier" })).ok()).toBe(true);
+  const { token } = await (await request.post(`${API}/api/customer/sign-in`, { data: { email: "+43 660 5550102", password: "scan-member-2" } })).json();
+  const { code } = await (await request.post(`${API}/api/customer/member-code`, { headers: { "x-customer-token": token }, data: {} })).json();
+
+  await pairAndSignIn(page, "Tablet balance", "Li", "1234");
+  await page.getByLabel("打开桌号").fill("10");
+  await page.getByRole("button", { name: "打开", exact: true }).click();
+  await page.locator(`.pos-dishes button[data-sku="${dish.sku}"]`).click();
+  await confirmOptions(page);
+  await page.getByRole("button", { name: "送厨" }).click();
+  await expect(page.locator(".pos-lines.sent li")).toHaveCount(1);
+  await page.getByRole("button", { name: "结账" }).click();
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.getByLabel("折扣 %")).toHaveValue("15");
+  const due = Math.round(dish.price * 100) - Math.round(Math.round(dish.price * 100) * 0.15);
+  await page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ }).click();
+  await expect(page.locator(".pos-payments li").first().getByLabel("金额")).toHaveValue((due / 100).toFixed(2));
+  await expect(page.locator(".pos-member-strip").getByRole("button", { name: /用储值支付/ })).toHaveCount(0);
   await admin(request, "put", "/api/admin/settings", { memberTiers: { enabled: false, tiers: [] } });
 });

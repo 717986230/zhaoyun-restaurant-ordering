@@ -78,6 +78,10 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const [sepa, setSepa] = useState<ApiSepaPayment | null>(null);
   const [showSepa, setShowSepa] = useState(false);
   const [scanningMember, setScanningMember] = useState(false);
+  /** The member scanned or looked up at this bill: their name and balance show, with a tap to pay from it. */
+  const [attached, setAttached] = useState<ApiCustomer | null>(null);
+  /** The payment row just added from the balance, lit for a moment so the tap visibly did something. */
+  const [justAdded, setJustAdded] = useState<number | null>(null);
   const [showDiscounts, setShowDiscounts] = useState(false);
   const [showSplit, setShowSplit] = useState(false);
   // AA 均分: how many people share this bill equally.
@@ -331,39 +335,35 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
     } catch (error) { pos.failed(error); }
   }
 
-  /** The member at the till: their level's discount filled in, their stored value offered against what is due. */
+  /** The member at the till: their level's discount is filled in; drawing on their stored value stays the cashier's tap. */
   function attachMember(member: ApiCustomer, login = "") {
-    {
-      const memberLogin = member.phone || member.email || login;
-      const memberName = member.name || memberLogin;
-      const memberDiscount = member.membership?.discountPercent ?? 0;
-      const adjustedTotal = totalFor(Math.max(discount, memberDiscount));
-      if (memberDiscount > 0) setDiscount((current) => Math.max(current, memberDiscount));
-      const balanceCents = member.balanceCents ?? 0;
-      // Scanned again: the discount is refreshed, but their balance is not drawn a second time.
-      if (payments.some((entry) => entry.type === "balance" && entry.memberId === member.id)) {
-        pos.notify(`${memberName} · ${t("balance", { amount: money(balanceCents) })}`);
-        return;
-      }
-      const covered = payments.reduce((sum, entry) => sum + toCents(entry.amount), 0);
-      const due = Math.max(0, adjustedTotal - covered);
-      if (balanceCents > 0 && due > 0) {
-        const take = Math.min(due, balanceCents);
-        setPayments((current) => [...current, {
-          type: "balance",
-          amount: toAmount(take),
-          tendered: "",
-          voucherCode: "",
-          balanceCents,
-          tip: "",
-          memberLogin,
-          memberId: member.id,
-          memberName,
-          memberTierLevel: member.membership?.tierLevel ?? 0
-        }]);
-      }
-      pos.notify(`${memberName} · ${t("balance", { amount: money(balanceCents) })}`);
-    }
+    const memberName = member.name || member.phone || member.email || login;
+    const memberDiscount = member.membership?.discountPercent ?? 0;
+    if (memberDiscount > 0) setDiscount((current) => Math.max(current, memberDiscount));
+    setAttached(member);
+    pos.notify(`${memberName} · ${t("balance", { amount: money(member.balanceCents ?? 0) })}`);
+  }
+
+  /** The cashier's tap: the scanned member's stored value against what is still due (never twice for one member). */
+  function payFromBalance(member: ApiCustomer) {
+    const balanceCents = member.balanceCents ?? 0;
+    const take = Math.min(remaining, balanceCents);
+    if (take <= 0 || payments.some((entry) => entry.type === "balance" && entry.memberId === member.id)) return;
+    const memberLogin = member.phone || member.email;
+    setPayments((current) => [...current, {
+      type: "balance",
+      amount: toAmount(take),
+      tendered: "",
+      voucherCode: "",
+      balanceCents,
+      tip: "",
+      memberLogin,
+      memberId: member.id,
+      memberName: member.name || memberLogin,
+      memberTierLevel: member.membership?.tierLevel ?? 0
+    }]);
+    setJustAdded(payments.length);
+    window.setTimeout(() => setJustAdded(null), 1600);
   }
 
   async function scanMemberCode(code: Scanned) {
@@ -512,7 +512,13 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <span>{t("splitPeople")}</span>
         <button type="button" disabled={!totalCents} onClick={() => splitEvenly(splitN)}>{t("splitDo", { n: splitN })}</button>
       </div>}
-      <ul className="pos-payments">{payments.map((payment, index) => <li key={index}>
+      {attached && <div className="pos-member-strip" role="status">
+        <span><b>{attached.name || attached.phone || attached.email}</b>{attached.membership?.discountPercent ? ` · ${t("memberDiscountLabel", { percent: attached.membership.discountPercent })}` : ""} · {t("balance", { amount: money(attached.balanceCents ?? 0) })}</span>
+        {(attached.balanceCents ?? 0) > 0 && remaining > 0 && !payments.some((entry) => entry.type === "balance" && entry.memberId === attached.id)
+          && <button type="button" onClick={() => payFromBalance(attached)}>{t("payFromBalance", { amount: money(Math.min(remaining, attached.balanceCents ?? 0)) })}</button>}
+        <button type="button" className="pos-quiet" aria-label={t("close")} onClick={() => setAttached(null)}>×</button>
+      </div>}
+      <ul className="pos-payments">{payments.map((payment, index) => <li key={index} className={index === justAdded ? "pos-pay-new" : undefined}>
         <b>{t(PAY_KEYS[payment.type])}</b>
         <label><span>{t("amount")}</span><input inputMode="decimal" value={payment.amount} onChange={(event) => edit(index, { amount: event.target.value })} /></label>
         {payment.type === "cash" && <label><span>{t("tendered")}</span><input inputMode="decimal" placeholder={toAmount(toCents(payment.amount) + toCents(payment.tip))} value={payment.tendered} onChange={(event) => edit(index, { tendered: event.target.value })} />
