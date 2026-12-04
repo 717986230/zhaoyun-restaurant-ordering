@@ -174,15 +174,15 @@ async function changeBooking(pos: Pos, booking: ApiReservation, command: Reserva
  */
 async function scanned(pos: Pos, code: Scanned, bookings: ApiReservation[], onDone: () => void, onNeedTable: (booking: ApiReservation) => void) {
   const { t } = pos;
-  if (code.kind === "member") {
+  if (code.kind === "member" || code.kind === "memberToken") {
     try {
-      const visit = await api.memberVisit(code.id);
+      const visit = code.kind === "member" ? await api.memberVisit(code.id) : await api.memberVisitByCode(code.code);
       const name = visit.customer.name || visit.customer.email;
       pos.notify(visit.granted
         ? t("memberWelcome", { name, points: visit.welcomePoints, total: visit.customer.points })
         : t("memberAlready", { name, total: visit.customer.points }));
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) pos.notify(t("memberUnknown"), "error");
+      if (error instanceof ApiError && error.status === 404) pos.notify(t(code.kind === "memberToken" ? "memberCodeExpired" : "memberUnknown"), "error");
       else pos.failed(error);
     }
     return;
@@ -443,7 +443,7 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
         <button type="submit">{t("open")}</button>
       </form>
       <button type="button" className="pos-topup-open" onClick={() => go({ name: "topup" })}>{t("topUp")}</button>
-      {pos.lastReceipt && <button type="button" onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
+      <button type="button" className="pos-records-open" onClick={() => go({ name: "records" })}>{t("records")}</button>
       <button type="button" className="pos-primary" onClick={() => void newTakeaway()}>{t("newTakeaway")}</button>
     </div>
     <div className="pos-floor-head">

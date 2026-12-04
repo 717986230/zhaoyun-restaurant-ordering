@@ -13,9 +13,12 @@ export function bookingReferenceFrom(text: string): string | null {
 }
 
 /** What a code read at the door is: a booking to check in, or a member's code ("ZYMEM:" and their account) for the first visit's points. */
-export type Scanned = { kind: "booking"; reference: string } | { kind: "member"; id: string };
+export type Scanned = { kind: "booking"; reference: string } | { kind: "member"; id: string } | { kind: "memberToken"; code: string };
 
 export function scannedFrom(text: string): Scanned | null {
+  // The member's current QR: a short-lived token, "ZYMT:" and 32 hex digits.
+  const token = /^ZYMT:([0-9a-f]{32})$/i.exec(text.trim());
+  if (token) return { kind: "memberToken", code: `ZYMT:${token[1]!.toLowerCase()}` };
   const member = /^ZYMEM:([A-Za-z0-9-]{8,64})$/.exec(text.trim());
   if (member) return { kind: "member", id: member[1]! };
   const reference = bookingReferenceFrom(text);
@@ -141,7 +144,7 @@ export function BookingScanner({ pos, bookings, mode = "booking", onFound, onMem
         : <div className="pos-scan-view"><video ref={video} muted playsInline /><i aria-hidden="true" /></div>}
       {!cameraFailed && <p className="pos-scan-note">{t(mode === "member" ? "scanMemberHint" : "scanHint")}</p>}
       <form className="pos-scan-manual" onSubmit={submit}>
-        <input id="posScanReference" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={mode === "member" ? "ZYMEM:..." : t("scanTypeReference")}
+        <input id="posScanReference" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={mode === "member" ? "ZYMT:..." : t("scanTypeReference")}
           autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={80} aria-label={mode === "member" ? t("scanMember") : t("scanTypeReference")} />
         <button type="submit" className="pos-primary" disabled={!manualReady}>{t(mode === "member" ? "memberScanUse" : "scanCheckIn")}</button>
       </form>

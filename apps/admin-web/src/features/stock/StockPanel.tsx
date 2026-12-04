@@ -104,7 +104,6 @@ export function StockPanel({ api, products, onRefresh, notify, failed, navLabels
   return <section id="stockPanel" className="admin-panel active"><div className="settings-page">
     <div className="list-head">
       <h1 className="settings-title">{t("invTitle")}</h1>
-      <p className="settings-hint">{t("invHint")}</p>
     </div>
 
     <div className="report-tiles">

@@ -1815,6 +1815,71 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal((await atTable(ramen)).json.code, "TABLE_NOT_OPEN", "closed by hand");
     }],
 
+    ["points follow what is paid after a discount: part from the balance, a 20% cut, and a storno takes the same back", async () => {
+      assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { signupPoints: 0 } } })).status, 200);
+      await call("PUT", "/api/admin/settings", { admin: true, body: {
+        customerAccounts: true,
+        guestOrdering: { ...OPEN_ORDERING, pickup: true, hours: [], maxOpenPickups: 5 },
+        membership: { enabled: true, tiers: [] },
+        loyalty: { enabled: true, pointsPerEuro: 2, eurosPerPoint: 1, rewards: [], maxRewardsPerOrder: 1 }
+      } });
+      const guest = (await call("POST", "/api/customer/register", { body: { email: "pay-points@example.com", password: "after-discount-1" } })).json;
+      const me = async () => (await call("GET", "/api/customer", { customerToken: guest.token })).json.customer;
+      const staff = { role: "staff" };
+      let n = 0;
+      const pickup = (items) => call("POST", "/api/guest/orders", { customerToken: guest.token, body: { clientRequestId: `contract-paid-points-${++n}`, channel: "pickup", note: "", items } });
+      const checkout = async (table, extra, payments) => {
+        const bill = (await call("GET", `/api/admin/tables/${table}/bill`, staff)).json.bill;
+        return call("POST", "/api/admin/checkout", { ...staff, body: { table, items: bill.items.map((line) => ({ orderItemId: line.orderItemId, quantity: line.qty })), ...extra, payments: payments(bill.total) } });
+      };
+
+      // 12.50 with 20% off is 10.00 paid: 20 points at 2 a euro, not the 25 of the list price.
+      const first = (await pickup([{ id: "photo-r1", qty: 1 }])).json.order;
+      const discounted = await checkout(first.table, { discountPercent: 20, discountReason: "regular" }, (total) => [{ type: "cash", amount: Math.round(total * 0.8 * 100) / 100 }]);
+      assert.equal(discounted.status, 201, JSON.stringify(discounted.json));
+      assert.equal(discounted.json.receipt.totalCents, 1000);
+      assert.equal((await me()).points, 20, "points on the discounted price");
+
+      // The same 12.50 part from the balance, part in cash: points on the whole 12.50.
+      const id = (await call("GET", "/api/admin/customers?q=pay-points@", { admin: true })).json.customers[0].id;
+      const topped = await call("POST", "/api/admin/topup", { ...staff, body: { memberId: id, amount: 5, reason: "现金充值", payments: [{ type: "cash", amount: 5 }] } });
+      assert.equal(topped.status, 201, JSON.stringify(topped.json));
+      assert.equal((await me()).points, 20, "the top-up earns none");
+      const second = (await pickup([{ id: "photo-r1", qty: 1 }])).json.order;
+      const mixed = await checkout(second.table, {}, (total) => [{ type: "balance", amount: 5, memberId: id }, { type: "cash", amount: Math.round((total - 5) * 100) / 100 }]);
+      assert.equal(mixed.status, 201, JSON.stringify(mixed.json));
+      assert.equal((await me()).points, 45, "5.00 from the balance and 7.50 in cash both count: 25 points");
+
+      // One dish comped, one re-priced, one half price: points follow what is left to pay.
+      const extra = (await call("POST", "/api/admin/products", { admin: true, body: { names: { zh: "PS", de: "PS", en: "PS" }, sku: "PS-1", kind: "food", category: "PSTEST", price: 20, printStation: "kitchen", published: true, available: true } })).json.product;
+      const pairBill = async (changeOf) => {
+        const placed = (await pickup([{ id: "photo-r1", qty: 1 }, { id: extra.id, qty: 1 }])).json.order;
+        const bill = (await call("GET", `/api/admin/tables/${placed.table}/bill`, staff)).json.bill;
+        const items = bill.items.map((line) => ({ orderItemId: line.orderItemId, quantity: line.qty, ...(line.name === "PS" || line.productId === extra.id ? changeOf : {}) }));
+        return { placed, items };
+      };
+      const before = (await me()).points;
+      for (const [change, paidEuros, expected] of [[{ comp: true }, 12.5, 25], [{ overridePriceCents: 500 }, 17.5, 35], [{ discountPercent: 50 }, 22.5, 45]]) {
+        const { placed, items } = await pairBill(change);
+        const sale = await call("POST", "/api/admin/checkout", { ...staff, body: { table: placed.table, items, discountReason: "test", payments: [{ type: "cash", amount: paidEuros }] } });
+        assert.equal(sale.status, 201, JSON.stringify(sale.json));
+        assert.equal(sale.json.receipt.totalCents, Math.round(paidEuros * 100));
+        assert.equal((await me()).points, before + expected, `${JSON.stringify(change)}: ${expected} points`);
+        assert.equal((await call("POST", `/api/admin/receipts/${sale.json.receipt.id}/storno`, { admin: true, body: { reason: "reset" } })).status, 201);
+        assert.equal((await me()).points, before, "cancelled again, back to where it was");
+      }
+      await call("DELETE", `/api/admin/products/${extra.id}`, { admin: true });
+
+      // Cancelled: the same points go back, the discounted one first.
+      assert.equal((await call("POST", `/api/admin/receipts/${mixed.json.receipt.id}/storno`, { admin: true, body: { reason: "wrong" } })).status, 201);
+      assert.equal((await me()).points, 20);
+      assert.equal((await call("POST", `/api/admin/receipts/${discounted.json.receipt.id}/storno`, { admin: true, body: { reason: "wrong" } })).status, 201);
+      assert.equal((await me()).points, 0);
+
+      await call("DELETE", `/api/admin/customers/${id}`, { role: "manager" });
+      await call("PUT", "/api/admin/settings", { admin: true, body: { membership: { enabled: false, tiers: [] }, loyalty: { enabled: false, pointsPerEuro: 1, eurosPerPoint: 10, rewards: [], maxRewardsPerOrder: 1 }, customerAccounts: false } });
+    }],
+
     ["guests earn points on what they pay and spend them on rewards; a storno and a cancellation undo them", async () => {
       // Counted from zero: no sign-up bonus here (it has its own check further down).
       assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { signupPoints: 0 } } })).status, 200);

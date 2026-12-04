@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import type { AdminApi, CustomerDetail } from "@zhaoyun/api-client";
+import type { Product } from "@zhaoyun/domain";
 import type { ApiBirthdayPerk, ApiLoyalty, ApiCustomer, ApiMemberReport, ApiMembership, ApiMemberTiers, ApiSettings, BalanceReason } from "@zhaoyun/contracts";
 import { TierChip } from "./TierChip";
 import { DeleteMemberDialog } from "./DeleteMemberDialog";
@@ -64,6 +65,7 @@ function RowMore({ label, children }: { label: string; children: (close: () => v
 
 interface Props {
   api: AdminApi;
+  products: Product[];
   settings: ApiSettings | null;
   notify: (message: string) => void;
   failed: (error: unknown) => void;
@@ -84,7 +86,7 @@ function breakAtSign(value: string) {
   return <>{value.slice(0, at)}<wbr />@<wbr />{value.slice(at + 1)}</>;
 }
 
-export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: Props) {
+export function MembersPanel({ api, products, settings, notify, failed, onSaveSettings }: Props) {
   const { t } = useI18n();
   if (!settings) return null;
   return <section id="membersPanel" className="admin-panel active"><div className="settings-page">
@@ -96,7 +98,7 @@ export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: 
           <MemberList api={api} notify={notify} failed={failed} tierNames={settings.memberTiers.enabled ? settings.memberTiers.tiers.map((tier) => tier.name).filter(Boolean) : []} />
         </div>
       </section>
-      <Section id="member-stats" title={t("memberStatsTitle")} summary={t("memberStatsHint")} wide>
+      <Section id="member-stats" title={t("memberStatsTitle")} wide>
         <MemberStats api={api} timeZone={settings.timeZone} failed={failed} />
       </Section>
       <Section id="member-settings" title={t("sectionMembership")} summary={t(settings.membership.enabled ? "orderingOn" : "orderingOff")}>
@@ -107,6 +109,9 @@ export function MembersPanel({ api, settings, notify, failed, onSaveSettings }: 
       </Section>
       <Section id="member-points" title={t("sectionPointsRule")} summary={t(settings.loyalty.enabled ? "orderingOn" : "orderingOff")}>
         <PointsRuleForm key={JSON.stringify(settings.loyalty)} loyalty={settings.loyalty} onSave={(loyalty) => onSaveSettings({ loyalty }, "loyaltySaved")} />
+      </Section>
+      <Section id="member-rewards" title={t("sectionRewards")} summary={t("rewardsCount", { n: settings.loyalty.rewards.length })}>
+        <RewardsForm key={JSON.stringify(settings.loyalty)} loyalty={settings.loyalty} products={products} onSave={(loyalty) => onSaveSettings({ loyalty }, "loyaltySaved")} />
       </Section>
       <Section id="member-birthday" title={t("sectionBirthdayPerk")} summary={t(settings.birthdayPerk.enabled ? "orderingOn" : "orderingOff")}>
         <BirthdayPerkForm key={JSON.stringify(settings.birthdayPerk)} perk={settings.birthdayPerk} onSave={(birthdayPerk) => onSaveSettings({ birthdayPerk }, "birthdayPerkSaved")} />
@@ -186,6 +191,45 @@ function PointsRuleForm({ loyalty, onSave }: { loyalty: ApiLoyalty; onSave: (val
     <label><span>{t("loyaltyEurosPerPoint")}</span><WholeNumberInput max={1000} value={draft.eurosPerPoint} onChange={(eurosPerPoint) => setDraft({ ...draft, eurosPerPoint })} /></label>
     <label><span>{t("loyaltyPerEuro")}</span><WholeNumberInput max={100} value={draft.pointsPerEuro} onChange={(pointsPerEuro) => setDraft({ ...draft, pointsPerEuro })} /></label>
     {!invalid && <p className="settings-hint">{t("loyaltyRateHint", { euros: draft.eurosPerPoint, points: draft.pointsPerEuro })}</p>}
+    <button className="primary-action" type="submit" disabled={!changed || invalid}>{t("save")}</button>
+  </form>;
+}
+
+/** 兑换菜品：哪些菜用多少积分换，以及每单最多换几份。积分比例与开关原样保留、随整体提交。 */
+export function RewardsForm({ loyalty, products, onSave }: { loyalty: ApiLoyalty; products: Product[]; onSave: (value: ApiLoyalty) => Promise<void> | void }) {
+  const { t, language } = useI18n();
+  const [draft, setDraft] = useState(loyalty);
+  const [picked, setPicked] = useState("");
+  const changed = JSON.stringify(draft) !== JSON.stringify(loyalty);
+  const nameOf = (id: string) => {
+    const product = products.find((item) => item.id === id);
+    return product ? (product.names[language] || product.names.zh || product.names.en || product.names.de || product.sku) : id;
+  };
+  // A dish taken off the menu (or deleted) can still be listed here: say so, so it can be removed.
+  const gone = (id: string) => { const product = products.find((item) => item.id === id); return !product || !product.published; };
+  const taken = new Set(draft.rewards.map((reward) => reward.productId));
+  const choices = products.filter((product) => product.published && product.kind === "food" && !taken.has(product.id));
+  const pointsZero = draft.rewards.some((reward) => reward.points < 1);
+  const maxZero = draft.maxRewardsPerOrder < 1;
+  const invalid = pointsZero || maxZero;
+  const setPoints = (index: number, points: number) => setDraft({ ...draft, rewards: draft.rewards.map((reward, at) => (at === index ? { ...reward, points } : reward)) });
+  return <form className="editor-form" onSubmit={(event) => { event.preventDefault(); if (!invalid) void onSave(draft); }}>
+    <p className="settings-hint">{t("rewardsHint")}</p>
+    {draft.rewards.length > 0 && <ul className="reward-rows">{draft.rewards.map((reward, index) => <li key={reward.productId}>
+      <span className="reward-dish">{gone(reward.productId) ? `${nameOf(reward.productId)} · ${t("rewardsGone")}` : nameOf(reward.productId)}</span>
+      <label><span>{t("loyaltyPoints")}</span><WholeNumberInput max={100_000} value={reward.points} onChange={(points) => setPoints(index, points)} /></label>
+      <button type="button" className="ghost-action" aria-label={t("remove")} onClick={() => setDraft({ ...draft, rewards: draft.rewards.filter((_, at) => at !== index) })}>✕</button>
+    </li>)}</ul>}
+    {pointsZero && <p className="settings-hint form-warning" role="alert">{t("rewardsPointsZero")}</p>}
+    {maxZero && <p className="settings-hint form-warning" role="alert">{t("rewardsMaxZero")}</p>}
+    {draft.rewards.length < 30 && <div className="reward-add">
+      <select value={picked} aria-label={t("loyaltyPick")} onChange={(event) => setPicked(event.target.value)}>
+        <option value="">{t("loyaltyPick")}</option>
+        {choices.map((product) => <option key={product.id} value={product.id}>{nameOf(product.id)}</option>)}
+      </select>
+      <button type="button" className="ghost-action" disabled={!picked} onClick={() => { setDraft({ ...draft, rewards: [...draft.rewards, { productId: picked, points: 100 }] }); setPicked(""); }}>{t("loyaltyAdd")}</button>
+    </div>}
+    <label><span>{t("loyaltyMaxRewards")}</span><WholeNumberInput max={10} value={draft.maxRewardsPerOrder} onChange={(maxRewardsPerOrder) => setDraft({ ...draft, maxRewardsPerOrder })} /></label>
     <button className="primary-action" type="submit" disabled={!changed || invalid}>{t("save")}</button>
   </form>;
 }

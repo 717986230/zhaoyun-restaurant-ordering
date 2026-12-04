@@ -326,7 +326,6 @@ export function Kitchen() {
           <label><span>{t("managerPassword")}</span><input name="password" type="password" required autoComplete="current-password" /></label>
           {error && <p className="pos-error" role="alert">{t(error as PosKey)}</p>}
           <button className="pos-primary" type="submit" disabled={busyAuth}>{t("kitchenEnter")}</button>
-          <p className="pos-muted">{t("kitchenPrinterNote")}</p>
         </form>
       </main>
     </div>;
@@ -436,7 +435,6 @@ export function Kitchen() {
             })}
           </section>)}
         </div>}
-      <p className="pos-muted">{t("kitchenPrinterNote")}</p>
     </main>
   </div>;
 }

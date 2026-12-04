@@ -145,7 +145,6 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     <div className="list-head">
       <div>
         <h1>{t("resTitle")}</h1>
-        <p className="res-summary">{t("resLead")}</p>
       </div>
     </div>
 

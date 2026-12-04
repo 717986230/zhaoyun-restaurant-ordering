@@ -4094,6 +4094,12 @@ em.voided {
   width: 96px;
 }
 
+/* A reward dish: its name on a line of its own, the points and ✕ beneath. */
+.reward-rows li span.reward-dish {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+
 .reward-add {
   display: flex;
   gap: 8px;
