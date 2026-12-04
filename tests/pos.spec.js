@@ -702,5 +702,12 @@ test("scanning a member's QR token at the bill fills in their level's discount, 
   await page.locator("#posScanReference").press("Enter");
   await expect(page.locator(".pos-toast")).toContainText("Scan Gast");
   await expect(page.locator(".pos-payments li")).toHaveCount(1);
+  // A bigger discount the waiter already keyed in is never pushed down by the member's 15%.
+  await page.getByLabel("折扣 %").fill("30");
+  await page.getByRole("button", { name: /扫会员码/ }).click();
+  await page.locator("#posScanReference").fill(code);
+  await page.locator("#posScanReference").press("Enter");
+  await expect(page.locator(".pos-toast")).toContainText("Scan Gast");
+  await expect(page.getByLabel("折扣 %")).toHaveValue("30");
   await admin(request, "put", "/api/admin/settings", { memberTiers: { enabled: false, tiers: [] } });
 });
