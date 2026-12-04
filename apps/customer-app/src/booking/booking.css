@@ -317,6 +317,15 @@ html.bk-root body {
   font-weight: 600;
   appearance: none;
 }
+/* The list the system opens: this page's own surface and ink, the full times dimmed but readable. */
+.bk-field select option,
+.bk-field select optgroup {
+  background: var(--bg-2);
+  color: var(--ink);
+}
+.bk-field select option:disabled {
+  color: var(--muted);
+}
 .bk-field input:focus,
 .bk-field select:focus,
 .bk-field textarea:focus {

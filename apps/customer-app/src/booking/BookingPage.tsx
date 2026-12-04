@@ -549,6 +549,9 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
 const PARTY_CHIPS = 8;
 const DINNER_FROM_HOUR = 16;
 
+/** iOS shows a select as a wheel that stays open while it turns (iPads that look like Macs included). */
+const WHEEL_PICKER = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
 /** The day's times split into lunch and dinner, each group kept only when it has times. */
 function groupSlots(slots: ApiReservationSlot[]): Array<{ key: "lunch" | "dinner"; slots: ApiReservationSlot[] }> {
   const lunch = slots.filter((slot) => Number(slot.time.slice(0, 2)) < DINNER_FROM_HOUR);
@@ -855,7 +858,12 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
             : <label className="bk-field" htmlFor="bookingTime">
               <span>{b(language, "time")}</span>
               <select id="bookingTime" value={time}
-                onChange={(event) => { setTime(event.target.value); setError(""); if (event.target.value) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish"); }}>
+                onChange={(event) => {
+                  setTime(event.target.value); setError("");
+                  // iPhone's wheel fires a change at every stop while it is still open: scroll on closing it, not under it.
+                  if (event.target.value && !WHEEL_PICKER) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish");
+                }}
+                onBlur={() => { if (WHEEL_PICKER && time) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish"); }}>
                 <option value="" disabled>{b(language, "pickTime")}</option>
                 {mealGroups.map((group) => {
                   const options = group.slots.map((slot) => <option key={slot.time} value={slot.time} disabled={!slot.available}>{slot.available ? slot.time : `${slot.time} · ${b(language, "full")}`}</option>);
