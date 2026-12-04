@@ -8,6 +8,7 @@ import { ApiError } from "@zhaoyun/api-client";
 import type { Product } from "@zhaoyun/domain";
 import { memberTierVisual } from "@zhaoyun/domain";
 import { restaurantApi } from "../../app/api";
+import { useMemberCodeQr } from "../../app/memberCode";
 import { balanceReason, g, pointsReason, tierLabel } from "../../app/guest-i18n";
 import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
@@ -336,18 +337,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   }
 
   const [showQr, setShowQr] = useState(false);
-  const [qrSrc, setQrSrc] = useState("");
-  useEffect(() => {
-    setQrSrc("");
-    if (!showQr) return;
-    let current = true;
-    void import("qrcode").then(({ default: QRCode }) =>
-      QRCode.toString(`ZYMEM:${customer.id}`, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#000000", light: "#ffffff" } })
-    ).then((svg) => {
-      if (current) setQrSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [showQr, customer.id]);
+  const qrSrc = useMemberCodeQr(restaurantApi, showQr);
 
   const tierLevel = customer.membership?.tierLevel ?? 0;
   const visual = memberTierVisual(tierLevel);

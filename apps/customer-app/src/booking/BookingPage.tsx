@@ -7,6 +7,7 @@ import { AnimatePresence } from "motion/react";
 import type { ApiBookingInfo, ApiCustomer, ApiGuestReservation, ApiReservationSlot, ApiTableChoice } from "@zhaoyun/contracts";
 import { ApiError, RestaurantApi } from "@zhaoyun/api-client";
 import { apiBaseUrl, customerToken, setCustomerToken } from "../app/api";
+import { useMemberCodeQr } from "../app/memberCode";
 import { Sheet } from "../components/Sheet";
 import { CalendarIcon, PersonIcon, QrIcon, RefreshIcon } from "../components/LineIcons";
 import { b, bookingError, formatDay, formatMonth, initialLanguage, weekdayInitials } from "./booking-i18n";
@@ -297,10 +298,10 @@ function AccountPanel({ language, info, customer, onRefreshed, onSignOut }: {
   </div>;
 }
 
-/** The guest's member code (ZYMEM: and their account), shown on a tap, for the waiter to scan when they pay. */
+/** The guest's member code (a short-lived ZYMT: token), shown on a tap, for the waiter to scan when they pay. */
 function MemberCode({ language, customer, id }: { language: BookingLanguage; customer: ApiCustomer; id: string }) {
   const [shown, setShown] = useState(false);
-  const qr = useQr(shown ? `ZYMEM:${customer.id}` : "");
+  const qr = useMemberCodeQr(api, shown);
   return <>
     <button type="button" className="bk-pill" id={`${id}Toggle`} aria-expanded={shown} onClick={() => setShown((value) => !value)}>
       <QrIcon />{b(language, shown ? "hideMemberCode" : "showMemberCode")}

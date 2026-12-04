@@ -13,6 +13,13 @@ describe("a code read at the door", () => {
     expect(scannedFrom("ZYMEM:short")).toBeNull();
   });
 
+  it("is a member's current QR token, read-only at the till", () => {
+    const hex = "0123456789abcdef0123456789ABCDEF";
+    expect(scannedFrom(`ZYMT:${hex}`)).toEqual({ kind: "memberToken", code: `ZYMT:${hex.toLowerCase()}` });
+    expect(scannedFrom("ZYMT:abc")).toBeNull();
+    expect(scannedFrom(`ZYMT:${hex}/../x`)).toBeNull();
+  });
+
   it("is nothing else: a link or a stranger's code is not read as either", () => {
     expect(scannedFrom("https://example.com/menu")).toBeNull();
     expect(scannedFrom("ZYMEM:../../admin")).toBeNull();

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiBill, ApiSepaPayment, PaymentType } from "@zhaoyun/contracts";
+import { ApiError } from "@zhaoyun/api-client";
+import type { ApiBill, ApiCustomer, ApiSepaPayment, PaymentType } from "@zhaoyun/contracts";
 import { epcQrPayload } from "../../../shared/giro.mjs";
 import { api, useLiveReload } from "./App";
 import type { Pos, Screen } from "./App";
@@ -326,6 +327,13 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   async function attachMemberByLogin(login: string) {
     try {
       const { member } = await api.member(login);
+      attachMember(member, login);
+    } catch (error) { pos.failed(error); }
+  }
+
+  /** The member at the till: their level's discount filled in, their stored value offered against what is due. */
+  function attachMember(member: ApiCustomer, login = "") {
+    {
       const memberLogin = member.phone || member.email || login;
       const memberName = member.name || memberLogin;
       const memberDiscount = member.membership?.discountPercent ?? 0;
@@ -350,11 +358,21 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         }]);
       }
       pos.notify(`${memberName} · ${t("balance", { amount: money(balanceCents) })}`);
-    } catch (error) { pos.failed(error); }
+    }
   }
 
   async function scanMemberCode(code: Scanned) {
     setScanningMember(false);
+    if (code.kind === "memberToken") {
+      try {
+        const { member } = await api.resolveMember(code.code);
+        attachMember(member);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) pos.notify(t("memberCodeExpired"), "error");
+        else pos.failed(error);
+      }
+      return;
+    }
     if (code.kind !== "member") {
       pos.notify(t("memberUnknown"), "error");
       return;
