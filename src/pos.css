@@ -196,11 +196,12 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-open-table input { min-width: 0; flex: 1 1 auto; }
 .pos-open-table button { white-space: nowrap; flex: none; }
 .pos-floor-bar > button { white-space: nowrap; flex: none; padding: 8px 12px; font-size: 14px; }
-/* 手机窄屏：开桌输入独占一行，其余按钮在第二行全部可见（不再横向滚动藏起「记录与结算」）。 */
-@media (max-width: 560px) {
-  .pos-floor-bar { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
-  .pos-floor-bar .pos-open-table { flex: 1 1 100%; }
-  .pos-floor-bar > button { flex: 1 1 auto; }
+/* 手机/小平板（≤820px）：操作栏固定为两列网格——开桌整行；扫码｜充值；记录与结算｜外带。
+   所有按钮同高，不随宽度跳位，也不再横向滚动。 */
+@media (max-width: 820px) {
+  .pos-floor-bar { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; gap: 8px; }
+  .pos-floor-bar .pos-open-table { grid-column: 1 / -1; min-width: 0; }
+  .pos-floor-bar > button { padding: 8px 10px; white-space: normal; }
 }
 .pos-floor h2 { margin: 18px 0 10px; font-size: 16px; color: var(--p-muted); }
 
