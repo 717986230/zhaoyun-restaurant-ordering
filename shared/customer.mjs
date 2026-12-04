@@ -954,10 +954,11 @@ export function pointsShares(lines, customerOf) {
       wide += line.totalCents;
     }
   }
-  const keep = dishes > 0 ? Math.min(1, Math.max(0, (dishes + wide) / dishes)) : 0;
+  // Whole-number maths (BigInt for the product): a float ratio would now and then lose a cent.
+  const kept = BigInt(dishes > 0 ? Math.min(dishes, Math.max(0, dishes + wide)) : 0);
   const shares = new Map();
   for (const [customerId, cents] of own) {
-    const share = Math.floor(Math.max(0, cents) * keep);
+    const share = dishes > 0 ? Number((BigInt(Math.max(0, cents)) * kept) / BigInt(dishes)) : 0;
     if (share > 0) shares.set(customerId, share);
   }
   return shares;

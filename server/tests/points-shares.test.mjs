@@ -32,3 +32,20 @@ test("each guest's points are floored from their own share at the programme's ra
   assert.deepEqual(inserts.map(([, params]) => [params[2], params[3]]), [["anna", 1]], "19.99 euros is 1 point, 9.99 is none");
   assert.deepEqual(earnPointsStatements("t", "r1", { ...loyalty, enabled: false }, "now", new Map([["anna", 5000]])), []);
 });
+
+test("the kept share is exact whole-number maths: never a cent short, never over, for many random bills", () => {
+  let seed = 12345;
+  const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let round = 0; round < 2000; round += 1) {
+    const dish = 1 + random(500000);
+    const cut = random(dish + 1);
+    const shares = pointsShares([item("a", dish), { kind: "discount", totalCents: -cut }], owner({ a: "anna" }));
+    const expected = dish - cut;
+    assert.equal(shares.get("anna") ?? 0, expected, `dish ${dish} cut ${cut}`);
+  }
+  // 30% off 1 euro dish prices etc.: the old float ratio lost a cent here
+  for (const [dish, cut] of [[100, 30], [1000, 70], [2900, 290], [333, 33], [4999, 1], [10, 7]]) {
+    assert.equal(pointsShares([item("a", dish), { kind: "discount", totalCents: -cut }], owner({ a: "anna" })).get("anna"), dish - cut);
+  }
+  assert.equal(pointsShares([item("a", 10_000_000_000), { kind: "discount", totalCents: -3 }], owner({ a: "anna" })).get("anna"), 9_999_999_997, "no overflow at 100 million euros");
+});
