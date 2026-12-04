@@ -8,10 +8,9 @@ const rule = (selector: string) => {
 };
 
 describe("booking page tap targets", () => {
-  it("keeps the stepper, presets, language switch and calendar days at 44px or more", () => {
+  it("keeps the stepper, presets and calendar days at 44px or more", () => {
     expect(rule(".bk-party-btn")).toMatch(/height:\s*44px/);
     expect(rule(".bk-party-presets button")).toMatch(/height:\s*44px/);
     expect(rule(".bk-cal-day")).toMatch(/min-height:\s*44px/);
-    expect(css).toMatch(/\.bk-languages button \{[^}]*min-height:\s*44px/);
   });
 });

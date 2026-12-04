@@ -38,30 +38,6 @@ html.bk-root body {
   text-transform: uppercase;
 }
 
-.bk-languages {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-.bk-languages button {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.bk-languages button.active {
-  background: var(--accent-wash);
-  color: var(--ink);
-}
-
 .bk-form {
   display: grid;
   gap: 10px;
@@ -634,8 +610,7 @@ html.bk-root body {
 .bk-danger,
 .bk-days button,
 .bk-table,
-.bk-tabs button,
-.bk-languages button {
+.bk-tabs button {
   -webkit-tap-highlight-color: transparent;
 }
 .bk-primary:not(:disabled):active,
@@ -659,7 +634,6 @@ html.bk-root body {
 .bk-danger:focus-visible,
 .bk-days button:focus-visible,
 .bk-table:focus-visible,
-.bk-languages button:focus-visible,
 .bk-tabs button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
