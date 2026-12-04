@@ -2550,8 +2550,9 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const customerToken = (await call("POST", "/api/customer/register", { body: { email: `dining-${Date.now().toString(36)}@example.com`, password: "secret123" } })).json.token;
       await verifyEmail(call, assert, customerToken);
       const book = (body = {}) => call("POST", "/api/reservations", { customerToken, body: { date: day, time: "18:00", party: 2, name: "Gia", phone: "0660 5551234", ...body } });
-      assert.equal((await book({ diningType: "buffet" })).status, 400, "a switched-off type is refused");
-      assert.equal((await book({ diningType: "sushi" })).status, 400, "so is one made up");
+      const off = await book({ diningType: "buffet" });
+      assert.deepEqual([off.status, off.json.code], [409, "DINING_UNAVAILABLE"], "a switched-off type is refused, and says so");
+      assert.equal((await book({ diningType: "sushi" })).json.code, "DINING_UNAVAILABLE", "so is one made up");
       const none = await book();
       assert.equal(none.status, 400, "a guest must choose while any type is on offer");
       assert.equal(none.json.code, "DINING_REQUIRED");
@@ -2569,7 +2570,7 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       // None enabled: the booking page has no such choice, and a guest cannot send one.
       assert.equal((await put(types.map((type) => ({ ...type, enabled: false })))).status, 200);
       assert.deepEqual((await call("GET", "/api/reservations/availability")).json.booking.diningTypes, []);
-      assert.equal((await book({ diningType: "hotpot", time: "19:00" })).status, 400);
+      assert.equal((await book({ diningType: "hotpot", time: "19:00" })).json.code, "DINING_UNAVAILABLE");
       const free = await book({ time: "19:30" });
       assert.equal(free.status, 201, "nothing on offer, nothing to choose");
       assert.equal(free.json.reservation.diningType, null);

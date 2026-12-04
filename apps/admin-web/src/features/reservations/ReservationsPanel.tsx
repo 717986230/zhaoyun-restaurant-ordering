@@ -491,6 +491,7 @@ function ReservationRules({ rules, onSave, notify, onImportTables }: { rules: Ap
       <button type="button" className="ghost-action" disabled={draft.diningTypes.length >= 12} onClick={() => set("diningTypes", [...draft.diningTypes, { id: `type-${Math.random().toString(36).slice(2, 8)}`, enabled: true, names: { zh: "", de: "", en: "" } }])}>+ {t("resDiningAdd")}</button>
     </div>
     <p className="settings-hint">{t("resDiningHint")}</p>
+    {draft.diningTypes.some((type) => Object.values(type.names).some((name) => !name.trim()) && Object.values(type.names).some((name) => name.trim())) && <p className="settings-warning" id="resDiningFallback">{t("resDiningFallback")}</p>}
 
     <label className="res-note-field"><span>{t("resNote")}</span><input maxLength={300} value={draft.note} placeholder={t("resNotePlaceholder")} onChange={(event) => set("note", event.target.value)} /></label>
 

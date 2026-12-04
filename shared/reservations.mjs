@@ -245,7 +245,7 @@ export function resolveDiningType(rules, id, { required = false } = {}) {
     return null;
   }
   const found = (rules?.diningTypes ?? []).find((type) => type.enabled && type.id === wanted);
-  if (!found) throw reservationError("That dining type is not offered", "INVALID");
+  if (!found) throw reservationError("That dining type is not offered", "DINING_UNAVAILABLE", 409);
   return { id: found.id, names: { ...found.names } };
 }
 

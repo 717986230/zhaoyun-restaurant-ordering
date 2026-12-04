@@ -57,7 +57,7 @@ function linkFor(held: Held): string {
 function refusal(language: BookingLanguage, error: unknown, info: ApiBookingInfo | null = null): string {
   if (error instanceof ApiError) {
     if (error.status === 429 && error.code !== "NO_SHOW_BLOCKED" && error.code !== "CODE_TOO_SOON" && error.code !== "TOO_MANY_CODES") return bookingError(language, "RATE");
-    const known: BookingErrorKey[] = ["SLOT_FULL", "SLOT_UNAVAILABLE", "PARTY_TOO_LARGE", "RESERVATIONS_OFF", "INVALID", "TABLE_TAKEN", "TABLE_REQUIRED", "TABLE_TOO_SMALL", "SIGN_IN_REQUIRED", "NO_SHOW_BLOCKED", "DAY_LIMIT", "TOO_MANY_BOOKINGS",
+    const known: BookingErrorKey[] = ["SLOT_FULL", "SLOT_UNAVAILABLE", "PARTY_TOO_LARGE", "RESERVATIONS_OFF", "INVALID", "TABLE_TAKEN", "TABLE_REQUIRED", "DINING_REQUIRED", "DINING_UNAVAILABLE", "TABLE_TOO_SMALL", "SIGN_IN_REQUIRED", "NO_SHOW_BLOCKED", "DAY_LIMIT", "TOO_MANY_BOOKINGS",
       "EMAIL_UNVERIFIED", "BAD_PHONE", "NOT_MOBILE", "WRONG_CODE", "CODE_EXPIRED", "CODE_TOO_SOON", "TOO_MANY_CODES", "MAIL_FAILED", "NOT_ENOUGH_POINTS", "CONTACT_REQUIRED", "BAD_LOGIN"];
     const limit = error.code === "DAY_LIMIT" ? info?.maxPerDayPerGuest : info?.maxActivePerGuest;
     const details = (error.details ?? {}) as { attemptsLeft?: number; retryAfter?: number; minPoints?: number; points?: number };
@@ -719,7 +719,8 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   const short = Boolean(customer && shortOfPoints(info, customer));
   const [notes, setNotes] = useState("");
   // What the booking is for: a pick from the owner's list, required while any is on offer.
-  const diningTypes = info.diningTypes ?? [];
+  const [goneDining, setGoneDining] = useState<string[]>([]);
+  const diningTypes = (info.diningTypes ?? []).filter((type) => !goneDining.includes(type.id));
   const [dining, setDining] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -818,6 +819,8 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       // The time or the table may have just gone: show what is left.
       if (failure instanceof ApiError && failure.code === "SLOT_FULL") void loadSlots();
       if (failure instanceof ApiError && failure.code === "TABLE_TAKEN") void loadTables();
+      // The owner switched the pick off meanwhile: drop it from the row and ask again.
+      if (failure instanceof ApiError && failure.code === "DINING_UNAVAILABLE") { setGoneDining((gone) => [...gone, dining]); setDining(""); }
     } finally {
       setBusy(false);
     }
