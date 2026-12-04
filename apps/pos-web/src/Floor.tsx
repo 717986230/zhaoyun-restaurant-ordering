@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { askConfirm } from "./Confirm";
 import type { FormEvent } from "react";
 import { ApiError } from "@zhaoyun/api-client";
@@ -10,7 +10,7 @@ import type { PosKey } from "./i18n";
 import { DeliveryOrders } from "./Delivery";
 import { BookingScanner } from "./BookingScanner";
 import type { Scanned } from "./BookingScanner";
-import { useFloorAlerts } from "./sound";
+import { playAlertChime, useFloorAlerts } from "./sound";
 
 const TAKEAWAY = /^TA-/i;
 /** The poll under the live channel: quick while it is down, slow while it is up. */
@@ -104,13 +104,13 @@ function FailedPrints({ pos }: { pos: Pos }) {
   </section>;
 }
 
-const CALL_KEYS: Record<string, PosKey> = { waiter: "callWaiter", pay: "callPay", water: "callWater", utensils: "callUtensils", napkin: "callNapkin", takeaway: "callTakeaway", clear: "callClear" };
+const CALL_KEYS: Record<string, PosKey> = { waiter: "callWaiter", pay: "callPay", bill: "callPay", water: "callWater", utensils: "callUtensils", napkin: "callNapkin", takeaway: "callTakeaway", clear: "callClear" };
 
 /**
  * Guests calling from their table's menu, oldest first, on every waiter's
  * floor at once. Whoever goes deals with it, and it is gone from all of them.
  */
-function ServiceCalls({ pos, requests, onDone }: { pos: Pos; requests: ApiServiceRequest[]; onDone: () => void }) {
+function ServiceCalls({ pos, requests, onDone, onOpen }: { pos: Pos; requests: ApiServiceRequest[]; onDone: () => void; onOpen: (table: string) => void }) {
   const { t } = pos;
   if (!requests.length) return null;
   async function claim(items: ApiServiceRequest[]) {
@@ -140,11 +140,11 @@ function ServiceCalls({ pos, requests, onDone }: { pos: Pos; requests: ApiServic
   }).sort((a, b) => Number(b.urgent) - Number(a.urgent) || Date.parse(a.oldest.createdAt) - Date.parse(b.oldest.createdAt));
 
   return <section className="pos-calls" role="alert" aria-label={t("calls")}>
-    <h2>🔔 {t("calls")}</h2>
+    <h2>{t("calls")}</h2>
     <ul>{groups.map((group) => {
       const labels = [...new Set(group.items.map((req) => (CALL_KEYS[req.type] ? t(CALL_KEYS[req.type]!) : req.type)))].join("、");
       return <li key={group.table} data-call={group.oldest.id} className={group.urgent ? "urgent" : ""}>
-        <span><b>{t("table", { table: group.table })}</b> · {labels}<small>{t("minutesAgo", { n: group.wait })}{group.claimed ? ` · ${t("callClaimed")}` : ""}</small></span>
+        <span><span className="pos-call-line"><b><button type="button" className="pos-task-table" onClick={() => onOpen(group.table)}>{t("table", { table: group.table })}</button></b> · {labels}</span><small>{t("minutesAgo", { n: group.wait })}{group.claimed ? ` · ${t("callClaimed")}` : ""}</small></span>
         <div className="pos-calls-actions">
           {!group.claimed && <button type="button" className="secondary" onClick={() => void claim(group.items)}>{t("callClaim")}</button>}
           <button type="button" onClick={() => void done(group.items)}>{t("callDone")}</button>
@@ -207,25 +207,37 @@ async function scanned(pos: Pos, code: Scanned, bookings: ApiReservation[], onDo
  */
 function TodayBookings({ pos, bookings, onDone, onSeat }: { pos: Pos; bookings: ApiReservation[]; onDone: () => void; onSeat: (booking: ApiReservation) => void }) {
   const { t } = pos;
+  const [open, setOpen] = useState<string | null>(null);
   if (!bookings.length) return null;
   const change = (booking: ApiReservation, command: ReservationUpdateCommand) => changeBooking(pos, booking, command, onDone);
-  const guests = bookings.reduce((total, booking) => total + booking.party, 0);
-  return <details className="pos-bookings" open>
-    <summary><h2>📅 {t("bookings", { count: bookings.length, guests })}</h2></summary>
-    <ul>{bookings.map((booking) => <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
-      <span>
-        <b>{booking.time}</b> · {booking.name} · {booking.party} 👤{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
-        {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}
-        {booking.notes && <small>{booking.notes}</small>}
-      </span>
-      {booking.status === "seated"
-        ? <button type="button" onClick={() => void change(booking, { status: "completed" })}>{t("bookingFinish")}</button>
-        : <>
-          <button type="button" onClick={() => onSeat(booking)}>{t("bookingSeat")}</button>
-          <button type="button" className="pos-quiet" onClick={() => void change(booking, { status: "no_show" })}>{t("bookingNoShow")}</button>
-        </>}
+  // The count is the ones still to seat, as on the tab and in the strip; those already seated follow, muted, to be finished.
+  const waiting = bookings.filter((booking) => booking.status !== "seated");
+  const ordered = [...waiting, ...bookings.filter((booking) => booking.status === "seated")];
+  const guests = waiting.reduce((total, booking) => total + booking.party, 0);
+  return <section className="pos-bookings" aria-label={t("bookingsTitle")}>
+    <h2>{t("bookings", { count: waiting.length, guests })}</h2>
+    <ul>{ordered.map((booking) => <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
+      <button type="button" className="pos-booking-main" aria-expanded={open === booking.id} onClick={() => setOpen(open === booking.id ? null : booking.id)}>
+        <span className="pos-booking-line"><b>{booking.time}</b> · {booking.name} · <span className="pos-nowrap">{booking.party} 👤</span>{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
+          {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}</span>
+        {booking.notes && open !== booking.id && <small className="pos-booking-note">📝 {booking.notes}</small>}
+        {open === booking.id && <small className="pos-booking-detail">
+          {booking.phone && <span>{t("bookingPhone")} {booking.phone}</span>}
+          <span>#{booking.reference}</span>
+          {booking.notes && <span>📝 {booking.notes}</span>}
+        </small>}
+      </button>
+      <div className="pos-booking-actions">
+        {booking.status === "seated"
+          ? <button type="button" onClick={() => void change(booking, { status: "completed" })}>{t("bookingFinish")}</button>
+          : <>
+            <button type="button" onClick={() => onSeat(booking)}>{t("bookingSeat")}</button>
+            <button type="button" className="pos-quiet" onClick={() => void change(booking, { status: "no_show" })}>{t("bookingNoShow")}</button>
+          </>}
+        {booking.phone && open === booking.id && <a className="pos-quiet pos-booking-call" href={`tel:${booking.phone.replace(/[^+\d]/g, "")}`}>{t("bookingCall")}</a>}
+      </div>
     </li>)}</ul>
-  </details>;
+  </section>;
 }
 
 /**
@@ -262,7 +274,7 @@ function SeatDialog({ pos, booking, tables, onSeat, onCancel }: { pos: Pos; book
 }
 
 /** The room: every table and what is open on it, and the takeaways waiting. */
-export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
+export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Screen) => void; view?: "tables" | "tasks" }) {
   const { t, money } = pos;
   const [tables, setTables] = useState<TableOverview[]>([]);
   const [claims, setClaims] = useState<PosClaim[]>([]);
@@ -279,6 +291,8 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [zoneFilter, setZoneFilter] = useState<string>("all");
   // This device: the tables it has open are its own, every other device's are locked to it.
   const [deviceId, setDeviceId] = useState("");
+  // The first floor load is the baseline for "new booking" — nothing rings before it.
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -290,6 +304,7 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       setBookings(floor.reservations ?? []);
       setHeld(floor.held ?? []);
       setDelivery(floor.delivery ?? []);
+      setLoaded(true);
     } catch (error) { pos.failed(error); }
   }, [pos.failed]);
 
@@ -300,14 +315,36 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   }, [load, pos.live]);
   useLiveReload(pos, (event) => event.type !== "catalog.changed" && event.type !== "print.queued", () => void load());
   useFloorAlerts(requests, tables, pos.language);
+  // A new booking while the floor is open: a chime and a line, once.
+  const seenBookings = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const todo = bookings.filter((booking) => booking.status === "confirmed" || booking.status === "pending");
+    if (seenBookings.current) {
+      const fresh = todo.filter((booking) => !seenBookings.current!.has(booking.id));
+      if (fresh.length) {
+        playAlertChime();
+        if (view === "tables") pos.notify(t("bookingNew", { time: fresh[0]!.time, name: fresh[0]!.name, party: fresh[0]!.party }));
+      }
+    }
+    seenBookings.current = new Set(todo.map((booking) => booking.id));
+  }, [bookings, loaded]);
 
   const claimOf = (table: string) => claims.find((claim) => claim.table === table.toUpperCase());
-  const calling = new Set(requests.map((request) => request.table.toUpperCase()));
-  // A table booked for later today, not yet sat at: the first such booking's time on its tile.
-  const bookedAt = new Map<string, string>();
-  for (const booking of bookings) {
-    if (booking.table && booking.status !== "seated" && !bookedAt.has(booking.table.toUpperCase())) bookedAt.set(booking.table.toUpperCase(), booking.time);
-  }
+  // Open work for the 任务 tab: unclaimed-or-claimed call groups (one per table) and bookings still to seat.
+  const taskCount = new Set(requests.map((request) => request.table.toUpperCase())).size
+    + bookings.filter((booking) => booking.status === "confirmed" || booking.status === "pending").length;
+  const callGroups = new Set(requests.map((request) => request.table.toUpperCase())).size;
+  const bookingsToSeat = taskCount - callGroups;
+  // The tab strip sticks under the (variable-height) header: tell the CSS how tall it is.
+  useEffect(() => {
+    const head = document.querySelector<HTMLElement>(".pos-head");
+    if (!head) return undefined;
+    const set = () => document.documentElement.style.setProperty("--pos-head-h", `${head.offsetHeight}px`);
+    set();
+    window.addEventListener("resize", set);
+    return () => window.removeEventListener("resize", set);
+  }, [view]);
   // Tables held by a booking right now (locked to walk-ins and the floor): shown
   // with a lock, and the time the table is reserved for.
   const heldAt = new Map<string, string>();
@@ -325,7 +362,7 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const activeZone = zoneFilter !== "all" && zones.includes(zoneFilter) ? zoneFilter : "all";
   const isAttention = (table: TableOverview) => {
     const code = table.table.toUpperCase();
-    return calling.has(code) || table.state === "locked" || heldAt.has(code) || bookedAt.has(code);
+    return table.state === "locked" || heldAt.has(code);
   };
   const seatedRoom = room.filter((table) => table.state !== "free");
   const seatedTotalCents = seatedRoom.reduce((sum, table) => sum + Math.round(table.total * 100), 0);
@@ -373,32 +410,48 @@ export function Floor({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       <span>{table.total > 0 ? money(Math.round(table.total * 100)) : t(table.state === "locked" ? "lockedByGuest" : "free")}</span>
       {claim?.shared && <em className="pos-qr-badge pos-shared-badge">{t("sharedBadge")}</em>}
       {busy && <small>{t("openOn", { name: claim.staffName ?? "?" })}</small>}
-      {calling.has(table.table.toUpperCase()) && <em className="pos-call-badge">🔔 {t("calling")}</em>}
       {table.orderingUntil && <em className="pos-qr-badge">{t("qrBadge")}</em>}
-      {reservedAt
-        ? <em className="pos-qr-badge pos-held-badge">{t("heldBadge", { time: reservedAt })}</em>
-        : bookedAt.has(table.table.toUpperCase()) && <em className="pos-qr-badge pos-booked-badge">{t("bookingBadge", { time: bookedAt.get(table.table.toUpperCase())! })}</em>}
+      {reservedAt && <em className="pos-qr-badge pos-held-badge">{t("heldBadge", { time: reservedAt })}</em>}
       {table.orders.some((order) => order.channel === "pickup") && <em className="pos-qr-badge">{t("pickupBadge")}</em>}
     </button>;
   };
 
-  return <section className="pos-floor">
-    <FailedPrints pos={pos} />
-    <ServiceCalls pos={pos} requests={requests} onDone={() => void load()} />
-    <DeliveryOrders pos={pos} orders={delivery} onDone={() => void load()} />
+  const tabs = <nav className="pos-tabs" aria-label={t("tabsLabel")}>
+    <button type="button" className={view === "tables" ? "on" : ""} aria-current={view === "tables" ? "page" : undefined} onClick={() => go({ name: "floor" })}>{t("tabTables")}</button>
+    <button type="button" id="posTabTasks" className={view === "tasks" ? "on" : ""} aria-current={view === "tasks" ? "page" : undefined} onClick={() => go({ name: "tasks" })}>
+      {t("tabTasks")}{taskCount > 0 && <i className="pos-tab-count" aria-label={t("tasksOpen", { count: taskCount })}>{taskCount > 99 ? "99+" : taskCount}</i>}
+    </button>
+  </nav>;
+
+  if (view === "tasks") return <section className="pos-floor pos-tasks">
+    <div className="pos-tasks-bar">
+      {tabs}
+      <div className="pos-tasks-stats">
+        <span>{t("statCalls")} <b>{callGroups > 99 ? "99+" : callGroups}</b></span>
+        <span>{t("statBookings")} <b>{bookingsToSeat > 99 ? "99+" : bookingsToSeat}</b></span>
+        <button type="button" className="pos-scan-open" id="posScanBooking" onClick={() => setScanning(true)}>{t("scanBooking")}</button>
+      </div>
+    </div>
+    {requests.length === 0 && bookings.length === 0 && <p className="pos-muted pos-tasks-empty">{t("tasksEmpty")}</p>}
+    <ServiceCalls pos={pos} requests={requests} onDone={() => void load()} onOpen={(table) => void openTable(pos, table, go, claims)} />
     <TodayBookings pos={pos} bookings={bookings} onDone={() => void load()} onSeat={setSeating} />
+    {scanning && <BookingScanner pos={pos} bookings={bookings} onFound={(code) => { setScanning(false); void scanned(pos, code, bookings, () => void load(), setSeating); }} onClose={() => setScanning(false)} />}
+    {seating && <SeatDialog pos={pos} booking={seating} tables={tables} onCancel={() => setSeating(null)} onSeat={(table) => void doSeat(seating, table)} />}
+  </section>;
+
+  return <section className="pos-floor">
+    {tabs}
+    <FailedPrints pos={pos} />
+    <DeliveryOrders pos={pos} orders={delivery} onDone={() => void load()} />
     <div className="pos-floor-bar">
       <form onSubmit={openTyped} className="pos-open-table">
         <input name="table" placeholder={t("openTable")} aria-label={t("openTable")} maxLength={8} autoCapitalize="characters" />
         <button type="submit">{t("open")}</button>
       </form>
-      <button type="button" className="pos-scan-open" id="posScanBooking" onClick={() => setScanning(true)}>{t("scanBooking")}</button>
       <button type="button" className="pos-topup-open" onClick={() => go({ name: "topup" })}>{t("topUp")}</button>
       <button type="button" className="pos-records-open" onClick={() => go({ name: "records" })}>{t("records")}</button>
       <button type="button" className="pos-primary" onClick={() => void newTakeaway()}>{t("newTakeaway")}</button>
     </div>
-    {scanning && <BookingScanner pos={pos} bookings={bookings} onFound={(code) => { setScanning(false); void scanned(pos, code, bookings, () => void load(), setSeating); }} onClose={() => setScanning(false)} />}
-    {seating && <SeatDialog pos={pos} booking={seating} tables={tables} onCancel={() => setSeating(null)} onSeat={(table) => void doSeat(seating, table)} />}
     <div className="pos-floor-head">
       <h2>{t("tables")}{seatedRoom.length > 0 && <small className="pos-floor-summary">{t("floorSeatedSum", { count: seatedRoom.length, amount: money(seatedTotalCents) })}</small>}</h2>
       <div className="pos-floor-filters" role="group" aria-label={t("tables")}>

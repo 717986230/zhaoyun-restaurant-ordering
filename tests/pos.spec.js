@@ -399,13 +399,22 @@ test("a guest's call is on the waiter's floor at once, and gone once they deal w
   const call = await request.post(`${API}/api/service-requests`, { data: { table: "6", type: "water" } });
   expect(call.status()).toBe(201);
 
+  await expect(page.locator(".pos-calls")).toHaveCount(0); // not on the table page
+  await expect(page.locator(".pos-tab-count")).toHaveText("1");
+  await page.locator("#posTabTasks").click();
   const calls = page.locator(".pos-calls");
   await expect(calls).toContainText("桌 6");
   await expect(calls).toContainText("加水");
-  await expect(page.locator(".pos-table[data-table='6'] .pos-call-badge")).toBeVisible();
+  // The table number jumps to that table.
+  await calls.getByRole("button", { name: "桌 6" }).click();
+  await expect(page.locator("#posTabTasks")).toHaveCount(0);
+  await page.getByRole("button", { name: /返回/ }).first().click();
+  await expect(page.locator("#posTabTasks")).toBeVisible();
+  // The table page itself carries no task lists.
+  await expect(page.locator(".pos-calls, .pos-bookings")).toHaveCount(0);
+  await page.locator("#posTabTasks").click();
   await calls.getByRole("button", { name: "已处理" }).click();
   await expect(calls).toHaveCount(0);
-  await expect(page.locator(".pos-table[data-table='6'] .pos-call-badge")).toHaveCount(0);
 });
 
 test("a booking is checked in at the door by its number: seated at its table, or at the one the waiter gives", async ({ page, request }, testInfo) => {
@@ -416,6 +425,7 @@ test("a booking is checked in at the door by its number: seated at its table, or
   const novak = await book({ time: "23:30", name: "Novak" });
 
   await pairAndSignIn(page, "Tablet door", "Li", "1234");
+  await page.locator("#posTabTasks").click();
   const bookings = page.locator(".pos-bookings");
   await expect(bookings).toContainText("Fam. Gruber");
   const toast = page.locator(".pos-toast");
