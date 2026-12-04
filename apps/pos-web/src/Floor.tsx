@@ -210,31 +210,33 @@ function TodayBookings({ pos, bookings, onDone, onSeat }: { pos: Pos; bookings: 
   const [open, setOpen] = useState<string | null>(null);
   if (!bookings.length) return null;
   const change = (booking: ApiReservation, command: ReservationUpdateCommand) => changeBooking(pos, booking, command, onDone);
-  const guests = bookings.reduce((total, booking) => total + booking.party, 0);
+  // The count is the ones still to seat, as on the tab and in the strip; those already seated follow, muted, to be finished.
+  const waiting = bookings.filter((booking) => booking.status !== "seated");
+  const ordered = [...waiting, ...bookings.filter((booking) => booking.status === "seated")];
+  const guests = waiting.reduce((total, booking) => total + booking.party, 0);
   return <section className="pos-bookings" aria-label={t("bookingsTitle")}>
-    <h2>{t("bookings", { count: bookings.length, guests })}</h2>
-    <ul>{bookings.map((booking) => {
-      const kind = (booking as { diningType?: string | null }).diningType;
-      return <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
-        <button type="button" className="pos-booking-main" aria-expanded={open === booking.id} onClick={() => setOpen(open === booking.id ? null : booking.id)}>
-          <b>{booking.time}</b> · {booking.name} · {booking.party} 👤{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
-          {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}
-          {open === booking.id && <small className="pos-booking-detail">
-            {booking.phone && <span>{t("bookingPhone")} {booking.phone}</span>}
-            {kind && <span>{kind}</span>}
-            <span>#{booking.reference}</span>
-            {booking.notes && <span>{booking.notes}</span>}
-          </small>}
-        </button>
-        {booking.phone && open === booking.id && <a className="pos-quiet pos-booking-call" href={`tel:${booking.phone.replace(/[^+\d]/g, "")}`}>{t("bookingCall")}</a>}
+    <h2>{t("bookings", { count: waiting.length, guests })}</h2>
+    <ul>{ordered.map((booking) => <li key={booking.id} data-booking={booking.reference} data-status={booking.status}>
+      <button type="button" className="pos-booking-main" aria-expanded={open === booking.id} onClick={() => setOpen(open === booking.id ? null : booking.id)}>
+        <span className="pos-booking-line"><b>{booking.time}</b> · {booking.name} · {booking.party} 👤{booking.table ? ` · ${t("table", { table: booking.table })}` : ""}
+          {booking.status !== "confirmed" && <em>{t(booking.status === "seated" ? "bookingSeated" : "bookingPending")}</em>}</span>
+        {booking.notes && open !== booking.id && <small className="pos-booking-note">📝 {booking.notes}</small>}
+        {open === booking.id && <small className="pos-booking-detail">
+          {booking.phone && <span>{t("bookingPhone")} {booking.phone}</span>}
+          <span>#{booking.reference}</span>
+          {booking.notes && <span>📝 {booking.notes}</span>}
+        </small>}
+      </button>
+      <div className="pos-booking-actions">
         {booking.status === "seated"
           ? <button type="button" onClick={() => void change(booking, { status: "completed" })}>{t("bookingFinish")}</button>
           : <>
             <button type="button" onClick={() => onSeat(booking)}>{t("bookingSeat")}</button>
             <button type="button" className="pos-quiet" onClick={() => void change(booking, { status: "no_show" })}>{t("bookingNoShow")}</button>
           </>}
-      </li>;
-    })}</ul>
+        {booking.phone && open === booking.id && <a className="pos-quiet pos-booking-call" href={`tel:${booking.phone.replace(/[^+\d]/g, "")}`}>{t("bookingCall")}</a>}
+      </div>
+    </li>)}</ul>
   </section>;
 }
 
@@ -289,6 +291,8 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
   const [zoneFilter, setZoneFilter] = useState<string>("all");
   // This device: the tables it has open are its own, every other device's are locked to it.
   const [deviceId, setDeviceId] = useState("");
+  // The first floor load is the baseline for "new booking" — nothing rings before it.
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -300,6 +304,7 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
       setBookings(floor.reservations ?? []);
       setHeld(floor.held ?? []);
       setDelivery(floor.delivery ?? []);
+      setLoaded(true);
     } catch (error) { pos.failed(error); }
   }, [pos.failed]);
 
@@ -313,6 +318,7 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
   // A new booking while the floor is open: a chime and a line, once.
   const seenBookings = useRef<Set<string> | null>(null);
   useEffect(() => {
+    if (!loaded) return;
     const todo = bookings.filter((booking) => booking.status === "confirmed" || booking.status === "pending");
     if (seenBookings.current) {
       const fresh = todo.filter((booking) => !seenBookings.current!.has(booking.id));
@@ -322,7 +328,7 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
       }
     }
     seenBookings.current = new Set(todo.map((booking) => booking.id));
-  }, [bookings]);
+  }, [bookings, loaded]);
 
   const claimOf = (table: string) => claims.find((claim) => claim.table === table.toUpperCase());
   // Open work for the 任务 tab: unclaimed-or-claimed call groups (one per table) and bookings still to seat.
