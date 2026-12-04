@@ -103,6 +103,8 @@ export function GatePanel({ registered, busy, error, onSignIn, onRegister }: Gat
       <button type="submit" className="primary-action" disabled={!ready || busy}>
         {busy ? t("gateWait") : t(registered ? "gateEnter" : "gateRegister")}
       </button>
+
+      <p className="gate-note">{t("gateStored")}</p>
     </form>
   </div>;
 }

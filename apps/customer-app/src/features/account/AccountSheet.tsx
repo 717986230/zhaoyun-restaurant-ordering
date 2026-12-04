@@ -153,7 +153,7 @@ function ContactFields({
   invalid?: boolean;
 }) {
   return <>
-    <label>{g(language, "phone")}
+    <label>{g(language, "phoneEither")}
       <div className="phone-input-group">
         <select className="dial-code-select" aria-label={g(language, "dialCode")} value={dialCode} onChange={(event) => onDialCode(event.target.value)}>
           {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
@@ -161,7 +161,7 @@ function ContactFields({
         <input name="phone" type="tel" aria-invalid={invalid || undefined} aria-describedby={invalid ? "loginError" : undefined} autoComplete="tel" inputMode="tel" placeholder="0660 1234567" value={phone} onChange={(event) => onPhone(event.target.value)} />
       </div>
     </label>
-    <label>{g(language, "email")}
+    <label>{g(language, "emailEither")}
       <input name="email" type="email" aria-invalid={invalid || undefined} aria-describedby={invalid ? "loginError" : undefined} autoComplete={emailAutoComplete} autoCapitalize="none" spellCheck={false} placeholder="name@example.com" value={email} onChange={(event) => onEmail(event.target.value)} />
     </label>
   </>;
