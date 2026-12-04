@@ -1762,6 +1762,8 @@ html.bk-root body {
 .bk-restaurant { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: var(--ink); }
 .bk-cal-foot { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .bk-signin-first { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
+.bk-signin-first { display: flex; justify-content: center; }
+.bk-signin-first .bk-link { display: inline; min-height: 0; padding: 4px 0; }
 .bk-cal-nav { min-width: 44px; min-height: 44px; }
 .bk-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
@@ -1793,3 +1795,4 @@ html.bk-root body {
   width: 20px;
   height: 20px;
 }
+#bookingVerify > .bk-muted { overflow-wrap: anywhere; }

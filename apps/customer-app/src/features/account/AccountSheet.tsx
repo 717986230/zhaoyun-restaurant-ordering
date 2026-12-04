@@ -153,8 +153,7 @@ function ContactFields({
   invalid?: boolean;
 }) {
   return <>
-    <p className="cart-hint">{g(language, "contactEitherHint")}</p>
-    <label>{g(language, "phone")}
+    <label>{g(language, "phoneEither")}
       <div className="phone-input-group">
         <select className="dial-code-select" aria-label={g(language, "dialCode")} value={dialCode} onChange={(event) => onDialCode(event.target.value)}>
           {COUNTRY_DIAL_CODES.map((entry) => <option key={entry.code} value={entry.code}>{entry.flag} {entry.label}</option>)}
@@ -162,7 +161,7 @@ function ContactFields({
         <input name="phone" type="tel" aria-invalid={invalid || undefined} aria-describedby={invalid ? "loginError" : undefined} autoComplete="tel" inputMode="tel" placeholder="0660 1234567" value={phone} onChange={(event) => onPhone(event.target.value)} />
       </div>
     </label>
-    <label>{g(language, "email")}
+    <label>{g(language, "emailEither")}
       <input name="email" type="email" aria-invalid={invalid || undefined} aria-describedby={invalid ? "loginError" : undefined} autoComplete={emailAutoComplete} autoCapitalize="none" spellCheck={false} placeholder="name@example.com" value={email} onChange={(event) => onEmail(event.target.value)} />
     </label>
   </>;
@@ -237,7 +236,6 @@ function SignInForm({ language, account, restaurantName, signupPoints, emailVeri
   }
 
   return <><form className="guest-form" noValidate onSubmit={submit}>
-    <p className="sheet-lead">{g(language, "signInLead")}</p>
     {/* What signing up brings. */}
     {signupPoints > 0 ? <p className="signup-bonus" id="signupBonusHint">{g(language, emailVerification ? "signupBonusHintVerify" : "signupBonusHint", { n: signupPoints })}</p> : null}
     <div className="segmented" role="tablist">
@@ -659,7 +657,7 @@ function VerifyEmail({ language, account, email, promise }: { language: Language
   }
   return <section className="guest-section" id="accountVerify">
     <h3>{g(language, "acctVerifyTitle")}</h3>
-    <p className="cart-hint">{sentTo ? g(language, "acctCodeSent", { email: sentTo }) : g(language, promise ? "acctVerifyLead" : "acctVerifyLeadPlain", { email })}</p>
+    {(sentTo || promise) && <p className="cart-hint">{sentTo ? g(language, "acctCodeSent", { email: sentTo }) : g(language, "acctVerifyLead", { email })}</p>}
     {sentTo && <form className="guest-form" onSubmit={(event) => void verify(event)}>
       <label><span>{g(language, "acctCode")}</span>
         <input id="accountEmailCode" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} value={code} onChange={(event) => setCode(event.target.value.replace(/[^0-9 ]/g, ""))} />

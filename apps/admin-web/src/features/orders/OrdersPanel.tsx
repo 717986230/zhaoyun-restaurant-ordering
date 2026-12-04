@@ -107,7 +107,6 @@ export function OrdersPanel({ api, timeZone, failed, notify }: Props) {
   return <section id="ordersPanel" className="admin-panel active"><div className="settings-page">
     <div className="list-head">
       <h1 className="settings-title">{t("ordersTitle")}</h1>
-      <p className="settings-hint">{t("ordersHint")}</p>
     </div>
 
     <form className="report-dates res-filter" onSubmit={(event) => { event.preventDefault(); last.current = ""; void load(filter); }}>

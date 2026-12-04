@@ -157,7 +157,7 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await expect(page.locator("#bookingMember")).toHaveCount(0);
   await page.locator("#bookingDockAccount").click();
   await expect(page.locator("#bookingPoints")).toHaveText("10 积分");
-  await expect(page.locator("#bookingMemberRule")).toHaveText("每次预约扣 5 积分（取消退回） · 首次到店消费送 10 积分 · 预约未到另扣 5 积分");
+  await expect(page.locator("#bookingMemberRule")).toHaveText("每次预约扣 5 积分（取消退回） · 预约未到另扣 5 积分");
   await page.locator("#bookingPanel .sheet-close").click();
   await expect(page.locator("#bookingPanel")).toHaveCount(0);
 

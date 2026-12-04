@@ -636,7 +636,7 @@ test("a card's table number shows, in the guest's language", async ({ page }) =>
   await expect(page.locator(".topbar .title small")).toHaveText("Tisch 12");
 });
 
-test("a dish's second line is its name in another language, never the same name twice", async ({ page }) => {
+test("a dish has a second line only in the German menu (its English name, never the same name twice)", async ({ page }) => {
   await page.getByRole("button", { name: "Deutsch" }).click();
   const row = page.locator(".dish-card", { hasText: "Ramen mit Gemüse" });
   // German on top, English below — not German twice.
@@ -644,7 +644,10 @@ test("a dish's second line is its name in another language, never the same name 
   await expect(row.locator("p")).toHaveText("Ramen with Vegetables");
   await page.getByRole("button", { name: "English" }).click();
   const english = page.locator(".dish-card", { hasText: "Ramen with Vegetables" });
-  await expect(english.locator("p")).toHaveText("Ramen mit Gemüse");
+  // Chinese and English carry no subtitle under the dish.
+  await expect(english.locator("p")).toHaveCount(0);
+  await page.getByRole("button", { name: "中文" }).click();
+  await expect(page.locator(".dish-card", { hasText: "蔬菜拉面" }).locator("p")).toHaveCount(0);
 });
 
 test("the list carries a price, so nothing has to be opened to find one", async ({ page }) => {
