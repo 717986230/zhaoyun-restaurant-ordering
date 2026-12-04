@@ -8,6 +8,7 @@ import { ApiError } from "@zhaoyun/api-client";
 import type { Product } from "@zhaoyun/domain";
 import { memberTierVisual } from "@zhaoyun/domain";
 import { restaurantApi } from "../../app/api";
+import { useMemberCodeQr } from "../../app/memberCode";
 import { balanceReason, g, pointsReason, tierLabel } from "../../app/guest-i18n";
 import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
@@ -336,18 +337,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   }
 
   const [showQr, setShowQr] = useState(false);
-  const [qrSrc, setQrSrc] = useState("");
-  useEffect(() => {
-    setQrSrc("");
-    if (!showQr) return;
-    let current = true;
-    void import("qrcode").then(({ default: QRCode }) =>
-      QRCode.toString(`ZYMEM:${customer.id}`, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#000000", light: "#ffffff" } })
-    ).then((svg) => {
-      if (current) setQrSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [showQr, customer.id]);
+  const { qr: qrSrc, status: qrStatus, retry: retryQr } = useMemberCodeQr(restaurantApi, showQr);
 
   const tierLevel = customer.membership?.tierLevel ?? 0;
   const visual = memberTierVisual(tierLevel);
@@ -401,6 +391,11 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       {showQr && qrSrc && <div className="member-qr-box">
         <div className="member-qr-tile"><img src={qrSrc} alt={g(language, "memberQrAlt")} width="132" height="132" /></div>
         {customer.name && <div className="member-qr-info"><strong>{customer.name}</strong></div>}
+      </div>}
+      {showQr && !qrSrc && <div className="member-qr-box member-qr-wait" role="status">
+        {qrStatus === "failed"
+          ? <><span>{g(language, "memberCodeFailed")}</span><button type="button" className="secondary" onClick={retryQr}>{g(language, "memberCodeRetry")}</button></>
+          : <span>{g(language, "memberCodeLoading")}</span>}
       </div>}
     </div>
     {account.signupBonus > 0 && <p className="signup-bonus" id="signupBonusGot" role="status">{g(language, account.bonusKind === "verify" ? "signupBonusVerified" : account.bonusKind === "later" ? "signupBonusLater" : "signupBonusGot", { n: account.signupBonus })}</p>}

@@ -1,5 +1,6 @@
 import { TierChip } from "./TierChip";
 import { useRef, useState } from "react";
+import { ApiError } from "@zhaoyun/api-client";
 import type { ApiCustomer } from "@zhaoyun/contracts";
 import { api } from "./App";
 import type { Pos, Screen } from "./App";
@@ -55,6 +56,18 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
 
   async function scanMemberCode(code: Scanned) {
     setScanning(false);
+    if (code.kind === "memberToken") {
+      try {
+        const { member } = await api.resolveMember(code.code);
+        const nextLogin = member.phone || member.email;
+        setLogin(nextLogin);
+        await find(nextLogin);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) pos.notify(t("memberCodeExpired"), "error");
+        else pos.failed(error);
+      }
+      return;
+    }
     if (code.kind !== "member") {
       pos.notify(t("memberUnknown"), "error");
       return;

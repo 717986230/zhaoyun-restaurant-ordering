@@ -149,9 +149,9 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await expect(page.locator("#bookingMemberQr")).toHaveCount(0);
   await page.locator("#bookingMemberQrToggle").click();
   const memberCode = await decodeQr(page.locator("#bookingMemberQr"));
-  expect(memberCode).toMatch(/^ZYMEM:[0-9a-f-]{36}$/);
+  expect(memberCode).toMatch(/^ZYMT:[0-9a-f]{32}$/);
   // The first visit: the waiter scans it when Mia pays (as the POS does), and she may book.
-  const visit = await admin(request, "post", `/api/admin/members/${memberCode.slice("ZYMEM:".length)}/visit`, {});
+  const visit = await admin(request, "post", "/api/admin/members/visit", { code: memberCode });
   expect((await visit.json()).granted).toBe(true);
   await page.locator("#bookingRefreshPoints").click();
   await expect(page.locator("#bookingMember")).toHaveCount(0);

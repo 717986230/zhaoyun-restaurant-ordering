@@ -4290,6 +4290,12 @@ button:focus-visible,
   background: var(--wash);
 }
 
+.member-qr-wait {
+  min-height: 176px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .member-qr-tile {
   flex: none;
   padding: 8px;
