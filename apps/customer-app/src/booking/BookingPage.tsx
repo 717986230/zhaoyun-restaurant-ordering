@@ -549,6 +549,9 @@ function SignInCard({ language, info, onSignedIn }: { language: BookingLanguage;
 const PARTY_CHIPS = 8;
 const DINNER_FROM_HOUR = 16;
 
+/** iOS shows a select as a wheel that stays open while it turns (iPads that look like Macs included). */
+const WHEEL_PICKER = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
 /** The day's times split into lunch and dinner, each group kept only when it has times. */
 function groupSlots(slots: ApiReservationSlot[]): Array<{ key: "lunch" | "dinner"; slots: ApiReservationSlot[] }> {
   const lunch = slots.filter((slot) => Number(slot.time.slice(0, 2)) < DINNER_FROM_HOUR);
@@ -846,23 +849,28 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       {info.signInRequired && !customer ? <p className="bk-muted bk-signin-first" id="bookingSignInFirst"><button type="button" className="bk-link" onClick={() => document.getElementById("bookingSignIn")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{b(language, "goSignIn")}</button></p> : null}
       <BookingCalendar language={language} value={date} onPick={(day) => { setDate(day); setError(""); }} bookable={bookable} today={info.today} lastDate={info.lastDate} />
       <div className="bk-times">
-        <p className="bk-times-label">{b(language, "time")}</p>
         {slots === null
-          ? <p className="bk-muted">{b(language, "timesLoading")}</p>
+          ? <><p className="bk-times-label">{b(language, "time")}</p><p className="bk-muted">{b(language, "timesLoading")}</p></>
           : !slots.length
-            ? <p className="bk-muted" id="bookingNoTimes">{b(language, "noTimes")}</p>
-            : <div className="bk-slot-groups" role="radiogroup" aria-label={b(language, "time")}>
-              {mealGroups.map((group) => <div className="bk-slot-group" key={group.key}>
-                {mealGroups.length > 1 ? <p className="bk-meal">{b(language, group.key)}</p> : null}
-                <div className="bk-slots">
-                  {group.slots.map((slot) => <button key={slot.time} type="button" role="radio" aria-checked={slot.time === time}
-                    data-time={slot.time} disabled={!slot.available} className={`bk-slot ${slot.time === time ? "active" : ""}`}
-                    onClick={() => { setTime(slot.time); setError(""); setBringUp(seatSelection ? "bookingSeats" : "bookingFinish"); }}>
-                    <span>{slot.time}</span>{!slot.available ? <small>{b(language, "full")}</small> : null}
-                  </button>)}
-                </div>
-              </div>)}
-            </div>}
+            ? <><p className="bk-times-label">{b(language, "time")}</p><p className="bk-muted" id="bookingNoTimes">{b(language, "noTimes")}</p></>
+            // One compact select instead of a wall of buttons: only the valid half-hour slots are listed, lunch and
+            // dinner as groups, a full one greyed out. On a phone it opens the system's own wheel/list.
+            : <label className="bk-field" htmlFor="bookingTime">
+              <span>{b(language, "time")}</span>
+              <select id="bookingTime" value={time}
+                onChange={(event) => {
+                  setTime(event.target.value); setError("");
+                  // iPhone's wheel fires a change at every stop while it is still open: scroll on closing it, not under it.
+                  if (event.target.value && !WHEEL_PICKER) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish");
+                }}
+                onBlur={() => { if (WHEEL_PICKER && time) setBringUp(seatSelection ? "bookingSeats" : "bookingFinish"); }}>
+                <option value="" disabled>{b(language, "pickTime")}</option>
+                {mealGroups.map((group) => {
+                  const options = group.slots.map((slot) => <option key={slot.time} value={slot.time} disabled={!slot.available}>{slot.available ? slot.time : `${slot.time} · ${b(language, "full")}`}</option>);
+                  return mealGroups.length > 1 ? <optgroup key={group.key} label={b(language, group.key)}>{options}</optgroup> : options;
+                })}
+              </select>
+            </label>}
         {slots?.length && !anyFree ? <p className="bk-muted" id="bookingFullDay">{b(language, "fullDay")}</p> : null}
       </div>
     </section>
