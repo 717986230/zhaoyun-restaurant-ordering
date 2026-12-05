@@ -23,6 +23,9 @@ function reportError(message) {
   return error;
 }
 
+/** A balance line that paid a booking, not a bill. */
+const isBookingFee = (row) => String(row.id ?? "").startsWith("bookingfee");
+
 /**
  * `from` and `to` as the manager picks them: calendar days, both included.
  * Returns the UTC window to read receipts from — a day wider on each side,
@@ -207,6 +210,8 @@ export function memberReport(data, range, timeZone) {
   let spentCents = 0;
   for (const row of data.balanceLedger ?? []) {
     if (!inDays(row.created_at)) continue;
+    // A booking's fee (shared/customer.mjs, bookingFeeStatements) is not a bill paid from the balance.
+    if (isBookingFee(row)) continue;
     const delta = row.delta_cents ?? 0;
     if (row.reason === "topup") topUpCents += delta;
     else if (row.reason === "bonus") bonusCents += delta;
@@ -236,7 +241,7 @@ export function memberReport(data, range, timeZone) {
   for (const row of data.pointsLedger ?? [])
     if ((row.delta ?? 0) > 0) note(row.customer_id, row.created_at);
   for (const row of data.balanceLedger ?? [])
-    if (row.reason === "spend") note(row.customer_id, row.created_at);
+    if (row.reason === "spend" && !isBookingFee(row)) note(row.customer_id, row.created_at);
   let repeatBuyers = 0;
   for (const set of daysByMember.values()) if (set.size >= 2) repeatBuyers += 1;
   const buyers = daysByMember.size;
@@ -276,7 +281,7 @@ export function memberReport(data, range, timeZone) {
 
 /** The member ledgers over the wide window, read for memberReport (store.mjs). Parameters: tenant, from, to. */
 export const MEMBER_BALANCE_LEDGER_SQL =
-  "SELECT customer_id, delta_cents, reason, created_at FROM balance_ledger WHERE tenant_id = ? AND created_at >= ? AND created_at < ?";
+  "SELECT id, customer_id, delta_cents, reason, created_at FROM balance_ledger WHERE tenant_id = ? AND created_at >= ? AND created_at < ?";
 /** Parameters: tenant, from, to. */
 export const MEMBER_POINTS_LEDGER_SQL =
   "SELECT customer_id, delta, created_at FROM points_ledger WHERE tenant_id = ? AND created_at >= ? AND created_at < ?";

@@ -37,6 +37,7 @@ import {
   bookingView,
   guestLimit,
   paysFromBalance,
+  pointsToBook,
   guestMayCancel,
   guestReservationView,
   holdsTableNow,
@@ -251,7 +252,7 @@ export function createReservationStore(
         )
           throw reservationError(
             "The guest does not have enough balance to book again",
-            "NEED_POINTS",
+            "NEED_BALANCE",
             409,
           );
       }
@@ -580,45 +581,74 @@ export function createReservationStore(
             : reservationError("That time is fully booked", "SLOT_FULL", 409);
         }
         // What the booking costs, taken now; two bookings spending the last points at once cannot both have them.
+        const takeFee = () =>
+          driver.batch(
+            bookingFeeStatements(
+              tenantId,
+              id,
+              customer.id,
+              rules.bookingBalanceCents,
+              now(),
+            ),
+          );
         try {
-          if (feeFromBalance)
-            await driver.batch(
-              bookingFeeStatements(
-                tenantId,
-                id,
-                customer.id,
-                rules.bookingBalanceCents,
-                now(),
-              ),
-            );
-          else if (rules.bookingPoints)
-            await driver.batch(
-              bookingPointsStatements(
-                tenantId,
-                id,
-                customer.id,
-                rules.bookingPoints,
-                now(),
-              ),
-            );
+          if (feeFromBalance) await takeFee();
+          else if (rules.bookingPoints) {
+            try {
+              await driver.batch(
+                bookingPointsStatements(
+                  tenantId,
+                  id,
+                  customer.id,
+                  rules.bookingPoints,
+                  now(),
+                ),
+              );
+            } catch (error) {
+              // The points went to another booking meanwhile: the balance pays, if it can.
+              if (!isOverdrawn(error) || !(rules.bookingBalanceCents > 0))
+                throw error;
+              await takeFee();
+            }
+          }
         } catch (error) {
           await driver.run(
             "DELETE FROM reservations WHERE tenant_id = ? AND id = ?",
             tenantId,
             id,
           );
-          if (isOverdrawn(error))
+          if (isOverdrawn(error)) {
+            // What the guest has now, for the message.
+            const nowPoints = Number(
+              (
+                await driver.first(
+                  "SELECT points FROM customers WHERE tenant_id = ? AND id = ?",
+                  tenantId,
+                  customer.id,
+                )
+              )?.points ?? 0,
+            );
+            const nowBalance = Number(
+              (
+                await driver.first(
+                  "SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?",
+                  tenantId,
+                  customer.id,
+                )
+              )?.balance_cents ?? 0,
+            );
             throw reservationError(
-              `Booking needs ${rules.bookingPoints} points`,
+              `Booking needs ${pointsToBook(rules)} points`,
               "NOT_ENOUGH_POINTS",
               403,
               {
-                minPoints: rules.bookingPoints,
-                points: 0,
+                minPoints: pointsToBook(rules),
+                points: nowPoints,
                 feeCents: rules.bookingBalanceCents ?? 0,
-                balanceCents: 0,
+                balanceCents: nowBalance,
               },
             );
+          }
           throw error;
         }
       }
