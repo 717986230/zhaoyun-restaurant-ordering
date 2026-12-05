@@ -142,7 +142,7 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
 
   // Booking is for members: each one costs 5 points, and a new account from home has none.
   // One line says so; the member code shows on a tap.
-  await expect(page.locator("#bookingMember")).toContainText("预约需要 5 积分或 €5 余额。现有 0 积分，余额 €0。");
+  await expect(page.locator("#bookingMember")).toContainText("预约一次需要 5 积分，你现在有 0 积分。");
   // The form is there to fill in; its button waits, saying what is missing.
   await expect(page.locator("#bookingSubmit")).toBeDisabled();
   await expect(page.locator("#bookingSubmit")).toHaveText("还差 5 积分才能预约");

@@ -2925,22 +2925,10 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const refused = await book(fromHome.token, day(4));
       assert.deepEqual([refused.status, refused.json.code, refused.json.minPoints], [403, "NOT_ENOUGH_POINTS", 5]);
 
-      // Short of points, a €5 balance pays the booking instead; cancelling gives it back, once.
-      await setRules({ bookingBalanceCents: 500 });
-      const payer = fromHome.customer;
-      assert.equal((await call("POST", `/api/admin/customers/${payer.id}/balance`, { role: "manager", body: { amount: 7, note: "contract" } })).status, 200);
-      const balance = async () => (await call("GET", "/api/customer", { customerToken: fromHome.token })).json.customer.balanceCents;
-      const paid = await book(fromHome.token, day(4));
-      assert.equal(paid.status, 201, JSON.stringify(paid.json));
-      assert.deepEqual([paid.json.reservation.feeCents, await balance(), await points(fromHome.token)], [500, 200, 0], "points untouched, €5 from the balance");
-      // €2 left: the next one is refused, with what it takes.
-      const short = await book(fromHome.token, day(5));
-      assert.deepEqual([short.status, short.json.code, short.json.feeCents, short.json.balanceCents], [403, "NOT_ENOUGH_POINTS", 500, 200]);
-      const cancelled = await call("POST", `/api/reservations/${paid.json.reservation.id}/cancel`, { headers: { "x-reservation-token": paid.json.token } });
-      assert.equal(cancelled.json.reservation.status, "cancelled");
-      assert.equal(await balance(), 700, "the fee is back");
-      await call("PATCH", `/api/admin/reservations/${paid.json.reservation.id}`, { role: "staff", body: { status: "declined" } });
-      assert.equal(await balance(), 700, "declining a cancelled booking refunds nothing more");
+      // A balance never pays for a booking: only points do.
+      assert.equal((await call("POST", `/api/admin/customers/${fromHome.customer.id}/balance`, { role: "manager", body: { amount: 7, note: "contract" } })).status, 200);
+      const stillRefused = await book(fromHome.token, day(5));
+      assert.deepEqual([stillRefused.status, stillRefused.json.code], [403, "NOT_ENOUGH_POINTS"]);
 
       await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { enabled: false } } });
     }],

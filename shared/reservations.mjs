@@ -78,8 +78,6 @@ export const RESERVATION_DEFAULTS = {
   welcomePoints: 0,
   signupPoints: 20,
   bookingPoints: 5,
-  // Short of the points, a booking may be paid from the stored balance instead: this many cents; 0: points only.
-  bookingBalanceCents: 500,
   noShowPoints: 5,
   noShowAfterMinutes: 30,
   // A booking with a table assigned holds that table on the floor: from
@@ -211,7 +209,6 @@ export function normalizeReservationSettings(value) {
     welcomePoints: integer("Points for a guest's first visit", input.welcomePoints, 0, 100_000),
     signupPoints: integer("Points for signing up after scanning a table's code", input.signupPoints, 0, 100_000),
     bookingPoints: integer("Points a booking costs", input.bookingPoints, 0, 100_000),
-    bookingBalanceCents: integer("Balance a booking costs when points fall short, in cents,", input.bookingBalanceCents, 0, 100_000),
     noShowPoints: integer("Points a missed booking costs", input.noShowPoints, 0, 100_000),
     noShowAfterMinutes: integer("Minutes before a booking not checked in counts as missed", input.noShowAfterMinutes, 0, 720),
     holdBeforeMinutes: integer("Minutes before a booking its table is held", input.holdBeforeMinutes, 0, 720),
@@ -277,17 +274,10 @@ export function pointsToBook(rules) {
   return Math.max(rules.minPoints ?? 0, rules.bookingPoints ?? 0);
 }
 
-/** Whether the stored balance pays the booking: the points fall short, the fee is on and the balance covers it. */
-export function paysFromBalance(rules, points, balanceCents) {
+export function guestLimit(rules, date, mine, noShows, points = Infinity) {
   const needed = pointsToBook(rules);
-  const fee = rules.bookingBalanceCents ?? 0;
-  return Boolean(needed && points < needed && fee > 0 && balanceCents >= fee);
-}
-
-export function guestLimit(rules, date, mine, noShows, points = Infinity, balanceCents = 0) {
-  const needed = pointsToBook(rules);
-  if (needed && points < needed && !paysFromBalance(rules, points, balanceCents)) {
-    return reservationError(`Booking needs ${needed} points; you have ${points}`, "NOT_ENOUGH_POINTS", 403, { minPoints: needed, points, feeCents: rules.bookingBalanceCents ?? 0, balanceCents });
+  if (needed && points < needed) {
+    return reservationError(`Booking needs ${needed} points; you have ${points}`, "NOT_ENOUGH_POINTS", 403, { minPoints: needed, points });
   }
   if (rules.noShowLimit && noShows >= rules.noShowLimit) {
     return reservationError("After missed bookings, please call us to book", "NO_SHOW_BLOCKED", 403);
@@ -384,7 +374,6 @@ export function bookingView(rules, { timeZone, restaurantName, languages }, at =
     welcomePoints: rules.welcomePoints,
     signupPoints: rules.signupPoints,
     bookingPoints: rules.bookingPoints,
-    bookingBalanceCents: rules.bookingBalanceCents,
     noShowPoints: rules.noShowPoints,
     // Only what is switched on, in the owner's order: empty, the booking page shows no such choice.
     diningTypes: (rules.diningTypes ?? []).filter((type) => type.enabled).map(({ id, names }) => ({ id, names }))
