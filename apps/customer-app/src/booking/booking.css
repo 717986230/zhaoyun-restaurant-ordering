@@ -1522,33 +1522,32 @@ html.bk-root body {
   font-weight: 600;
 }
 
-/* What the booking is for: set apart from the party presets by space and a quieter style
-   (text on a soft panel, the pick outlined), not by a label or a rule. */
+/* What the booking is for: the same cards as the party presets above, so the choice is as visible. */
 #bookingDining {
-  margin-top: 14px;
+  margin-top: 8px;
 }
 .bk-dining {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .bk-dining button {
   flex: 1 1 0;
   min-width: 64px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--muted);
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 .bk-dining button.active {
   border-color: var(--accent);
-  background: transparent;
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
