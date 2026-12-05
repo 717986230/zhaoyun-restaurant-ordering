@@ -88,3 +88,14 @@ test("an empty period gives zeroes, not a crash", () => {
   assert.deepEqual(report.topBalance, []);
   assert.deepEqual(report.topPoints, []);
 });
+
+test("a booking's balance fee is neither balance spent nor activity", () => {
+  const data = {
+    totals: { members: 1, points: 0, balanceCents: 0 },
+    balanceLedger: [{ id: "bookingfee-r1", customer_id: "a", delta_cents: -500, reason: "spend", created_at: "2026-06-01T10:00:00.000Z" }],
+    pointsLedger: []
+  };
+  const report = memberReport(data, range, TZ);
+  assert.equal(report.balance.spentCents, 0);
+  assert.equal(report.members.active, 0);
+});

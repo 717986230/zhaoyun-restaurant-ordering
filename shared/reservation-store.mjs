@@ -18,6 +18,9 @@ import { now, uuid } from "./core.mjs";
 import {
   bookingAgainStatements,
   bookingBackStatements,
+  bookingFeeAgainStatements,
+  bookingFeeBackStatements,
+  bookingFeeStatements,
   bookingPointsStatements,
   CUSTOMER_BY_ID_SQL,
   customerView,
@@ -33,6 +36,8 @@ import {
   availability,
   bookingView,
   guestLimit,
+  paysFromBalance,
+  pointsToBook,
   guestMayCancel,
   guestReservationView,
   holdsTableNow,
@@ -66,7 +71,7 @@ const ACTIVE_SQL = ACTIVE_RESERVATION_STATUSES.map(
 const MAX_LISTED_DAYS = 366;
 
 /** A booking's dining type as saved with it (a snapshot, so a renamed or removed type leaves old bookings readable). */
-const DINING_SQL = `(SELECT dining.snapshot FROM reservation_dining AS dining WHERE dining.reservation_id = reservations.id AND dining.tenant_id = reservations.tenant_id) AS dining_type`;
+const DINING_SQL = `(SELECT dining.snapshot FROM reservation_dining AS dining WHERE dining.reservation_id = reservations.id AND dining.tenant_id = reservations.tenant_id) AS dining_type, (SELECT -fee.delta_cents FROM balance_ledger AS fee WHERE fee.tenant_id = reservations.tenant_id AND fee.id = 'bookingfee-' || reservations.id) AS fee_cents`;
 
 const INSERT_RESERVATION_SQL = `INSERT INTO reservations
   (tenant_id, id, reference, token_hash, date, time, party, name, phone, email, notes, language, status, table_no, source, customer_id, created_at, updated_at)
@@ -175,12 +180,18 @@ export function createReservationStore(
           // Cancelled or declined before it was kept: what the booking cost comes back, once.
           ...(["cancelled", "declined"].includes(status) &&
           ACTIVE_RESERVATION_STATUSES.includes(row.status)
-            ? bookingBackStatements(tenantId, row.id, at)
+            ? [
+                ...bookingBackStatements(tenantId, row.id, at),
+                ...bookingFeeBackStatements(tenantId, row.id, row.customer_id, at),
+              ]
             : []),
           // Brought back from cancelled or declined: the cost is taken again.
           ...(["cancelled", "declined"].includes(row.status) &&
           ACTIVE_RESERVATION_STATUSES.includes(status)
-            ? bookingAgainStatements(tenantId, row.id, at)
+            ? [
+                ...bookingAgainStatements(tenantId, row.id, at),
+                ...bookingFeeAgainStatements(tenantId, row.id, row.customer_id, at),
+              ]
             : []),
         ];
     // Brought back from cancelled: can the guest pay for it again? Said plainly, not left to a failed write.
@@ -211,6 +222,40 @@ export function createReservationStore(
           "NEED_POINTS",
           409,
         );
+    }
+    // The same for a booking paid from the balance: said plainly, not left to a failed write.
+    if (
+      row.customer_id &&
+      ["cancelled", "declined"].includes(row.status) &&
+      ACTIVE_RESERVATION_STATUSES.includes(status)
+    ) {
+      const fee = await driver.first(
+        "SELECT delta_cents FROM balance_ledger WHERE tenant_id = ? AND id = ?",
+        tenantId,
+        `bookingfee-${row.id}`,
+      );
+      if (fee) {
+        const held = await driver.first(
+          "SELECT COALESCE(SUM(delta_cents), 0) AS net FROM balance_ledger WHERE tenant_id = ? AND ref = ? AND (id = ? OR id LIKE 'bookingfeeback-%' OR id LIKE 'bookingfeeagain-%')",
+          tenantId,
+          row.id,
+          `bookingfee-${row.id}`,
+        );
+        const have = await driver.first(
+          "SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?",
+          tenantId,
+          row.customer_id,
+        );
+        if (
+          Number(held?.net ?? 0) >= 0 &&
+          Number(have?.balance_cents ?? 0) + Number(fee.delta_cents) < 0
+        )
+          throw reservationError(
+            "The guest does not have enough balance to book again",
+            "NEED_BALANCE",
+            409,
+          );
+      }
     }
     await writeBatch(row, status, at, extra, points);
   }
@@ -397,6 +442,7 @@ export function createReservationStore(
         rules,
         { staff },
       );
+      let feeFromBalance = false;
       if (staff) booking.table = reservationTable(input.table);
       else {
         // The limits against bookings made to be broken (shared/reservations.mjs, guestLimit).
@@ -416,13 +462,25 @@ export function createReservationStore(
             )
           )?.points ?? 0,
         );
+        // The stored balance, for a booking the points fall short of.
+        const balanceCents = Number(
+          (
+            await driver.first(
+              "SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?",
+              tenantId,
+              customer.id,
+            )
+          )?.balance_cents ?? 0,
+        );
         const limited = guestLimit(
           rules,
           booking.date,
           record.upcoming,
           record.noShows,
           balance,
+          balanceCents,
         );
+        feeFromBalance = paysFromBalance(rules, balance, balanceCents);
         if (limited) throw limited;
         if (!slotMinutes(rules, booking.date).includes(booking.minute))
           throw reservationError(
@@ -523,30 +581,74 @@ export function createReservationStore(
             : reservationError("That time is fully booked", "SLOT_FULL", 409);
         }
         // What the booking costs, taken now; two bookings spending the last points at once cannot both have them.
+        const takeFee = () =>
+          driver.batch(
+            bookingFeeStatements(
+              tenantId,
+              id,
+              customer.id,
+              rules.bookingBalanceCents,
+              now(),
+            ),
+          );
         try {
-          if (rules.bookingPoints)
-            await driver.batch(
-              bookingPointsStatements(
-                tenantId,
-                id,
-                customer.id,
-                rules.bookingPoints,
-                now(),
-              ),
-            );
+          if (feeFromBalance) await takeFee();
+          else if (rules.bookingPoints) {
+            try {
+              await driver.batch(
+                bookingPointsStatements(
+                  tenantId,
+                  id,
+                  customer.id,
+                  rules.bookingPoints,
+                  now(),
+                ),
+              );
+            } catch (error) {
+              // The points went to another booking meanwhile: the balance pays, if it can.
+              if (!isOverdrawn(error) || !(rules.bookingBalanceCents > 0))
+                throw error;
+              await takeFee();
+            }
+          }
         } catch (error) {
           await driver.run(
             "DELETE FROM reservations WHERE tenant_id = ? AND id = ?",
             tenantId,
             id,
           );
-          if (isOverdrawn(error))
+          if (isOverdrawn(error)) {
+            // What the guest has now, for the message.
+            const nowPoints = Number(
+              (
+                await driver.first(
+                  "SELECT points FROM customers WHERE tenant_id = ? AND id = ?",
+                  tenantId,
+                  customer.id,
+                )
+              )?.points ?? 0,
+            );
+            const nowBalance = Number(
+              (
+                await driver.first(
+                  "SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?",
+                  tenantId,
+                  customer.id,
+                )
+              )?.balance_cents ?? 0,
+            );
             throw reservationError(
-              `Booking needs ${rules.bookingPoints} points`,
+              `Booking needs ${pointsToBook(rules)} points`,
               "NOT_ENOUGH_POINTS",
               403,
-              { minPoints: rules.bookingPoints, points: 0 },
+              {
+                minPoints: pointsToBook(rules),
+                points: nowPoints,
+                feeCents: rules.bookingBalanceCents ?? 0,
+                balanceCents: nowBalance,
+              },
             );
+          }
           throw error;
         }
       }
