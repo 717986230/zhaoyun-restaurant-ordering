@@ -34,7 +34,6 @@ import {
   availability,
   bookingView,
   guestLimit,
-  pointsToBook,
   guestMayCancel,
   guestReservationView,
   holdsTableNow,
