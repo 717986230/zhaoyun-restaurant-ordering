@@ -544,13 +544,24 @@ export function createReservationStore(
             tenantId,
             id,
           );
-          if (isOverdrawn(error))
+          if (isOverdrawn(error)) {
+            // What the guest has now (the points went to another booking meanwhile), for the message.
+            const nowPoints = Number(
+              (
+                await driver.first(
+                  "SELECT points FROM customers WHERE tenant_id = ? AND id = ?",
+                  tenantId,
+                  customer.id,
+                )
+              )?.points ?? 0,
+            );
             throw reservationError(
               `Booking needs ${rules.bookingPoints} points`,
               "NOT_ENOUGH_POINTS",
               403,
-              { minPoints: rules.bookingPoints, points: 0 },
+              { minPoints: rules.bookingPoints, points: nowPoints },
             );
+          }
           throw error;
         }
       }

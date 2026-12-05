@@ -107,3 +107,29 @@ test("bookings made before the new ledger ids still round-trip, and r1 is not co
     db.close();
   });
 });
+
+test("an older booking paid from the balance: cancelling gives the fee back once, nothing more after", async () => {
+  await withDatabase(async (store, file) => {
+    const db = new DatabaseSync(file);
+    insert(db, { ...base, id: "fee1", reference: "F00001", time: "19:00", status: "confirmed", table_no: "5", customer_id: "cf" });
+    db.prepare("INSERT INTO customers (id, tenant_id, email, name, password_hash, password_salt, password_iterations, points, created_at, updated_at) SELECT 'cf', tenant_id, 'cf@example.com', '', 'h', 's', 1, 0, 'x', 'x' FROM reservations WHERE id = 'fee1'").run();
+    db.prepare("INSERT INTO member_balances (customer_id, tenant_id, balance_cents, updated_at) SELECT 'cf', tenant_id, 200, 'x' FROM reservations WHERE id = 'fee1'").run();
+    db.prepare("INSERT INTO balance_ledger (id, tenant_id, customer_id, delta_cents, reason, ref, note, created_at) SELECT 'bookingfee-fee1', tenant_id, 'cf', -500, 'spend', 'fee1', '', 'x' FROM reservations WHERE id = 'fee1'").run();
+    db.close();
+    const balance = () => {
+      const check = new DatabaseSync(file);
+      const row = check.prepare("SELECT balance_cents AS c FROM member_balances WHERE customer_id = 'cf'").get();
+      check.close();
+      return row.c;
+    };
+    await store.reservations.update("fee1", { status: "cancelled" });
+    assert.equal(balance(), 700, "the fee is back");
+    await assert.rejects(store.reservations.update("fee1", { status: "declined" }));
+    assert.equal(balance(), 700, "a second turn at the same booking refunds nothing more");
+    // Bringing it back costs nothing now, and cancelling it again gives nothing more back.
+    await store.reservations.update("fee1", { status: "confirmed" });
+    assert.equal(balance(), 700, "restoring takes no balance");
+    await store.reservations.update("fee1", { status: "declined" });
+    assert.equal(balance(), 700, "the fee already went back, not twice");
+  });
+});

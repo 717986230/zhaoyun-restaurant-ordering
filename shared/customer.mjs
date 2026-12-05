@@ -1080,7 +1080,10 @@ const BOOKING_OUTSTANDING_SQL =
 const BOOKING_STATUS_SQL = (statuses) =>
   `EXISTS (SELECT 1 FROM reservations WHERE reservations.tenant_id = points_ledger.tenant_id AND reservations.id = points_ledger.ref AND reservations.status IN (${statuses}))`;
 
-/** What a booking's fee still stands at in the balance ledger: taken, less what went back, plus what was taken again. */
+/**
+ * What a booking's fee still stands at in the balance ledger: taken, less what went back, plus what was taken again.
+ * New bookings no longer pay from the balance; 'bookingfeeagain-' rows stay in the sum for the history that already has them.
+ */
 const BOOKING_FEE_OUTSTANDING_SQL =
   "(SELECT COALESCE(SUM(delta_cents), 0) FROM balance_ledger AS held WHERE held.tenant_id = ? AND held.ref = ? AND (held.id = 'bookingfee-' || held.ref OR held.id LIKE 'bookingfeeback-%' OR held.id LIKE 'bookingfeeagain-%'))";
 const BOOKING_FEE_STATUS_SQL = (statuses) =>
