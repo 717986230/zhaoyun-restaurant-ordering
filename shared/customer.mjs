@@ -1080,6 +1080,58 @@ const BOOKING_OUTSTANDING_SQL =
 const BOOKING_STATUS_SQL = (statuses) =>
   `EXISTS (SELECT 1 FROM reservations WHERE reservations.tenant_id = points_ledger.tenant_id AND reservations.id = points_ledger.ref AND reservations.status IN (${statuses}))`;
 
+/**
+ * A booking paid from the stored balance (points fell short): the fee taken, or
+ * the whole batch refused (CHECK balance >= 0). Ids carry the reservation id,
+ * so a retried call books it once.
+ */
+export function bookingFeeStatements(tenantId, reservationId, customerId, cents, at) {
+  if (!cents) return [];
+  return [
+    [INSERT_BALANCE_SQL, [tenantId, `bookingfee-${reservationId}`, customerId, -cents, "spend", reservationId, "", at]],
+    ...changeBalanceStatements(tenantId, customerId, -cents, at),
+  ];
+}
+
+/** What a booking's fee still stands at in the balance ledger: taken, less what went back, plus what was taken again. */
+const BOOKING_FEE_OUTSTANDING_SQL =
+  "(SELECT COALESCE(SUM(delta_cents), 0) FROM balance_ledger AS held WHERE held.tenant_id = ? AND held.ref = ? AND (held.id = 'bookingfee-' || held.ref OR held.id LIKE 'bookingfeeback-%' OR held.id LIKE 'bookingfeeagain-%'))";
+const BOOKING_FEE_STATUS_SQL = (statuses) =>
+  `EXISTS (SELECT 1 FROM reservations WHERE reservations.tenant_id = balance_ledger.tenant_id AND reservations.id = balance_ledger.ref AND reservations.status IN (${statuses}))`;
+
+/** A fee-paid booking cancelled or declined before it was kept: the fee goes back to the balance, once for each time it was taken. */
+export function bookingFeeBackStatements(tenantId, reservationId, customerId, at) {
+  const id = `bookingfeeback-${reservationId}-${at}`;
+  return [
+    [
+      `INSERT OR IGNORE INTO balance_ledger (tenant_id, id, customer_id, delta_cents, reason, ref, note, created_at) SELECT ?, ?, customer_id, -delta_cents, 'refund', ref, '', ? FROM balance_ledger WHERE tenant_id = ? AND id = 'bookingfee-' || ? AND ${BOOKING_FEE_STATUS_SQL("'cancelled', 'declined'")} AND ${BOOKING_FEE_OUTSTANDING_SQL} < 0`,
+      [tenantId, id, at, tenantId, reservationId, tenantId, reservationId],
+    ],
+    // The balance moves only when the refund row was written (the ledger's own sum, not a guess).
+    [ENSURE_BALANCE_SQL, [tenantId, customerId, at]],
+    [
+      "UPDATE member_balances SET balance_cents = balance_cents + COALESCE((SELECT delta_cents FROM balance_ledger WHERE tenant_id = ? AND id = ?), 0), updated_at = ? WHERE tenant_id = ? AND customer_id = ?",
+      [tenantId, id, at, tenantId, customerId],
+    ],
+  ];
+}
+
+/** A fee-paid booking brought back from cancelled: the fee taken again, or the batch refused when the balance is short. */
+export function bookingFeeAgainStatements(tenantId, reservationId, customerId, at) {
+  const id = `bookingfeeagain-${reservationId}-${at}`;
+  return [
+    [
+      `INSERT OR IGNORE INTO balance_ledger (tenant_id, id, customer_id, delta_cents, reason, ref, note, created_at) SELECT ?, ?, customer_id, delta_cents, 'spend', ref, '', ? FROM balance_ledger WHERE tenant_id = ? AND id = 'bookingfee-' || ? AND ${BOOKING_FEE_STATUS_SQL("'pending', 'confirmed', 'seated'")} AND ${BOOKING_FEE_OUTSTANDING_SQL} >= 0`,
+      [tenantId, id, at, tenantId, reservationId, tenantId, reservationId],
+    ],
+    [ENSURE_BALANCE_SQL, [tenantId, customerId, at]],
+    [
+      "UPDATE member_balances SET balance_cents = balance_cents + COALESCE((SELECT delta_cents FROM balance_ledger WHERE tenant_id = ? AND id = ?), 0), updated_at = ? WHERE tenant_id = ? AND customer_id = ?",
+      [tenantId, id, at, tenantId, customerId],
+    ],
+  ];
+}
+
 /** A booking cancelled or declined before it was kept: what it cost, given back — once for each time it was taken. */
 export function bookingBackStatements(tenantId, reservationId, at) {
   const id = `bookingback-${reservationId}-${at}`;

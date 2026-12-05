@@ -758,6 +758,8 @@ export interface ApiReservationSettings {
   signupPoints: number;
   /** Points each booking costs (back when it is cancelled or declined). */
   bookingPoints: number;
+  /** Cents a booking costs from the stored balance when the guest's points fall short; 0: points only. */
+  bookingBalanceCents: number;
   /** Points a missed booking costs. */
   noShowPoints: number;
   /** Minutes past its time before a booking not checked in counts as missed; 0: only the floor marks it. */
@@ -804,6 +806,8 @@ export interface ApiReservation {
   notes: string;
   /** What it was booked for; null when the guest named none (or the restaurant offers none). */
   diningType: ApiBookingDiningType | null;
+  /** Cents the booking took from the guest's stored balance (points fell short); 0: points or free. */
+  feeCents?: number;
   status: ReservationStatus;
   table: string | null;
   source: "online" | "staff";
@@ -849,6 +853,7 @@ export interface ApiBookingInfo {
   welcomePoints?: number;
   signupPoints?: number;
   bookingPoints?: number;
+  bookingBalanceCents?: number;
   noShowPoints?: number;
   /** The dining types on offer, in order; absent or empty: the booking page shows no such choice. */
   diningTypes?: ApiBookingDiningType[];

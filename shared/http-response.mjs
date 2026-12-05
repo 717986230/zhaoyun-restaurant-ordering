@@ -87,7 +87,7 @@ export function reservationRefusal(error) {
       ...(error.limit ? { limit: error.limit } : {}),
       // Booking for members: the points it needs and the guest's.
       ...(error.minPoints !== undefined
-        ? { minPoints: error.minPoints, points: error.points }
+        ? { minPoints: error.minPoints, points: error.points, ...(error.feeCents !== undefined ? { feeCents: error.feeCents, balanceCents: error.balanceCents } : {}) }
         : {}),
     },
     error.status ?? 400,
