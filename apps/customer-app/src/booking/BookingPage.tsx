@@ -928,7 +928,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
         <label className="bk-field"><span>{b(language, "notes")}</span><textarea id="bookingNotes" maxLength={500} rows={2} placeholder={b(language, "notesHint")} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
         {info.note ? <p className="bk-note">{info.note}</p> : null}
         {error ? <p className="bk-error" role="alert" id="bookingError">{error}</p> : null}
-        {!short && time ? <p className="bk-submit-summary" id="bookingSummaryLine">{`${formatDay(language, date)} · ${time} · ${b(language, "partyOf", { n: party })}${diningTypes.find((type) => type.id === dining) ? ` · ${diningTypes.find((type) => type.id === dining)!.names[language]}` : ""}${table ? ` · ${b(language, "tableName", { table })}` : ""}${customer && balancePays(info, customer) ? ` · ${b(language, "bookingCostBalance", { amount: euro(info.bookingBalanceCents ?? 0) })}` : info.bookingPoints ? ` · ${b(language, "bookingCost", { n: info.bookingPoints })}` : ""}`}</p> : null}
+        {!short && time ? <p className="bk-submit-summary" id="bookingSummaryLine">{`${formatDay(language, date)} · ${time} · ${b(language, "partyOf", { n: party })}${diningTypes.find((type) => type.id === dining) ? ` · ${diningTypes.find((type) => type.id === dining)!.names[language]}` : ""}${table ? ` · ${b(language, "tableName", { table })}` : ""}${info.bookingPoints ? ` · ${b(language, "bookingCost", { n: info.bookingPoints })}` : ""}`}</p> : null}
         {/* Short of the points it takes, the button stays, greyed, and says how many are missing (the card above says how to get them). */}
         <button type="submit" className="bk-primary" id="bookingSubmit" disabled={busy || short}>
           {short ? b(language, "needPoints", { missing: Math.max(0, (info.minPoints ?? 0) - (customer?.points ?? 0)) }) : busy ? b(language, "submitting") : b(language, "submit")}
@@ -941,13 +941,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
 /** Whether a signed-in guest (their email proved, where it must be) has fewer points than booking takes. */
 function shortOfPoints(info: ApiBookingInfo, customer: ApiCustomer): boolean {
   const mustVerify = Boolean(info.emailVerification && !customer.emailVerified && !customer.phone);
-  return !mustVerify && Boolean(info.minPoints) && customer.points < (info.minPoints ?? 0) && !balancePays(info, customer);
-}
-
-/** Points fall short, but the stored balance covers the booking fee. */
-function balancePays(info: ApiBookingInfo, customer: ApiCustomer): boolean {
-  const fee = info.bookingBalanceCents ?? 0;
-  return fee > 0 && Boolean(info.minPoints) && customer.points < (info.minPoints ?? 0) && (customer.balanceCents ?? 0) >= fee;
+  return !mustVerify && Boolean(info.minPoints) && customer.points < (info.minPoints ?? 0);
 }
 
 /** Cents as "€5" or "€5.50". */
@@ -971,7 +965,7 @@ function MemberCard({ language, info, customer, onRefreshed }: { language: Booki
     }
   }
   return <section className="bk-card bk-member" id="bookingMember">
-    <p className="bk-member-short">{(info.bookingBalanceCents ?? 0) > 0 ? b(language, "pointsShortLineBalance", { min: info.minPoints ?? 0, fee: euro(info.bookingBalanceCents ?? 0), points: customer.points, left: euro(customer.balanceCents ?? 0) }) : b(language, "pointsShortLine", { min: info.minPoints ?? 0, points: customer.points })}{info.welcomePoints ? ` ${b(language, "pointsHowWelcome", { welcome: info.welcomePoints })}` : ""}</p>
+    <p className="bk-member-short">{b(language, "pointsShortLine", { min: info.minPoints ?? 0, points: customer.points })}{info.welcomePoints ? ` ${b(language, "pointsHowWelcome", { welcome: info.welcomePoints })}` : ""}</p>
     <div className="bk-member-actions">
       <MemberCode language={language} customer={customer} id="bookingMemberQr" />
       <button type="button" className="bk-text-button" id="bookingRefreshPoints" disabled={busy} onClick={() => void refresh()}><RefreshIcon />{b(language, "memberRefresh")}</button>

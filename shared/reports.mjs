@@ -210,7 +210,7 @@ export function memberReport(data, range, timeZone) {
   let spentCents = 0;
   for (const row of data.balanceLedger ?? []) {
     if (!inDays(row.created_at)) continue;
-    // A booking's fee (shared/customer.mjs, bookingFeeStatements) is not a bill paid from the balance.
+    // A booking's fee (an older booking's, shared/customer.mjs, bookingFeeBackStatements) is not a bill paid from the balance.
     if (isBookingFee(row)) continue;
     const delta = row.delta_cents ?? 0;
     if (row.reason === "topup") topUpCents += delta;
