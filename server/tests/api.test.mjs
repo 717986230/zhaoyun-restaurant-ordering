@@ -63,6 +63,37 @@ test("wrong passwords are counted across every server, by address and by account
   assert.equal((await signIn(servers[0], "the-right-one", "192.0.2.201")).statusCode, 200, "another account is not held");
 });
 
+/**
+ * The public burst limits for the abuse-sensitive endpoints are kept in the
+ * database too (store.rateLimit), so a flood from one address is capped across
+ * every isolate, not per isolate. Three servers over one database stand in for
+ * three isolates: together they hold to the one count. Booking is limited to 60
+ * a minute per address; an empty body is refused (400) after the limiter has
+ * counted it.
+ */
+test("the booking burst limit is counted across every server, by address", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-pub-limit-"));
+  const options = { databasePath: path.join(directory, "restaurant.sqlite"), uploadDir: path.join(directory, "media"), adminToken: "pub-limit-admin-token-pub-limit-admin-token", logger: false };
+  const servers = [await build(options), await build(options), await build(options)];
+  context.after(async () => {
+    for (const server of servers) await server.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const attempt = (server, remoteAddress = "203.0.113.9") => server.inject({
+    method: "POST", url: "/api/reservations", remoteAddress, payload: {}
+  });
+  // Sixty tries from one address, spread over the three servers: none is held,
+  // and no one server has seen all sixty.
+  for (let count = 0; count < 60; count += 1) {
+    assert.equal((await attempt(servers[count % 3])).statusCode, 400);
+  }
+  const held = await attempt(servers[2]);
+  assert.equal(held.statusCode, 429, "the sixty-first is held, on whichever server");
+  assert.ok(Number(held.headers["retry-after"]) > 0);
+  // Another address is counted on its own, and may still try.
+  assert.equal((await attempt(servers[0], "198.51.100.9")).statusCode, 400, "a fresh address is not held");
+});
+
 test("catalog, orders, service requests and print routing work together", async (context) => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-api-"));
   const app = await buildServer({
