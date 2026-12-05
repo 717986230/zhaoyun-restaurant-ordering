@@ -405,6 +405,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
               : { ...(price.overridden ? { overridePriceCents: price.cents } : {}), ...(linePct > 0 ? { discountPercent: linePct } : {}) })
           };
         }),
+        ...(attached ? { pointsMemberId: attached.id } : {}),
         ...(discount ? { discountPercent: discount } : {}),
         ...(amountOffCents > 0 ? { discountCents: amountOffCents } : {}),
         ...(categoryDiscounts.length ? { categoryDiscounts } : {}),

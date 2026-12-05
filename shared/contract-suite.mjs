@@ -1815,6 +1815,44 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal((await atTable(ramen)).json.code, "TABLE_NOT_OPEN", "closed by hand");
     }],
 
+    ["a waiter's order at the till earns points for the member the cashier scanned, once; a storno takes them back", async () => {
+      const staff = { role: "staff" };
+      await call("PUT", "/api/admin/settings", { admin: true, body: {
+        customerAccounts: true,
+        membership: { enabled: true, tiers: [] },
+        loyalty: { enabled: true, pointsPerEuro: 1, eurosPerPoint: 1, rewards: [], maxRewardsPerOrder: 1 }
+      } });
+      const member = (await call("POST", "/api/customer/register", { body: { email: "till-card@example.com", password: "counter-points-1" } })).json;
+      const memberId = (await call("GET", "/api/admin/customers?q=till-card@", { admin: true })).json.customers[0].id;
+      const pointsOf = async () => (await call("GET", "/api/customer", { customerToken: member.token })).json.customer.points;
+      const dish = (await call("POST", "/api/admin/products", { admin: true, body: { names: { zh: "CP", de: "CP", en: "CP" }, sku: "CP-1", kind: "food", category: "CPTEST", price: 20, printStation: "kitchen", published: true, available: true } })).json.product;
+      const bill = async (table, id) => {
+        const token = (await call("POST", "/api/admin/tables", { admin: true, body: { table } })).json.table.token;
+        await call("POST", `/api/admin/tables/${table}/ordering`, { ...staff, body: { open: true } });
+        const placed = await call("POST", "/api/orders", { tableToken: token, body: { clientRequestId: id, table, note: "", items: [{ id: dish.id, qty: 1 }] } });
+        assert.equal(placed.status, 201, JSON.stringify(placed.json));
+        return (await call("GET", `/api/admin/tables/${table}/bill`, staff)).json.bill.items[0];
+      };
+      const pay = (table, line, extra, requestId) => call("POST", "/api/admin/checkout", { ...staff, body: { clientRequestId: requestId, table, items: [{ orderItemId: line.orderItemId, quantity: 1 }], payments: [{ type: "cash", amount: 20 }], ...extra } });
+
+      const unknown = await pay("CP1", await bill("CP1", "cp-order-1"), { pointsMemberId: "no-such" }, "cp-pay-0001");
+      assert.equal(unknown.status, 201, JSON.stringify(unknown.json));
+      assert.equal(await pointsOf(), 0, "an unknown member earns nothing");
+
+      // Scanned member, 20.00 cash: 20 points. The same request sent again pays out once.
+      const line = await bill("CP2", "cp-order-2");
+      const body = { clientRequestId: "cp-pay-0003", table: "CP2", pointsMemberId: memberId, discountPercent: 50, discountReason: "member", items: [{ orderItemId: line.orderItemId, quantity: 1 }], payments: [{ type: "cash", amount: 10 }] };
+      const ok = await call("POST", "/api/admin/checkout", { ...staff, body });
+      assert.equal(ok.status, 201, JSON.stringify(ok.json));
+      assert.equal(await pointsOf(), 10, "points on what was paid after the discount");
+      await call("POST", "/api/admin/checkout", { ...staff, body });
+      assert.equal(await pointsOf(), 10, "a retried checkout earns once");
+
+      // A storno takes them back.
+      assert.equal((await call("POST", `/api/admin/receipts/${ok.json.receipt.id}/storno`, { admin: true, body: { reason: "test" } })).status, 201);
+      assert.equal(await pointsOf(), 0, "the storno takes the points back");
+    }],
+
     ["points follow what is paid after a discount: part from the balance, a 20% cut, and a storno takes the same back", async () => {
       assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { signupPoints: 0 } } })).status, 200);
       await call("PUT", "/api/admin/settings", { admin: true, body: {
