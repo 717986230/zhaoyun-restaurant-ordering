@@ -779,6 +779,19 @@ export function createStore(driver, options = {}) {
         for (const row of await selectByIds("SELECT order_items.id AS id, guest_orders.customer_id AS customer_id FROM order_items JOIN guest_orders ON guest_orders.order_id = order_items.order_id AND guest_orders.tenant_id = order_items.tenant_id WHERE order_items.tenant_id = ? AND guest_orders.customer_id IS NOT NULL AND order_items.id IN (?)", ids, tenantId))
           guestOfItem.set(String(row.id), row.customer_id);
       }
+      // The member identified at the till (scanned code, or paying from their balance) earns on
+      // every dish no signed-in guest ordered — a waiter's order. Dishes a guest ordered stay
+      // theirs. Unknown ids are ignored; the earn row's id is per receipt and member, so a
+      // retried checkout cannot pay twice (clientRequestId returns the first receipt).
+      const counterMemberId = String(input.pointsMemberId ?? "") || String(plan.balanceDebits[0]?.memberId ?? "");
+      if (settings.loyalty?.enabled && counterMemberId) {
+        const counterMember = await first("SELECT id FROM customers WHERE tenant_id = ? AND id = ?", tenantId, counterMemberId);
+        if (counterMember) {
+          for (const line of plan.receipt.lines ?? []) {
+            if (line.orderItemId && !guestOfItem.has(String(line.orderItemId))) guestOfItem.set(String(line.orderItemId), counterMember.id);
+          }
+        }
+      }
       // The member whose stored value pays this bill, for the balance left on the paper
       // (a snapshot read before the batch, see the top-up path).
       const spentDebit = plan.balanceDebits[0]?.amountCents ?? 0;

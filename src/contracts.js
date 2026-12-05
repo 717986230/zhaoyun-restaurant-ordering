@@ -334,6 +334,8 @@ export const CheckoutBody = Type.Object({
   // 满减: a whole-bill fixed cut in cents, off the dishes only (never vouchers),
   // capped to the dish subtotal. No reason needed, like discountPercent.
   discountCents: Type.Optional(Type.Integer({ minimum: 0, maximum: 100000 })),
+  // The member identified at the till: earns points on dishes no signed-in guest ordered.
+  pointsMemberId: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
   // 分品类折扣: a percentage off every dish in a category, from a category promo.
   categoryDiscounts: Type.Optional(Type.Array(Type.Object({
     category: Type.String({ minLength: 1, maxLength: 80 }),
