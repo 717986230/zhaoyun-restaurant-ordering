@@ -65,9 +65,9 @@ describe("KDS board logic (no browser needed)", () => {
     ]);
   });
 
-  it("marks sold out in red: switched off, or counted down to zero today", () => {
+  it("marks sold out in red: counted down to zero today", () => {
     const products = [
-      { id: "a", sku: "A", available: false, names: { zh: "甲", de: "A", en: "A" } },
+      { id: "a", sku: "A", available: true, leftToday: 0, names: { zh: "甲", de: "A", en: "A" } },
       { id: "b", sku: "B", available: true, leftToday: 0, names: { zh: "乙", de: "B", en: "B" } },
       { id: "c", sku: "C", available: true, leftToday: 3, names: { zh: "丙", de: "C", en: "C" } },
       { id: "d", sku: "D", available: true, names: { zh: "丁", de: "D", en: "D" } }

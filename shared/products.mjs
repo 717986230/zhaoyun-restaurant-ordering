@@ -72,7 +72,7 @@ export function mapProduct(row, media = [], stock = null) {
     tagColor: row.tag_color || null,
     modifiers: parseJson(row.modifiers_json, []),
     bundleItems: parseJson(row.bundle_items_json, []),
-    available: Boolean(row.available),
+    available: true, // 沽清 was removed: every dish can always be ordered (old sold-out rows are ignored)
     published: Boolean(row.published),
     sortOrder: row.sort_order,
     printStation: row.print_station,
@@ -124,7 +124,7 @@ export function normalizeProduct(input, current = {}) {
     tagColor: normalizeTagColor(input.tagColor ?? current.tag_color),
     modifiersJson: JSON.stringify(normalizeModifierGroups(Array.isArray(input.modifiers) ? input.modifiers : parseJson(current.modifiers_json, []))),
     bundleItemsJson: JSON.stringify(input.bundleItems === undefined ? parseJson(current.bundle_items_json, []) : normalizeBundleItems(input.bundleItems)),
-    available: bool(input.available, current.available === undefined ? true : Boolean(current.available)),
+    available: 1,
     published: bool(input.published, current.published === undefined ? true : Boolean(current.published)),
     sortOrder: Number(input.sortOrder ?? current.sort_order ?? 0),
     printStation,

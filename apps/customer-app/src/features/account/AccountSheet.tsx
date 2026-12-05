@@ -321,7 +321,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB");
 
   function redeem(product: Product, points: number) {
-    if (product.available === false || (product.leftToday != null && product.leftToday <= 0)) {
+    if (product.leftToday != null && product.leftToday <= 0) {
       dispatch({ type: "toast", message: t(language, "soldOutToday") });
       return;
     }
@@ -407,7 +407,7 @@ function SignedIn({ state, dispatch, products, account, loyalty, birthdayPerk, o
       <p className="cart-hint">{g(language, loyalty.pointsPerEuro === 1 ? "pointsLeadOne" : "pointsLead", { n: loyalty.pointsPerEuro, e: loyalty.eurosPerPoint ?? 1 })}</p>
       {rewards.length > 0 && <ul className="reward-list">{rewards.map(({ product, points }) => {
         const affordable = customer.points >= points;
-        const soldOut = product.available === false || (product.leftToday != null && product.leftToday <= 0);
+        const soldOut = product.leftToday != null && product.leftToday <= 0;
         return <li key={product.id}>
           <span><b>{productName(product, language)}</b><small>{g(language, "rewardCost", { points })}</small></span>
           <button type="button" className="secondary" disabled={!affordable || !ordering.open || soldOut} onClick={() => redeem(product, points)}>

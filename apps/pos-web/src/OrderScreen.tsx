@@ -35,9 +35,8 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
   // 长按菜品：弹数量键盘问「点几份」。
   const [qtyFor, setQtyFor] = useState<Product | null>(null);
   const [qtyLine, setQtyLine] = useState<CartLine | null>(null);
-  // 退菜: the sent line being voided. 沽清: tapping a dish switches it off or on instead of adding it.
+  // 退菜: the sent line being voided.
   const [voiding, setVoiding] = useState<ApiBill["items"][number] | null>(null);
-  const [soldOutMode, setSoldOutMode] = useState(false);
   // 限量: tapping a dish asks how many portions are left today instead of adding it.
   const [stockMode, setStockMode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,7 +135,6 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
    * more than there are portions left today (限量): what won't fit is said.
    */
   const pick = (product: Product, qty = 1) => {
-    if (!product.available) return pos.notify(t("soldOutNote", { name: name(product) }), "error");
     // 每日限量: no more on the order than there are portions left today.
     const left = product.leftToday ?? null;
     const inCart = cart.filter((line) => line.product.id === product.id).reduce((sum, line) => sum + line.quantity, 0);
@@ -154,14 +152,6 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     try {
       await api.setStock(product.id, { leftToday });
       pos.notify(leftToday === null ? t("stockCleared", { name: name(product) }) : t("stockSet", { name: name(product), n: leftToday }));
-      pos.refreshMenu();
-    } catch (error) { pos.failed(error); }
-  }
-
-  async function toggleSoldOut(product: Product) {
-    try {
-      await api.setAvailable(product.id, !product.available);
-      pos.notify(t(product.available ? "soldOutDone" : "backOnDone", { name: name(product) }));
       pos.refreshMenu();
     } catch (error) { pos.failed(error); }
   }
@@ -195,7 +185,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
   // 长按菜品 = 弹数量键盘点几份；短按仍是 +1。滑动超过 10px 时取消长按。
   const press = useRef<{ timer: number; fired: boolean; x: number; y: number }>({ timer: 0, fired: false, x: 0, y: 0 });
   const startPress = (product: Product, x: number, y: number) => {
-    if (soldOutMode || stockMode) return;
+    if (stockMode) return;
     press.current = { timer: 0, fired: false, x, y };
     press.current.timer = window.setTimeout(() => { press.current.fired = true; setQtyFor(product); }, 500);
   };
@@ -306,7 +296,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
         const sku = String(error.details?.sku ?? "");
         const dish = sku ? menu.find((product) => product.sku === sku) : undefined;
         const left = Number(error.details?.left ?? 0);
-        const label = dish ? name(dish) : sku || t("soldOut");
+        const label = dish ? name(dish) : sku || "?";
         pos.notify(left ? t("stockShort", { name: label, left }) : t("stockOutNote", { name: label }), "error");
         pos.refreshMenu();
       } else if (!(error instanceof ApiError)) {
@@ -461,8 +451,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
         {query && <button type="button" className="pos-number-clear" aria-label="×" onClick={clearSearch}>×</button>}
       </form>
       <div className="pos-dish-modes">
-        <button type="button" className={`pos-soldout-mode ${soldOutMode ? "on" : ""}`} aria-pressed={soldOutMode} onClick={() => { setSoldOutMode((on) => !on); setStockMode(false); }}>{t(soldOutMode ? "soldOutModeOn" : "soldOutMode")}</button>
-        <button type="button" className={`pos-soldout-mode pos-stock-mode ${stockMode ? "on" : ""}`} aria-pressed={stockMode} onClick={() => { setStockMode((on) => !on); setSoldOutMode(false); }}>{t(stockMode ? "stockModeOn" : "stockMode")}</button>
+        <button type="button" className={`pos-soldout-mode pos-stock-mode ${stockMode ? "on" : ""}`} aria-pressed={stockMode} onClick={() => { setStockMode((on) => !on); }}>{t(stockMode ? "stockModeOn" : "stockMode")}</button>
       </div>
       <div className="pos-menu-split">
         <nav className="pos-categories" aria-label={t("all")}>
@@ -471,18 +460,18 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
             <span className="pos-cat-dot" aria-hidden="true" style={{ background: catColor(entry) }} />{defaultCategoryLabel(entry, language)}
           </button>)}
         </nav>
-        <div className={`pos-dishes ${soldOutMode || stockMode ? "choosing-soldout" : ""}`}>{shown.map((product) => {
+        <div className={`pos-dishes ${stockMode ? "choosing-soldout" : ""}`}>{shown.map((product) => {
           const left = product.leftToday ?? null;
-          const out = !product.available || left === 0;
+          const out = left === 0;
           const inCart = cartCountById.get(product.id) ?? 0;
           return <button key={product.id} type="button" data-sku={product.sku}
             style={{ "--tag": product.tagColor || catColor(product.category) } as CSSProperties}
-            className={out ? "soldout" : ""} aria-disabled={out && !soldOutMode && !stockMode}
+            className={out ? "soldout" : ""} aria-disabled={out && !stockMode}
             onPointerDown={(event) => startPress(product, event.clientX, event.clientY)} onPointerMove={(event) => movePress(event.clientX, event.clientY)} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}
-            onClick={() => { if (press.current.fired) { press.current.fired = false; return; } void (soldOutMode ? toggleSoldOut(product) : stockMode ? setStockFor(product) : pick(product)); }}>
+            onClick={() => { if (press.current.fired) { press.current.fired = false; return; } void (stockMode ? setStockFor(product) : pick(product)); }}>
             <small>{product.sku}</small>
             <b>{name(product)}</b>
-            <span>{!product.available ? t("soldOut") : left === 0 ? t("stockOut") : money(product.priceCents)}</span>
+            <span>{left === 0 ? t("stockOut") : money(product.priceCents)}</span>
             {left !== null && left > 0 && <em className="pos-stock-left" data-left={left}>{t("stockLeft", { n: left })}</em>}
             {inCart > 0 && <em className="pos-dish-count" aria-label={t("inCart", { n: inCart })}>{inCart}</em>}
           </button>;

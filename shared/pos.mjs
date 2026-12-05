@@ -206,10 +206,6 @@ export function settlementView(row) {
 export const OPEN_STAFF_RECEIPTS_SQL = `SELECT * FROM receipts WHERE tenant_id = ? AND staff_id = ?
   AND receipt_no > COALESCE((SELECT MAX(last_receipt_no) FROM staff_settlements WHERE staff_settlements.tenant_id = receipts.tenant_id AND staff_id = ?), 0) ORDER BY receipt_no`;
 
-/** Sold out (沽清) or back on: a published dish only. Guests' menus drop it at once (catalog.changed). Parameters: available, updated at, tenant, id. */
-export const SET_AVAILABLE_SQL =
-  "UPDATE products SET available = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND published = 1";
-
 /** The dishes a waiter voided since their last settlement. Parameters: tenant, staff, staff. */
 export const OPEN_STAFF_VOIDS_SQL = `SELECT * FROM order_item_voids WHERE tenant_id = ? AND staff_id = ?
   AND created_at > COALESCE((SELECT MAX(created_at) FROM staff_settlements WHERE staff_settlements.tenant_id = order_item_voids.tenant_id AND staff_id = ?), '') ORDER BY created_at`;

@@ -63,7 +63,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   // A drink offered only while there is none in the cart, and only what can be ordered now.
   const hasDrink = summary.lines.some(({ product }) => product.kind === "drink");
   const productById = new Map(products.map((product) => [product.id, product]));
-  const canSuggest = (p: Product | undefined): p is Product => Boolean(p && p.available !== false && (p.leftToday === null || p.leftToday === undefined || p.leftToday > 0));
+  const canSuggest = (p: Product | undefined): p is Product => Boolean(p && (p.leftToday === null || p.leftToday === undefined || p.leftToday > 0));
   const offered = ordering.open && !hasDrink ? suggestions.flatMap((id) => { const p = productById.get(id); return canSuggest(p) ? [p] : []; }).slice(0, 3) : [];
   const [note, setNote] = useState(() => readCartMeta().note);
   const [busy, setBusy] = useState(false);

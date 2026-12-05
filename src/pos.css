@@ -401,7 +401,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   overflow: hidden;
 }
 .pos-dishes span { color: var(--p-muted); font-variant-numeric: tabular-nums; }
-/* 沽清: a sold-out dish stays on the POS, struck through, to be switched back on. */
+/* a sold-out dish (today's limit used up) stays on the POS, struck through, to be switched back on. */
 .pos-dishes button.soldout { opacity: 0.55; background: var(--p-bg); }
 .pos-dishes button.soldout b { text-decoration: line-through; }
 .pos-dishes button.soldout span { color: var(--p-warn); font-weight: 700; }

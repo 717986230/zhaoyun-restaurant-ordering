@@ -70,7 +70,7 @@ export const FAVORITES_PAGE = "__favorites__";
 /** 每日限量: a dish with few portions left (or sold out today) says so clearly. */
 const FEW_LEFT = 10;
 function isDishSoldOut(product: Product): boolean {
-  return product.available === false || (product.leftToday !== undefined && product.leftToday !== null && product.leftToday <= 0);
+  return product.leftToday !== undefined && product.leftToday !== null && product.leftToday <= 0;
 }
 function FewLeft({ product, language }: { product: Product; language: Language }) {
   const left = product.leftToday ?? null;

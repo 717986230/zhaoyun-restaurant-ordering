@@ -49,7 +49,7 @@ import {
 } from "./register.mjs";
 import {
   assertClaim, claimView, CLAIM_TTL_MS, holdsClaim, CLAIM_UPSERT_SQL, CLAIM_WITH_META_SQL, CLAIM_META_UPSERT_SQL, LIVE_CLAIMS_SQL, deviceView, isTakeaway, NEXT_PICKUP_SQL, normalizeDeviceName,
-  normalizeStaffInput, OPEN_STAFF_RECEIPTS_SQL, POS_SESSION_TTL_MS, LIVE_POS_SESSIONS_SQL, OPEN_STAFF_VOIDS_SQL, SET_AVAILABLE_SQL, staffActivityView, settlementTotals, settlementView, staffView, TAKEAWAY_PREFIX
+  normalizeStaffInput, OPEN_STAFF_RECEIPTS_SQL, POS_SESSION_TTL_MS, LIVE_POS_SESSIONS_SQL, OPEN_STAFF_VOIDS_SQL, staffActivityView, settlementTotals, settlementView, staffView, TAKEAWAY_PREFIX
 } from "./pos.mjs";
 import {
   ACCOUNT_BY_ID_SQL, ACCOUNT_BY_LOGIN_SQL, ACCOUNT_COUNT_SQL, ACCOUNT_SESSION_SQL, ACCOUNT_TOKEN_SQL, ACCOUNT_SESSION_TTL_MS, accountView,
@@ -326,8 +326,7 @@ export function createStore(driver, options = {}) {
 
   /**
    * The dishes, each with its daily limit and what is left today. The guests'
-   * catalogue (`publishedOnly`) leaves out what is sold out, by hand or by
-   * count; the staff see it all, a dish counted out with `leftToday` 0.
+   * catalogue (`publishedOnly`) leaves out what is unpublished; the staff see it all, a dish counted out with `leftToday` 0.
    */
   /**
    * The menu, every guest's first request: the dishes, their pictures and
@@ -344,7 +343,7 @@ export function createStore(driver, options = {}) {
     if (!base || base.version !== version || Date.now() - base.at >= MENU_CACHE_TTL_MS) {
       const [rows, media] = await Promise.all([
         publishedOnly
-          ? all("SELECT * FROM products WHERE tenant_id = ? AND published = 1 AND available = 1 ORDER BY sort_order, created_at", tenantId)
+          ? all("SELECT * FROM products WHERE tenant_id = ? AND published = 1 ORDER BY sort_order, created_at", tenantId)
           : all("SELECT * FROM products WHERE tenant_id = ? ORDER BY sort_order, created_at", tenantId),
         mediaFor(null)
       ]);
@@ -1392,11 +1391,6 @@ export function createStore(driver, options = {}) {
     return true;
   }
 
-  async function setAvailable(id, available) {
-    if (!(await run(SET_AVAILABLE_SQL, available ? 1 : 0, now(), tenantId, String(id)))) return null;
-    return getProduct(String(id));
-  }
-
   /**
    * Takes dishes sent to the kitchen off this table's bill (shared/register.mjs,
    * planVoid). Two voids of the same dish at once read the same journal entry;
@@ -2183,7 +2177,6 @@ export function createStore(driver, options = {}) {
     urgeItem,
     fireItem,
     reprintReceipt,
-    setAvailable,
     releaseTable: async (table, pos, force = false) => {
       const tableNo = String(table).trim().toUpperCase();
       const released = (await run("DELETE FROM table_claims WHERE tenant_id = ? AND table_no = ? AND (device_id = ? OR ? = 1)", tenantId, tableNo, pos.deviceId, force ? 1 : 0)) > 0;

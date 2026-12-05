@@ -378,7 +378,7 @@ export function productToInput(product: Product): AdminProductInput {
     vatPercent: product.vatPercent,
     printStation: product.printStation,
     printPrinterId: product.printPrinterId ?? null,
-    available: product.available,
+    available: true,
     published: product.published,
     ...(product.sortOrder === undefined ? {} : { sortOrder: product.sortOrder }),
     tagColor: product.tagColor ?? null,
@@ -452,7 +452,7 @@ export function CatalogPanel(props: Props) {
     });
   }
 
-  async function applyBulkFlag(field: "published" | "available", value: boolean) {
+  async function applyBulkFlag(field: "published", value: boolean) {
     if (!selected.size || !await askConfirm({ message: t("batchConfirm", { n: selected.size }) })) return;
     setBatchError("");
     void props.onBulkSave(selectedUpdates((input) => { input[field] = value; }));
@@ -538,7 +538,7 @@ export function CatalogPanel(props: Props) {
       modifiers,
       bundleItems: readBundleItems(data),
       ...readPrintTarget(data, props.printers, props.editing),
-      available: data.get("available") === "on",
+      available: true,
       published: data.get("published") === "on",
       tagColor: readText(data, "tagColor")
     };
@@ -581,7 +581,7 @@ export function CatalogPanel(props: Props) {
       <label><span>{t("fieldDescription")}</span><textarea name="description" rows={3} defaultValue={product?.description ?? ""} /></label>
       <fieldset className="allergen-picker"><legend>{t("fieldAllergens")}</legend>{ALLERGENS.map((allergen) => <label key={allergen.code}><input type="checkbox" name="allergens" value={allergen.code} defaultChecked={product?.allergens.includes(allergen.code) ?? false} /><span><b>{allergen.code}</b> {language === "zh" ? allergen.zh : allergen.de}</span></label>)}</fieldset>
       <MediaField current={product?.media?.[0] ?? null} mediaUrl={props.mediaUrl} />
-      <div className="switch-row"><label><input type="checkbox" name="available" defaultChecked={product?.available ?? true} /><span>{t("fieldAvailable")}</span></label><label><input type="checkbox" name="published" defaultChecked={product?.published ?? true} /><span>{t("fieldPublished")}</span></label></div>
+      <div className="switch-row"><label><input type="checkbox" name="published" defaultChecked={product?.published ?? true} /><span>{t("fieldPublished")}</span></label></div>
       <label className="daily-limit"><span>{t("fieldDailyLimit")}</span><input name="dailyLimit" id="dailyLimit" type="number" min="1" max="9999" step="1" inputMode="numeric" defaultValue={product?.dailyLimit ?? ""} placeholder={t("dailyLimitNone")} />
         {product?.leftToday !== undefined && product?.leftToday !== null ? <small className="settings-hint">{t("dailyLimitToday", { n: product.leftToday })}</small> : null}</label>
       <ModifierFieldset product={product} />
@@ -667,8 +667,6 @@ export function CatalogPanel(props: Props) {
         <div className="batch-flags">
           <button type="button" className="ghost-action" disabled={!selected.size} onClick={() => applyBulkFlag("published", true)}>{t("batchPublishOn")}</button>
           <button type="button" className="ghost-action" disabled={!selected.size} onClick={() => applyBulkFlag("published", false)}>{t("batchPublishOff")}</button>
-          <button type="button" className="ghost-action" disabled={!selected.size} onClick={() => applyBulkFlag("available", true)}>{t("batchAvailableOn")}</button>
-          <button type="button" className="ghost-action" disabled={!selected.size} onClick={() => applyBulkFlag("available", false)}>{t("batchAvailableOff")}</button>
         </div>
         {batchError && <p className="form-error" role="alert">{batchError}</p>}
       </div>}

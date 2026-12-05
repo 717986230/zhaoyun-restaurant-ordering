@@ -187,7 +187,7 @@ export function createDeliveryStore(
     const stock = await stockOf(products);
     const short = [];
     for (const [id, { product, quantity }] of demandOf(order, products)) {
-      const left = product.available ? leftToday(stock.get(id), today) : 0;
+      const left = leftToday(stock.get(id), today);
       if (left !== null && quantity > left)
         short.push({
           sku: product.sku,

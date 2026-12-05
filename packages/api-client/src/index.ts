@@ -646,10 +646,6 @@ export class PosApi {
   setStock(productId: string, stock: { dailyLimit?: number | null; leftToday?: number | null }): Promise<{ product: ApiCatalogProduct }> {
     return this.#request(`/api/pos/products/${encodeURIComponent(productId)}/stock`, { method: "PUT", body: JSON.stringify(stock) });
   }
-  /** 沽清: sold out, or back on. The guests' menus follow at once. */
-  setAvailable(productId: string, available: boolean): Promise<{ product: ApiCatalogProduct }> {
-    return this.#request(`/api/pos/products/${encodeURIComponent(productId)}/availability`, { method: "PUT", body: JSON.stringify({ available }) });
-  }
   /** 退菜: dishes sent to the kitchen taken off the bill, with a reason; the kitchen gets a void ticket. */
   voidItem(table: string, orderItemId: string, quantity: number, reason: string): Promise<{ void: PosVoid }> {
     return this.#request(`/api/pos/tables/${encodeURIComponent(table)}/void`, { method: "POST", body: JSON.stringify({ orderItemId, quantity, reason }) });

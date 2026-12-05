@@ -330,7 +330,7 @@ export function planOrder(input, productRows, hours = {}, meta = {}) {
   const resolved = input.items.map((item) => {
     const product = productRows.get(String(item.id));
     const quantity = Number(item.qty);
-    if (!product || !product.published || !product.available)
+    if (!product || !product.published)
       throw new Error(`Product ${item.id} is unavailable`);
     assertSetServed(product, hours);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)
