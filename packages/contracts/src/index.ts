@@ -390,9 +390,9 @@ export interface CheckoutCommand {
   /** Why a line was reduced; required when any dish is discounted or comped. */
   discountReason?: string;
   /** 单品折扣 scopes a discount to one line; 赠菜 (comp) gives it free; 单品改价 sets a new unit price (cents). */
+  items?: Array<{ orderItemId: string; quantity: number; discountPercent?: number; comp?: boolean; overridePriceCents?: number }>;
   /** The member identified at the till (scanned code): earns points on dishes no signed-in guest ordered. */
   pointsMemberId?: string;
-  items?: Array<{ orderItemId: string; quantity: number; discountPercent?: number; comp?: boolean; overridePriceCents?: number }>;
   vouchers?: Array<{ amount: number }>;
   payments: Array<{ type: PaymentType; amount: number; tendered?: number; voucherCode?: string; tip?: number; memberId?: string }>;
 }
