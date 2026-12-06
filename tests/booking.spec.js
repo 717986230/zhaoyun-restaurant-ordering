@@ -225,6 +225,8 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
 
   // The same day again: one a day, said in words.
   await page.locator("#bookingAnother").click();
+  // The dock's badge counts the booking still holding seats.
+  await expect(page.locator("#bookingDockBookings .bk-dock-count")).toHaveText("1");
   await page.locator("#bookingDockBookings").click();
   await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -247,8 +249,10 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   page.once("dialog", (dialog) => dialog.accept());
   await page.locator(`#myBookings [data-reference="${reference}"] .bk-danger`).click();
   await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveAttribute("data-status", "cancelled");
-  // The 5 points it cost come back with the cancel.
+  // Cancelled stays in the list but no longer counts on the badge.
   await page.keyboard.press("Escape");
+  await expect(page.locator("#bookingDockBookings .bk-dock-count")).toHaveCount(0);
+  // The 5 points it cost come back with the cancel.
   await page.locator("#bookingDockAccount").click();
   await expect(page.locator("#bookingPoints")).toHaveText("10 积分");
 });

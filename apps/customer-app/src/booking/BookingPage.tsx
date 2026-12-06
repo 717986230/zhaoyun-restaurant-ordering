@@ -212,6 +212,8 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
 
   const others = mine.filter((entry) => !(booking && held && entry.id === booking.id));
   // The name and number of the guest's latest booking, to start the next one from.
+  // The dock's badge counts only bookings still holding seats; cancelled, declined, finished and missed ones stay in the list, not in the count.
+  const upcoming = others.filter((entry) => entry.status === "pending" || entry.status === "confirmed").length;
   const latest = mine.find((entry) => entry.phone);
   const recent = useMemo(() => (latest ? { name: latest.name, phone: latest.phone } : null), [latest?.name, latest?.phone]);
 
@@ -245,7 +247,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
         and they would sit over its password field and the sign-in button. */}
     {customer && <nav className="bk-dock" aria-label={b(language, "account")}>
       <button type="button" id="bookingDockBookings" aria-haspopup="dialog" aria-label={b(language, "myBookings")} title={b(language, "myBookings")} onClick={() => setSheet("bookings")}>
-        <CalendarIcon />{others.length ? <b className="bk-dock-count">{others.length}</b> : null}
+        <CalendarIcon />{upcoming ? <b className="bk-dock-count">{upcoming}</b> : null}
       </button>
       <button type="button" id="bookingDockAccount" aria-haspopup="dialog" aria-label={b(language, "account")} title={b(language, "account")} onClick={() => setSheet("account")}>
         <PersonIcon />
