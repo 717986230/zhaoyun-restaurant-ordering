@@ -205,8 +205,6 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   const ics = readFileSync(await calendarFile.path(), "utf8");
   expect(ics).toContain("BEGIN:VCALENDAR");
   expect(ics).toContain(`UID:${reference}@zhaoyun`);
-  // Shown above, it is not listed a second time under it.
-  await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveCount(0);
   // A tap turns the ticket over to the number, to show at the door; another turns it back.
   await page.locator("#bookingPass").click();
   await expect(page.locator("#bookingPass")).toHaveAttribute("aria-pressed", "true");
@@ -248,8 +246,9 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await page.locator("#bookingDockBookings").click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.locator(`#myBookings [data-reference="${reference}"] .bk-danger`).click();
-  await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveAttribute("data-status", "cancelled");
-  // Cancelled stays in the list but no longer counts on the badge.
+  // Cancelled leaves the list (only bookings still ahead are shown) and the badge.
+  await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveCount(0);
+  await expect(page.locator("#bookingPanel")).toContainText("没有进行中的预约");
   await page.keyboard.press("Escape");
   await expect(page.locator("#bookingDockBookings .bk-dock-count")).toHaveCount(0);
   // The 5 points it cost come back with the cancel.
