@@ -211,7 +211,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   }, [standalone, languages.join(","), ownLanguage]);
 
   // The guest's list shows only bookings still ahead (pending / confirmed): history (cancelled, declined, finished, missed) stays on the server for the restaurant, but never piles up here.
-  const others = mine.filter((entry) => (entry.status === "pending" || entry.status === "confirmed") && !(booking && held && entry.id === booking.id));
+  const others = mine.filter((entry) => entry.status === "pending" || entry.status === "confirmed");
   // The name and number of the guest's latest booking, to start the next one from (any status).
   const upcoming = others.length;
   const latest = mine.find((entry) => entry.phone);
@@ -258,7 +258,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   {createPortal(<AnimatePresence>
     {sheet ? <Sheet key={sheet} id="bookingPanel" title={b(language, sheet === "bookings" ? "myBookings" : "account")} closeLabel={b(language, "close")} onClose={() => setSheet(null)}>
       {sheet === "bookings"
-        // The guest's own list (the booking open on the page is not listed a second time). Booking needs an account, so signed out there is nothing to find.
+        // The guest's own list. Booking needs an account, so signed out there is nothing to find.
         ? !customer
           ? <p className="bk-muted" id="bookingSignInToSee">{b(language, "signInToSee")}</p>
           : others.length ? <MyBookings language={language} bookings={others} info={info} onChange={() => { void loadMine(); refreshCustomer(); }} /> : <p className="bk-muted">{b(language, "noBookings")}</p>
