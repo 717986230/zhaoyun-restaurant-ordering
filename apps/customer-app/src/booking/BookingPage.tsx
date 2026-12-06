@@ -210,10 +210,10 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
     if (standalone && languages.length && !languages.includes(ownLanguage)) setLanguage(languages[0]!);
   }, [standalone, languages.join(","), ownLanguage]);
 
-  const others = mine.filter((entry) => !(booking && held && entry.id === booking.id));
-  // The name and number of the guest's latest booking, to start the next one from.
-  // The dock's badge counts only bookings still holding seats; cancelled, declined, finished and missed ones stay in the list, not in the count.
-  const upcoming = others.filter((entry) => entry.status === "pending" || entry.status === "confirmed").length;
+  // The guest's list shows only bookings still ahead (pending / confirmed): history (cancelled, declined, finished, missed) stays on the server for the restaurant, but never piles up here.
+  const others = mine.filter((entry) => (entry.status === "pending" || entry.status === "confirmed") && !(booking && held && entry.id === booking.id));
+  // The name and number of the guest's latest booking, to start the next one from (any status).
+  const upcoming = others.length;
   const latest = mine.find((entry) => entry.phone);
   const recent = useMemo(() => (latest ? { name: latest.name, phone: latest.phone } : null), [latest?.name, latest?.phone]);
 
