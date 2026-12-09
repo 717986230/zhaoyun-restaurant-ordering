@@ -5321,3 +5321,6 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 .app-shell.awaiting-menu {
   visibility: hidden;
 }
+
+/* The sheet itself takes focus when it opens (Sheet.tsx); a ring around the whole pane is noise. */
+.sheet:focus { outline: none; }

@@ -244,8 +244,10 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
 
   // Cancelled from the guest's own list, in the dock.
   await page.locator("#bookingDockBookings").click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.locator(`#myBookings [data-reference="${reference}"] .bk-danger`).click();
+  // Two taps (no browser dialog): the first arms the button, the second cancels.
+  const cancelButton = page.locator(`#myBookings [data-reference="${reference}"] .bk-danger`);
+  await cancelButton.click();
+  await cancelButton.click();
   // Cancelled leaves the list (only bookings still ahead are shown) and the badge.
   await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveCount(0);
   await expect(page.locator("#bookingPanel")).toContainText("没有进行中的预约");

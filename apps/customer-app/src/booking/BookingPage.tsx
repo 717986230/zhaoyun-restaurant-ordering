@@ -312,11 +312,31 @@ function MemberCode({ language, customer, id }: { language: BookingLanguage; cus
   </>;
 }
 
+/**
+ * Two taps instead of window.confirm, which some in-app browsers and WebViews
+ * silence (the answer is then always "no" and the button seems dead). The first
+ * tap arms the button — its label turns to the question — and it disarms itself
+ * after a few seconds; the second tap goes through.
+ */
+function useTwoTap(): { armed: boolean; tap: (go: () => void) => void } {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = window.setTimeout(() => setArmed(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [armed]);
+  return { armed, tap: (go) => { if (armed) { setArmed(false); go(); } else setArmed(true); } };
+}
+
+function CancelTap({ language, onCancel, id, disabled }: { language: BookingLanguage; onCancel: () => void; id?: string; disabled?: boolean }) {
+  const { armed, tap } = useTwoTap();
+  return <button type="button" className="bk-danger" id={id} disabled={disabled} aria-live="polite" onClick={() => tap(onCancel)}>{b(language, armed ? "cancelSure" : "cancel")}</button>;
+}
+
 /** The signed-in guest's own bookings, each cancellable while it still may be. */
 function MyBookings({ language, bookings, info, onChange }: { language: BookingLanguage; bookings: ApiGuestReservation[]; info: ApiBookingInfo | null; onChange: () => void }) {
   const [error, setError] = useState("");
   async function cancel(booking: ApiGuestReservation) {
-    if (!window.confirm(b(language, "cancelConfirm"))) return;
     setError("");
     try {
       await api.cancelReservation(booking.id, "");
@@ -333,7 +353,7 @@ function MyBookings({ language, bookings, info, onChange }: { language: BookingL
         <strong>{formatDay(language, booking.date)} · {booking.time}</strong>
         <small>{[b(language, "partyOf", { n: booking.party }), booking.diningType?.names[language] ?? "", booking.table ? b(language, "tableName", { table: booking.table }) : "", booking.reference, booking.status === "cancelled" ? b(language, "cancelled") : b(language, booking.status)].filter(Boolean).join(" · ")}</small>
       </span>
-      {booking.cancellable ? <button type="button" className="bk-danger" onClick={() => void cancel(booking)}>{b(language, "cancel")}</button> : null}
+      {booking.cancellable ? <CancelTap language={language} onCancel={() => void cancel(booking)} /> : null}
     </li>)}</ul>
   </section>;
 }
@@ -1021,7 +1041,6 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
   }
 
   async function cancel() {
-    if (!window.confirm(b(language, "cancelConfirm"))) return;
     setBusy(true);
     setError("");
     try {
@@ -1086,7 +1105,7 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
     <div className="bk-actions">
       {active ? <button type="button" className="bk-secondary bk-add-cal" id="bookingAddCalendar" onClick={addToCalendar}><CalendarIcon />{b(language, "addToCalendar")}</button> : null}
       {active ? <button type="button" className="bk-secondary" id="bookingCopyLink" onClick={() => void copy()}>{copied ? b(language, "copied") : b(language, "copy")}</button> : null}
-      {active && booking.cancellable !== false ? <button type="button" className="bk-danger" id="bookingCancel" disabled={busy} onClick={() => void cancel()}>{b(language, "cancel")}</button> : null}
+      {active && booking.cancellable !== false ? <CancelTap language={language} id="bookingCancel" disabled={busy} onCancel={() => void cancel()} /> : null}
       {active && booking.cancellable === false ? <p className="bk-muted">{b(language, "cannotCancel")}</p> : null}
       {info?.enabled ? <button type="button" className="bk-secondary" id="bookingAnother" onClick={onAnother}>{b(language, "another")}</button> : null}
     </div>
