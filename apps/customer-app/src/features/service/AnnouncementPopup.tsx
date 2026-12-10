@@ -58,7 +58,18 @@ export function AnnouncementPopup({ announcement, language }: { announcement: An
   useEffect(() => { if (open) card.current?.focus(); }, [open]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { close(); return; }
+      // Tab stays on the card's two buttons (× and OK) instead of wandering behind it.
+      if (event.key !== "Tab" || !card.current) return;
+      const buttons = [...card.current.querySelectorAll<HTMLElement>("button")];
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (!first || !last) return;
+      const here = document.activeElement;
+      if (event.shiftKey && (here === first || here === card.current)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (here === last || !card.current.contains(here))) { event.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
