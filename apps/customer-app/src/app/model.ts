@@ -49,6 +49,7 @@ type Action =
   | { type: "detail-modifiers"; modifiers: SelectedModifier[] }
   | { type: "add-to-cart"; productId: string; quantity: number; modifiers: SelectedModifier[]; reward?: boolean }
   | { type: "cart-quantity"; key: string; quantity: number }
+  | { type: "cart-note"; key: string; note: string }
   | { type: "clear-cart" }
   | { type: "order-placed"; order: ApiOrder; channel: GuestChannel }
   | { type: "sheet"; sheet: Sheet }
@@ -119,6 +120,13 @@ function reducer(state: CustomerState, action: Action): CustomerState {
       if (action.quantity <= 0) delete cart[action.key];
       else cart[action.key] = { ...entry, quantity: Math.min(MAX_LINE_QUANTITY, action.quantity) };
       return { ...state, cart };
+    }
+    case "cart-note": {
+      const entry = state.cart[action.key];
+      if (!entry) return state;
+      const { note: _drop, ...rest } = entry;
+      const note = action.note.slice(0, 120);
+      return { ...state, cart: { ...state.cart, [action.key]: note.trim() ? { ...rest, note } : rest } };
     }
     case "clear-cart": return { ...state, cart: {} };
     case "order-placed": {

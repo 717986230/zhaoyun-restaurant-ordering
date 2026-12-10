@@ -48,7 +48,8 @@ export function OrdersSheet({ state, dispatch, products, signedIn }: { state: Cu
         <ul className="my-order-items">{order.items.map((item, index) => {
           const product = byId.get(item.id);
           return <li key={`${item.id}-${index}`}>{item.qty}× {product ? productName(product, language) : item.name}
-            {item.modifiers?.length ? <small> · {item.modifiers.map((modifier) => modifier.names?.[language] || modifier.name).join(" · ")}</small> : null}</li>;
+            {item.modifiers?.length ? <small> · {item.modifiers.map((modifier) => modifier.names?.[language] || modifier.name).join(" · ")}</small> : null}
+            {item.note ? <small className="my-order-note">✎ {item.note}</small> : null}</li>;
         })}</ul>
         <div className="total"><span>{g(language, "total")}</span><b>{formatPrice(Math.round(order.total * 100), language)}</b></div>
       </li>)}</ul>}
