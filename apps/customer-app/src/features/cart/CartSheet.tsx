@@ -66,6 +66,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   const canSuggest = (p: Product | undefined): p is Product => Boolean(p && p.available !== false && (p.leftToday === null || p.leftToday === undefined || p.leftToday > 0));
   const offered = ordering.open && !hasDrink ? suggestions.flatMap((id) => { const p = productById.get(id); return canSuggest(p) ? [p] : []; }).slice(0, 3) : [];
   const [note, setNote] = useState(() => readCartMeta().note);
+  const [noteOpen, setNoteOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // One id per cart as sent: a retry after a lost answer is the same order, never a second one.
@@ -151,6 +152,11 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
           {entry.modifiers.length > 0 && <small>{entry.modifiers.map((modifier) => modifier.name).join(" · ")}</small>}
           {/* Two or more: what one costs, so the line's total explains itself. */}
           {entry.quantity > 1 && !entry.reward && <small className="cart-unit">{entry.quantity} × {formatPrice(unitCents, language)}</small>}
+          {noteOpen === key
+            ? <input className="cart-line-note-input" autoFocus value={entry.note ?? ""} maxLength={120} aria-label={g(language, "lineNote")} placeholder={g(language, "lineNotePlaceholder")}
+                onChange={(event) => dispatch({ type: "cart-note", key, note: event.target.value })}
+                onBlur={() => setNoteOpen(null)} onKeyDown={(event) => { if (event.key === "Enter") setNoteOpen(null); }} />
+            : <button type="button" className="cart-line-note" onClick={() => setNoteOpen(key)}>{entry.note ? `✎ ${entry.note}` : `＋ ${g(language, "lineNote")}`}</button>}
           {entry.reward && <small className="cart-reward">★ {g(language, "reward")} · {g(language, "rewardCost", { points: (rewardPoints.get(product.id) ?? 0) * entry.quantity })}</small>}
         </div>
         <div className="qty" role="group">

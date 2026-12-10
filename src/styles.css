@@ -5324,3 +5324,37 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 
 /* The sheet itself takes focus when it opens (Sheet.tsx); a ring around the whole pane is noise. */
 .sheet:focus { outline: none; }
+
+/* 逐菜备注: a quiet text link under the dish, an underlined field once opened — no capsule. */
+.cart-line-note {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cart-line-note-input {
+  width: 100%;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line, currentColor);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.my-order-items .my-order-note {
+  display: block;
+}
