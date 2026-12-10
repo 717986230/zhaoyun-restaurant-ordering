@@ -18,7 +18,7 @@ const copy = {
     submit: "确认预约", needPoints: "还差 {missing} 积分才能预约", submitting: "正在预约…", 
     booked: "预约成功", pending: "已收到预约，餐厅确认后生效", confirmed: "已确认", cancelled: "已取消", seated: "已入座", completed: "已完成", declined: "餐厅无法接受这次预约", no_show: "未到店",
     reference: "预约号", showPass: "点按出示预约二维码", qrAlt: "预约二维码 {reference}", backToTime: "点按看时间", when: "{date} {time}", partyOf: "{n} 位", copy: "复制链接", copied: "已复制", addToCalendar: "加入日历", calendarTitle: "餐桌预约",
-    cancel: "取消预约", cancelConfirm: "确定要取消这次预约吗？", cancelDone: "预约已取消", cannotCancel: "现在不能在线取消了，请直接致电餐厅。",
+    cancel: "取消预约", cancelConfirm: "确定要取消这次预约吗？", cancelSure: "再点一次确认取消", cancelDone: "预约已取消", cannotCancel: "现在不能在线取消了，请直接致电餐厅。",
     another: "再订一桌", myBooking: "我的预约", notFound: "找不到这个预约，链接可能不完整。",
     dialCode: "国家区号",
     errors: {
@@ -40,7 +40,7 @@ const copy = {
     submit: "Verbindlich reservieren", needPoints: "Noch {missing} Punkte bis zur Reservierung", submitting: "Wird reserviert …", 
     booked: "Reserviert", pending: "Anfrage erhalten – gilt, sobald das Restaurant bestätigt", confirmed: "Bestätigt", cancelled: "Storniert", seated: "Am Tisch", completed: "Abgeschlossen", declined: "Das Restaurant kann diese Reservierung leider nicht annehmen", no_show: "Nicht erschienen",
     reference: "Reservierungsnummer", showPass: "Antippen: QR-Code zeigen", qrAlt: "QR-Code der Reservierung {reference}", backToTime: "Antippen: Uhrzeit zeigen", when: "{date}, {time} Uhr", partyOf: "{n} Personen", copy: "Link kopieren", copied: "Kopiert", addToCalendar: "Zum Kalender", calendarTitle: "Tischreservierung",
-    cancel: "Reservierung stornieren", cancelConfirm: "Diese Reservierung wirklich stornieren?", cancelDone: "Die Reservierung ist storniert", cannotCancel: "Online nicht mehr stornierbar – bitte rufen Sie uns an.",
+    cancel: "Reservierung stornieren", cancelConfirm: "Diese Reservierung wirklich stornieren?", cancelSure: "Nochmal tippen zum Stornieren", cancelDone: "Die Reservierung ist storniert", cannotCancel: "Online nicht mehr stornierbar – bitte rufen Sie uns an.",
     another: "Noch einen Tisch reservieren", myBooking: "Meine Reservierung", notFound: "Reservierung nicht gefunden – ist der Link vollständig?",
     dialCode: "Vorwahl",
     errors: {
@@ -62,7 +62,7 @@ const copy = {
     submit: "Book now", needPoints: "{missing} more points to book", submitting: "Booking…", 
     booked: "Booked", pending: "Request received – it stands once the restaurant confirms", confirmed: "Confirmed", cancelled: "Cancelled", seated: "Seated", completed: "Completed", declined: "The restaurant cannot take this booking", no_show: "No-show",
     reference: "Booking number", showPass: "Tap to show your QR code", qrAlt: "Booking QR code {reference}", backToTime: "Tap for the time", when: "{date} at {time}", partyOf: "{n} guests", copy: "Copy link", copied: "Copied", addToCalendar: "Add to calendar", calendarTitle: "Table reservation",
-    cancel: "Cancel booking", cancelConfirm: "Cancel this booking?", cancelDone: "Your booking is cancelled", cannotCancel: "It can no longer be cancelled online – please call us.",
+    cancel: "Cancel booking", cancelConfirm: "Cancel this booking?", cancelSure: "Tap again to cancel", cancelDone: "Your booking is cancelled", cannotCancel: "It can no longer be cancelled online – please call us.",
     another: "Book another table", myBooking: "My booking", notFound: "Booking not found – is the link complete?",
     dialCode: "Country code",
     errors: {
