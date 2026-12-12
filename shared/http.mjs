@@ -18,7 +18,7 @@ import {
   SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody, AvailabilityBody,
   GuestOrderBody, CustomerRegisterBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
-  ReservationBody, ReservationLookupBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
+  ReservationBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
   InviteBody, SetPasswordBody, ForgotPasswordBody, OwnerPasswordBody, TenantBody, PromotionBody, BroadcastBody, SegmentBody, MarketingBody, ShiftBody
 } from "../src/contracts.js";
 import {
@@ -889,14 +889,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           // Whether a guest proves their email first: only where there is mail to send the code with.
           if (!date) return json({ booking: { ...(await reservations.booking()), emailVerification: Boolean(mail) } });
           return json(await reservations.availability(date, url.searchParams.get("party") ?? undefined, url.searchParams.get("time")));
-        }
-        if (path.length === 3 && path[2] === "lookup" && method === "POST") {
-          const limited = await throttleShared(ctx, "booking-lookup", 10, 60_000, "Too many lookups from this device");
-          if (limited) return limited;
-          const { value, invalid } = await body(request, ReservationLookupBody);
-          if (invalid) return invalid;
-          const found = await reservations.lookup(value.reference, value.contact);
-          return found ? json(found, 200, { "cache-control": "no-store" }) : fail("Booking not found", 404);
         }
         if (path.length === 2 && method === "POST") {
           const limited = await throttleShared(ctx, "booking", 60, 60_000, "Too many bookings from this device");

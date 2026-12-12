@@ -49,7 +49,6 @@ import {
   phoneKey,
   RESERVATION_RETENTION_DAYS,
   RESERVATION_STATUSES,
-  reservationContactMatches,
   reservationError,
   reservationTable,
   reservationView,
@@ -584,46 +583,6 @@ export function createReservationStore(
       return {
         ...guestReservationView(row),
         cancellable: guestMayCancel(row, clock),
-      };
-    },
-
-    /**
-     * A guest finding their own booking again by its reference and the phone
-     * number or email they booked with — no account, no saved link. A fresh
-     * management token is drawn and returned, so the booking page shows and
-     * cancels it the same way it does a booking just made (an older emailed
-     * link stops working, as the newest link is the one that holds). Only a
-     * booking still within the records (recent or to come) is found; null where
-     * the reference or the contact does not match.
-     */
-    async lookup(referenceInput, contact) {
-      const reference = String(referenceInput ?? "")
-        .trim()
-        .toUpperCase();
-      if (!/^[A-Z0-9]{4,12}$/.test(reference)) return null;
-      const { now: clock, rules } = await context();
-      await expireMissed(rules, clock);
-      const row = await driver.first(
-        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND reference = ? AND date >= ?`,
-        tenantId,
-        reference,
-        addDays(clock.date, -RESERVATION_RETENTION_DAYS),
-      );
-      if (!row || !reservationContactMatches(row, contact)) return null;
-      const token = newSessionToken();
-      await driver.run(
-        "UPDATE reservations SET token_hash = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",
-        await hashSessionToken(token),
-        now(),
-        tenantId,
-        row.id,
-      );
-      return {
-        reservation: {
-          ...guestReservationView(row),
-          cancellable: guestMayCancel(row, clock),
-        },
-        token,
       };
     },
 

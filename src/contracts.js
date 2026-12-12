@@ -620,11 +620,6 @@ export const ReservationBody = Type.Object({
   // One of the owner's dining types (required of a guest while any is on offer; shared/reservations.mjs).
   diningType: Type.Optional(Type.String({ maxLength: 24 }))
 }, { additionalProperties: false });
-/** A guest looking a booking up again by its number and the way they can be reached. */
-export const ReservationLookupBody = Type.Object({
-  reference: Type.String({ minLength: 4, maxLength: 14 }),
-  contact: Type.String({ minLength: 3, maxLength: 254 })
-}, { additionalProperties: false });
 /** Taken by the staff, over the phone or at the door. */
 export const StaffReservationBody = Type.Object({
   ...ReservationFields,
