@@ -332,7 +332,7 @@ export function planGuestOrder(
   const plan = planOrder(
     { ...input, table },
     productRows,
-    { timeZone: settings.timeZone, setsSchedule: settings.setsSchedule, at },
+    { timeZone: settings.timeZone, setsSchedule: settings.setsSchedule, printCourses: settings.printCourses, at },
     {
       pickupNo,
       rewards: customer ? rewardPrices(settings.loyalty) : null,

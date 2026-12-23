@@ -604,13 +604,13 @@ export function createStore(driver, options = {}) {
     const parts = bundleComponentIds(products.values()).filter((partId) => !products.has(partId));
     if (parts.length) for (const row of await selectByIds("SELECT * FROM products WHERE tenant_id = ? AND id IN (?)", parts, tenantId)) products.set(String(row.id), row);
     const settings = await getSettings();
-    const { timeZone, setsSchedule } = settings;
+    const { timeZone, setsSchedule, printCourses } = settings;
     // A guest's own order is planned with its limits and rewards (shared/ordering.mjs).
     // Read after the journal: two pickups that read the same next number both
     // claim the same journal entry, and the loser works it out again.
     const guestPlan = guest ? planGuestOrder(tenantId, input, products, settings, guest, await guestReads(input, guest)) : null;
     const pickupNo = guestPlan ? guestPlan.pickupNo : pos && isTakeaway(input.table) ? Number(String(input.table).slice(TAKEAWAY_PREFIX.length)) || null : null;
-    const plan = guestPlan?.plan ?? planOrder(input, products, { timeZone, setsSchedule }, { staffName: pos?.staff?.name, pickupNo });
+    const plan = guestPlan?.plan ?? planOrder(input, products, { timeZone, setsSchedule, printCourses }, { staffName: pos?.staff?.name, pickupNo });
     const { id, orderNo, clientRequestId, table, note, totalCents, timestamp } = plan.order;
     // Portions left today (每日限量): an order for more than there is says which dish and how many.
     const demand = stockDemand(plan.items);

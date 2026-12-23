@@ -282,6 +282,12 @@ export const SettingsBody = Type.Object({
     }),
     { maxProperties: 80 }
   )),
+  // 出单顺序: a category's dishes print "first" or "last" on a kitchen ticket.
+  printCourses: Type.Optional(Type.Record(
+    Type.String({ minLength: 1, maxLength: 64 }),
+    Type.Union([Type.Literal("first"), Type.Literal("last")]),
+    { maxProperties: 80 }
+  )),
   // 公告弹窗: on/off, title and body per language, and when it shows (null:
   // always). The text is trimmed and bounded by shared/settings.mjs; the wire
   // only caps the length so an oversized value is a 400 at the edge.

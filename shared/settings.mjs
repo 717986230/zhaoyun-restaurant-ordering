@@ -145,6 +145,28 @@ function normalizeNavLabels(value) {
   return labels;
 }
 
+/**
+ * 出单顺序: which categories go first or last on a kitchen ticket, whatever
+ * the order they were ordered in. A category missing here sits between the two.
+ */
+export const PRINT_COURSES = ["first", "last"];
+
+export function normalizePrintCourses(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Print courses must be given per category");
+  const entries = Object.entries(value);
+  if (entries.length > MAX_NAV_LABELS) throw new Error(`At most ${MAX_NAV_LABELS} categories can be set`);
+  const courses = {};
+  for (const [rawCategory, course] of entries) {
+    const category = String(rawCategory).trim();
+    if (!category || category.length > 64) throw new Error("A category is 1 to 64 characters");
+    // Anything but first or last is "no preference": not stored.
+    if (course === null || course === undefined || course === "" || course === "middle") continue;
+    if (!PRINT_COURSES.includes(course)) throw new Error("A print course is first or last");
+    courses[category] = course;
+  }
+  return courses;
+}
+
 /** A category as dishes store it: trimmed, single-spaced, upper case. */
 export function normalizeCategoryName(value) {
   const category = String(value ?? "").trim().replace(/\s+/g, " ").toUpperCase();
@@ -169,7 +191,12 @@ export function renamedCategorySettings(settings, from, to) {
     if (!navLabels[to]) navLabels[to] = navLabels[from];
     delete navLabels[from];
   }
-  return { navPinned, navLabels };
+  const printCourses = { ...settings.printCourses };
+  if (printCourses[from]) {
+    if (!printCourses[to]) printCourses[to] = printCourses[from];
+    delete printCourses[from];
+  }
+  return { navPinned, navLabels, printCourses };
 }
 
 /** The dishes on the promotions page, in the order the owner put them; no repeats. */
@@ -358,6 +385,8 @@ export const APP_SETTINGS = {
   navPinned: { key: "nav_pinned", fallback: () => [], normalize: normalizeNavPinned },
   // What the tabs are called, per language (normalizeNavLabels).
   navLabels: { key: "nav_labels", fallback: () => ({}), normalize: normalizeNavLabels },
+  // 出单顺序: categories whose dishes print first or last on a kitchen ticket (normalizePrintCourses).
+  printCourses: { key: "print_courses", fallback: () => ({}), normalize: normalizePrintCourses },
   // Guests' own accounts on the menu: sign in, keep favourites. Pickup and
   // points need them too, so either of those switches them on as well.
   customerAccounts: { key: "customer_accounts", fallback: () => false, normalize: flag("customerAccounts") },

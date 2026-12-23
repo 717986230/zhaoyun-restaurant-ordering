@@ -316,6 +316,12 @@ export function orderProductIds(input) {
  * a guest's own order came in (`guest`), and the rewards a signed-in guest may
  * order for points (`rewards`: dish id → points, `maxRewards` per order).
  */
+/** 0 for a category set to print first, 2 for last, 1 for the rest. */
+export function printCourseRank(courses, category) {
+  const course = courses?.[category];
+  return course === "first" ? 0 : course === "last" ? 2 : 1;
+}
+
 export function planOrder(input, productRows, hours = {}, meta = {}) {
   const clientRequestId = String(input.clientRequestId || uuid());
   const table = String(input.table || "").trim();
@@ -386,6 +392,7 @@ export function planOrder(input, productRows, hours = {}, meta = {}) {
 
   const items = [];
   const stations = new Map();
+  const courseRank = new Map();
   for (const {
     product,
     quantity,
@@ -426,7 +433,7 @@ export function planOrder(input, productRows, hours = {}, meta = {}) {
       printerId,
       items: [],
     };
-    group.items.push({
+    const line = {
       sku: product.sku,
       name: productName,
       names: { zh: product.name_zh, de: product.name_de, en: product.name_en },
@@ -437,9 +444,16 @@ export function planOrder(input, productRows, hours = {}, meta = {}) {
       })),
       // The cook reads this under the dish on the kitchen ticket.
       ...(itemNote ? { note: itemNote } : {}),
-    });
+    };
+    // 出单顺序: where the owner put this dish's category (printCourses).
+    courseRank.set(line, printCourseRank(hours.printCourses, product.category));
+    group.items.push(line);
     stations.set(key, group);
   }
+
+  // Within one ticket the starters come first and the mains last, whatever the
+  // order they were ordered in; the sort is stable, so the rest keep their order.
+  for (const group of stations.values()) group.items.sort((a, b) => courseRank.get(a) - courseRank.get(b));
 
   const printJobs = [...stations.values()].map(
     ({ station, printerId, items: stationItems }) => ({
