@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ApiCatalogProduct, ApiMenuSettings, MenuLanguage, MenuThemeId } from "@zhaoyun/contracts";
 import type { Product } from "@zhaoyun/domain";
 import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME } from "@zhaoyun/domain";
-import { mapApiProduct, restaurantApi } from "./api";
+import { apiBaseUrl, mapApiProduct, restaurantApi } from "./api";
 import bundled from "./bundled-catalog.json";
 
 const cacheKey = "zy_catalog_cache_v3";
@@ -59,11 +59,18 @@ function cachedCatalog(): Catalog {
   }
 }
 
+/** The menu's answer to the request index.html's early-catalog.js started, once; none when the app asks another server. */
+function takeEarlyCatalog(): ReturnType<typeof restaurantApi.catalog> | null {
+  const early = (window as unknown as { __zyCatalog?: ReturnType<typeof restaurantApi.catalog> }).__zyCatalog;
+  delete (window as unknown as { __zyCatalog?: unknown }).__zyCatalog;
+  return early && apiBaseUrl() === location.origin ? early : null;
+}
+
 export function useCatalog() {
   const query = useQuery({
     queryKey: ["catalog"],
     queryFn: async (): Promise<Catalog> => {
-      const { products, theme, languages, menu } = await restaurantApi.catalog();
+      const { products, theme, languages, menu } = await (takeEarlyCatalog()?.catch(() => restaurantApi.catalog()) ?? restaurantApi.catalog());
       const catalog: Catalog = {
         products: products.map(mapApiProduct),
         theme: theme ?? DEFAULT_MENU_THEME,
