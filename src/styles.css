@@ -5274,8 +5274,8 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 }
 
 .dial-code-select {
-  min-width: 84px;
-  max-width: 108px;
+  min-width: 104px;
+  max-width: 120px;
   padding: 0 26px 0 10px;
   border-radius: 12px;
   font-size: 15px;
