@@ -60,9 +60,9 @@ test("出单顺序: first-course dishes print on top and last-course at the bott
   ];
   const productRows = new Map(rows.map((product) => [product.id, product]));
   const items = ["main1", "soup", "side", "main2", "salad", "drink"].map((id) => ({ id, qty: 1 }));
-  const plan = planOrder({ table: "7", items }, productRows, { printCourses: { STARTERS: "first", MAINS: "last" } });
+  const plan = planOrder({ table: "7", items }, productRows, { printCourses: { STARTERS: 1, MAINS: 2 } });
   const kitchen = plan.printJobs.map((job) => ({ role: job.printerRole, ...JSON.parse(job.payloadJson) })).find((job) => job.role === "kitchen");
-  assert.deepEqual(kitchen.items.map((item) => item.sku), ["SOUP", "SALAD", "SIDE", "MAIN1", "MAIN2"], "starters, the rest, mains; ties keep the order ordered");
+  assert.deepEqual(kitchen.items.map((item) => item.sku), ["SOUP", "SALAD", "MAIN1", "MAIN2", "SIDE"], "course 1, course 2, then categories with no course; ties keep the order ordered");
   assert.equal(plan.printJobs.length, 2, "still one ticket per station");
   // The bill lines keep the order they were ordered in.
   assert.deepEqual(plan.items.map((item) => item.productId), ["main1", "soup", "side", "main2", "salad", "drink"]);

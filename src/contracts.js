@@ -285,7 +285,7 @@ export const SettingsBody = Type.Object({
   // 出单顺序: a category's dishes print "first" or "last" on a kitchen ticket.
   printCourses: Type.Optional(Type.Record(
     Type.String({ minLength: 1, maxLength: 64 }),
-    Type.Union([Type.Literal("first"), Type.Literal("last")]),
+    Type.Integer({ minimum: 1, maximum: 4 }),
     { maxProperties: 80 }
   )),
   // 公告弹窗: on/off, title and body per language, and when it shows (null:

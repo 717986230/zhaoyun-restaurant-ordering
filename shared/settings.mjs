@@ -146,10 +146,11 @@ function normalizeNavLabels(value) {
 }
 
 /**
- * 出单顺序: which categories go first or last on a kitchen ticket, whatever
- * the order they were ordered in. A category missing here sits between the two.
+ * 出单顺序: which course a category's dishes are (1 to MAX_PRINT_COURSE) on a
+ * kitchen ticket; course 1 prints at the top, whatever order they were ordered
+ * in. A category with no course prints after all the numbered ones.
  */
-export const PRINT_COURSES = ["first", "last"];
+export const MAX_PRINT_COURSE = 4;
 
 export function normalizePrintCourses(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Print courses must be given per category");
@@ -159,9 +160,8 @@ export function normalizePrintCourses(value) {
   for (const [rawCategory, course] of entries) {
     const category = String(rawCategory).trim();
     if (!category || category.length > 64) throw new Error("A category is 1 to 64 characters");
-    // Anything but first or last is "no preference": not stored.
-    if (course === null || course === undefined || course === "" || course === "middle") continue;
-    if (!PRINT_COURSES.includes(course)) throw new Error("A print course is first or last");
+    if (course === null || course === undefined) continue;
+    if (!Number.isInteger(course) || course < 1 || course > MAX_PRINT_COURSE) throw new Error(`A print course is a whole number from 1 to ${MAX_PRINT_COURSE}`);
     courses[category] = course;
   }
   return courses;

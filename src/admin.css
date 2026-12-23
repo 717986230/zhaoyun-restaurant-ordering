@@ -3843,6 +3843,10 @@ em.voided {
   gap: 6px;
 }
 
+.vat-rates-actions.wrap {
+  flex-wrap: wrap;
+}
+
 .vat-rates-actions button {
   min-height: 36px;
   padding: 0 10px;

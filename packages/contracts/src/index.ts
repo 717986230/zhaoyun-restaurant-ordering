@@ -611,8 +611,8 @@ export interface ApiSettings {
   /** The owner's own names for the tabs ("ALLE", "__sets__", a category), per
    *  menu language; a missing name keeps the menu's own wording. */
   navLabels: NavLabels;
-  /** 出单顺序: categories printed first or last on a kitchen ticket. */
-  printCourses?: Record<string, "first" | "last">;
+  /** 出单顺序: a category's course (1 to 4) on a kitchen ticket; 1 prints first, unset after all. */
+  printCourses?: Record<string, number>;
   /** Who issues the receipts (§ 132a BAO); an empty name is the restaurant's. */
   /** The review page (Google) guests are asked to rate the restaurant on once paid; empty: never asked. */
   reviewUrl: string;

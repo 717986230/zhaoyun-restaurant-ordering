@@ -316,10 +316,9 @@ export function orderProductIds(input) {
  * a guest's own order came in (`guest`), and the rewards a signed-in guest may
  * order for points (`rewards`: dish id → points, `maxRewards` per order).
  */
-/** 0 for a category set to print first, 2 for last, 1 for the rest. */
+/** A category's course on the kitchen ticket (1 prints first); one with none prints after them all. */
 export function printCourseRank(courses, category) {
-  const course = courses?.[category];
-  return course === "first" ? 0 : course === "last" ? 2 : 1;
+  return courses?.[category] ?? Infinity;
 }
 
 export function planOrder(input, productRows, hours = {}, meta = {}) {
