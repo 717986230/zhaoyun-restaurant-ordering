@@ -38,6 +38,7 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [reasonKey, setReasonKey] = useState<"topUpReasonNormal" | "topUpReasonPromo" | "topUpReasonRefund" | "topUpReasonOther" | "">("");
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
+  const [enabled, setEnabled] = useState(true);
   const [tiers, setTiers] = useState<Array<{ thresholdCents: number; bonusCents: number }>>([]);
   const requestId = useRef(crypto.randomUUID());
   const inFlight = useRef(false);
@@ -51,6 +52,7 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       const { member: found, topUp } = await api.member(value);
       setMember(found);
       setTiers(topUp?.enabled ? topUp.tiers : []);
+      setEnabled(topUp?.enabled !== false);
     } catch (error) { setMember(null); pos.failed(error); }
   }
 
@@ -131,7 +133,7 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const cents = toCents(amount);
   const tenderedCents = method === "cash" ? toCents(tendered) : 0;
   const changeCents = method === "cash" && tenderedCents > cents && cents > 0 ? tenderedCents - cents : 0;
-  const canConfirm = Boolean(member) && cents > 0 && reasonText.length > 0 && !busy;
+  const canConfirm = Boolean(member) && enabled && cents > 0 && reasonText.length > 0 && !busy;
   const REASONS = ["topUpReasonNormal", "topUpReasonPromo", "topUpReasonRefund", "topUpReasonOther"] as const;
 
   return <section className="pos-card pos-topup">
@@ -153,6 +155,7 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
         <b>{(member.membership?.tierLevel ?? 0) > 0 && <TierChip level={member.membership?.tierLevel ?? 0} t={t} />} {member.name || member.phone || member.email}</b>
         <span>{t("balance", { amount: money(member.balanceCents ?? 0) })} · {t("memberPoints", { points: member.points })}</span>
       </div>
+      {!enabled && <p className="pos-unsigned" role="alert">{t("topUpOff")}</p>}
       <div className="pos-pay-presets" role="group" aria-label={t("topUpAmount")}>
         {PRESETS_EURO.map((preset) => <button key={preset} type="button" className={cents === preset * 100 ? "on" : ""} onClick={() => setAmount(String(preset))}>€{preset}</button>)}
       </div>
