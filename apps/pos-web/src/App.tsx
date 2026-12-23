@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { PosApi, toProduct } from "@zhaoyun/api-client";
+import { ApiError, PosApi, toProduct } from "@zhaoyun/api-client";
 import type { CreateOrderCommand, PosStaff, RealtimeEnvelope } from "@zhaoyun/contracts";
 import type { Product } from "@zhaoyun/domain";
 import { LANGUAGE_INFO, serverErrorText } from "@zhaoyun/domain";
@@ -134,6 +134,11 @@ export function App() {
       setLastReceipt(null);
       setStaff(null);
       setScreen({ name: "floor" });
+    }
+    // No answer at all (the line is down): say so, and what still works, instead of the browser's own "Failed to fetch".
+    if (!(error instanceof ApiError) && (error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(message))) {
+      notify(translator(language)("offlineNow"), "error");
+      return;
     }
     notify(message ? serverErrorText(message, language) : translator(language)("failed"), "error");
   }, [notify, language]);
