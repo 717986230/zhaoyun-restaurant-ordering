@@ -16,7 +16,7 @@
 import {
   CategoryRenameBody, CategoryVatBody, CheckoutBody, EmailCodeBody, EmailVerifyBody, PasswordResetBody, PasswordResetConfirmBody, MailTestBody, CreateOrderBody, StornoBody, StaffBody, DeviceBody, PosSignInBody, MoveTableBody, SettlementBody, DrawerOpenBody, DrawerMoveBody, DrawerCloseBody, OrderStatusBody, PrinterBody, ProductBody, ServiceRequestBody, ServiceStatusBody,
   SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody, AvailabilityBody,
-  GuestOrderBody, CustomerRegisterBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
+  GuestOrderBody, CustomerRegisterBody, StaffMemberBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
   ReservationBody, ReservationLookupBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
   InviteBody, SetPasswordBody, ForgotPasswordBody, OwnerPasswordBody, TenantBody, PromotionBody, BroadcastBody, SegmentBody, MarketingBody, ShiftBody
@@ -1614,6 +1614,37 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("manager");
         if (denied) return denied;
         return json(await store.customers.backfillCards(Number(url.searchParams.get("limit")) || 100));
+      }
+
+      // 代客开会员: staff open an account for a guest at the counter (no smartphone, or
+      // a phone left at home). No password is chosen: the guest is found by number or email
+      // at the till, and sets their own through "forgot password" (email) or the manager's reset.
+      // No sign-up bonus and no marketing consent are given: both are the guest's own, later.
+      // A number or email that already has an account returns that member, and opens nothing.
+      if (path[2] === "members" && path.length === 3 && method === "POST") {
+        const { denied, role, pos } = await gate("staff");
+        if (denied) return denied;
+        const { value, invalid } = await body(request, StaffMemberBody);
+        if (invalid) return invalid;
+        if (!value.phone?.trim() && !value.email?.trim()) return fail("A mobile number or an email is needed", 400);
+        const limited = await throttleShared(ctx, "staff-member", 60, 10 * 60_000, "Too many new members from this device");
+        if (limited) return limited;
+        try {
+          const { membership } = await store.getSettings();
+          const found = (value.phone?.trim() ? await store.customers.byLogin(value.phone.trim()) : null) || (value.email?.trim() ? await store.customers.byLogin(value.email.trim()) : null);
+          let member = found;
+          if (!member) {
+            const secret = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+            const session = await store.customers.register({ ...value, password: `Zy-${secret}` });
+            await store.customers.signOut(session.token);
+            member = await store.customers.byIdView(session.customer.id);
+            ctx.audited = true;
+            await store.recordAudit({ role, ip: ctx.ip ?? "", method: "POST", route: url.pathname, status: 201, detail: { memberOpened: member.id, ...auditActor(pos?.staff ?? ctx.staff) } });
+          }
+          return json({ member, existed: Boolean(found), topUp: { enabled: membership.enabled, tiers: membership.tiers } }, found ? 200 : 201);
+        } catch (error) {
+          return coded(error);
+        }
       }
 
       // 会员数据导出: all members as one Excel-friendly CSV. Manager only; every

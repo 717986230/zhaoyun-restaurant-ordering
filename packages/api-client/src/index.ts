@@ -480,6 +480,8 @@ export class AdminApi {
     return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/ordering`, { method: "POST", body: JSON.stringify({ open }) });
   }
   // Guests' accounts, the manager's side.
+  /** 代客开会员: open a member for a guest at the till (a mobile number or an email, and a name); an existing one is returned as is. */
+  openMember(command: { name?: string; phone?: string; email?: string }): Promise<ApiMemberLookup & { existed: boolean }> { return this.#request("/api/admin/members", { method: "POST", body: JSON.stringify(command) }); }
   customers(query = "", limit = 50, order: { sort?: string; tier?: string } = {}): Promise<{ customers: ApiCustomer[] }> { return this.#request(`/api/admin/customers?q=${encodeURIComponent(query)}&limit=${limit}&sort=${encodeURIComponent(order.sort ?? "recent")}&tier=${encodeURIComponent(order.tier ?? "")}`); }
   customer(id: string): Promise<CustomerDetail> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}`); }
   /** Points changed by hand, always with a reason; the balance never goes below zero. */
@@ -724,6 +726,8 @@ export class PosApi {
   voucher(code: string): Promise<{ voucher: ApiVoucher }> { return this.#request(`/api/admin/vouchers/${encodeURIComponent(code)}`); }
   /** Look a member up by email or mobile number, to read their balance (会员储值) or top it up. */
   member(login: string): Promise<ApiMemberLookup> { return this.#request(`/api/admin/members?login=${encodeURIComponent(login)}`); }
+  /** 代客开会员: open a member for a guest at the till (a mobile number or an email, and a name); an existing one is returned as is. */
+  openMember(command: { name?: string; phone?: string; email?: string }): Promise<ApiMemberLookup & { existed: boolean }> { return this.#request("/api/admin/members", { method: "POST", body: JSON.stringify(command) }); }
   /** Put money into a member's balance: a top-up receipt (0% VAT), the principal and the house bonus credited. */
   topUp(command: TopUpCommand): Promise<TopUpResult> { return this.#request("/api/admin/topup", { method: "POST", body: JSON.stringify(command) }); }
   settlement(staffId?: string): Promise<{ totals: PosSettlement["totals"] }> { return this.#request(`/api/pos/settlement${staffId ? `?staffId=${encodeURIComponent(staffId)}` : ""}`); }

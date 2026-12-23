@@ -38,6 +38,9 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [reasonKey, setReasonKey] = useState<"topUpReasonNormal" | "topUpReasonPromo" | "topUpReasonRefund" | "topUpReasonOther" | "">("");
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
+  // 代客开会员: a number or email nobody has an account for yet can be opened right here, then topped up.
+  const [missing, setMissing] = useState(false);
+  const [newName, setNewName] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [tiers, setTiers] = useState<Array<{ thresholdCents: number; bonusCents: number }>>([]);
   const requestId = useRef(crypto.randomUUID());
@@ -51,9 +54,29 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     try {
       const { member: found, topUp } = await api.member(value);
       setMember(found);
+      setMissing(false);
       setTiers(topUp?.enabled ? topUp.tiers : []);
       setEnabled(topUp?.enabled !== false);
-    } catch (error) { setMember(null); pos.failed(error); }
+    } catch (error) {
+      setMember(null);
+      if (error instanceof ApiError && error.status === 404) setMissing(true);
+      pos.failed(error);
+    }
+  }
+
+  async function openMember() {
+    const value = login.trim();
+    if (!value || busy) return;
+    setBusy(true);
+    try {
+      const { member: opened, existed, topUp } = await api.openMember({ ...(newName.trim() ? { name: newName.trim() } : {}), ...(value.includes("@") ? { email: value } : { phone: value }) });
+      setMember(opened);
+      setMissing(false);
+      setNewName("");
+      setTiers(topUp?.enabled ? topUp.tiers : []);
+      setEnabled(topUp?.enabled !== false);
+      pos.notify(t(existed ? "memberAddExists" : "memberAddDone", { who: opened.name || opened.phone || opened.email }));
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
 
   async function scanMemberCode(code: Scanned) {
@@ -146,9 +169,16 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     <p className="pos-unsigned" role="note">{t("unsigned")}</p>
 
     <form className="pos-topup-find" onSubmit={(event) => { event.preventDefault(); void find(); }}>
-      <label><span>{t("memberLogin")}</span><input value={login} inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("memberLoginHint")} onChange={(event) => { setLogin(event.target.value); setMember(null); }} /></label>
+      <label><span>{t("memberLogin")}</span><input value={login} inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("memberLoginHint")} onChange={(event) => { setLogin(event.target.value); setMember(null); setMissing(false); }} /></label>
       <button type="submit">{t("memberFind")}</button>
     </form>
+
+    {missing && !member && <div className="pos-topup-member">
+      <b>{t("memberAdd")}</b>
+      <span className="pos-muted">{t("memberAddHint")}</span>
+      <label><span>{t("memberAddName")}</span><input value={newName} maxLength={40} onChange={(event) => setNewName(event.target.value)} /></label>
+      <button type="button" className="pos-primary" disabled={busy} onClick={() => void openMember()}>{busy ? t("memberAddBusy") : `${t("memberAddSubmit")} ${login.trim()}`}</button>
+    </div>}
 
     {member && <>
       <div className="pos-topup-member">

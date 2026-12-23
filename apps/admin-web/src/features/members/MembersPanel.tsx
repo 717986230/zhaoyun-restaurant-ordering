@@ -354,6 +354,22 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
   const [adjustError, setAdjustError] = useState("");
   const [adjustBusy, setAdjustBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // 代客开会员: a guest without a smartphone, opened at the counter.
+  const [adding, setAdding] = useState(false);
+  const [addName, setAddName] = useState("");
+  const [addContact, setAddContact] = useState("");
+  const [addBusy, setAddBusy] = useState(false);
+  async function addMember() {
+    const contact = addContact.trim();
+    if (!contact) { notify(t("memberAddNeed")); return; }
+    setAddBusy(true);
+    try {
+      const { member, existed } = await api.openMember({ ...(addName.trim() ? { name: addName.trim() } : {}), ...(contact.includes("@") ? { email: contact } : { phone: contact }) });
+      notify(t(existed ? "memberAddExists" : "memberAddDone", { who: member.name || member.phone || member.email }));
+      setAdding(false); setAddName(""); setAddContact("");
+      setQuery(contact);
+    } catch (error) { failed(error); } finally { setAddBusy(false); }
+  }
   async function exportAll() {
     setExporting(true);
     try {
@@ -496,7 +512,18 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
   const shown = customers;
   return <div className="customer-list">
     {pendingDelete && <DeleteMemberDialog customer={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={() => { const target = pendingDelete; setPendingDelete(null); void deleteMember(target); }} />}
-    <div className="member-tools"><button type="button" className="ghost-action" data-action="members-export" disabled={exporting} onClick={() => void exportAll()}>{exporting ? t("membersExporting") : `⬇ ${t("membersExport")}`}</button></div>
+    <div className="member-tools"><button type="button" className="ghost-action" data-action="members-add" aria-expanded={adding} onClick={() => setAdding(!adding)}>+ {t("memberAdd")}</button><button type="button" className="ghost-action" data-action="members-export" disabled={exporting} onClick={() => void exportAll()}>{exporting ? t("membersExporting") : `⬇ ${t("membersExport")}`}</button></div>
+    {adding && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
+      <div className="member-adjust-fields">
+        <label><span>{t("memberAddContact")}</span><input value={addContact} inputMode="email" autoCapitalize="none" spellCheck={false} onChange={(event) => setAddContact(event.target.value)} /></label>
+        <label><span>{t("memberAddName")}</span><input value={addName} maxLength={40} onChange={(event) => setAddName(event.target.value)} /></label>
+      </div>
+      <p className="settings-hint">{t("memberAddHint")}</p>
+      <div className="member-adjust-actions">
+        <button type="button" className="ghost-action" disabled={addBusy} onClick={() => setAdding(false)}>{t("promoCancel")}</button>
+        <button type="submit" className="primary-action" disabled={addBusy}>{addBusy ? t("memberAddBusy") : t("memberAddSubmit")}</button>
+      </div>
+    </form>}
     <input type="search" className="customer-search" placeholder={t("membersSearch")} value={query} onChange={(event) => setQuery(event.target.value)} />
     {(customers.length > 1 || sort !== "recent" || activeLevel) && <div className="member-tools">
       <label><span>{t("memberSortLabel")}</span><select value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setLimit(MEMBER_PAGE); }}>

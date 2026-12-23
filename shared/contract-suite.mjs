@@ -1122,6 +1122,28 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       for (const product of [noodles, tea]) await call("DELETE", `/api/admin/products/${product.id}`, { admin: true });
     }],
 
+    ["staff open a member for a guest without a smartphone: no password, no bonus, once per number", async () => {
+      const staff = { role: "staff" };
+      const open = (body, auth = staff) => call("POST", "/api/admin/members", { ...auth, body });
+      await call("PUT", "/api/admin/settings", { admin: true, body: { customerAccounts: true } });
+      assert.equal((await open({ name: "Oma" })).status, 400, "a number or an email is needed");
+      const made = await open({ name: "Oma Huber", phone: "+43 660 5550101" });
+      assert.equal(made.status, 201, JSON.stringify(made.json));
+      assert.equal(made.json.existed, false);
+      assert.equal(made.json.member.phone, "+436605550101");
+      assert.equal(made.json.member.name, "Oma Huber");
+      assert.equal(made.json.member.points, 0, "no sign-up bonus for an account staff opened");
+      assert.ok(made.json.member.cardNo, "the card number is issued as usual");
+      const again = await open({ phone: "0043 660 5550101" });
+      assert.equal(again.status, 200);
+      assert.equal(again.json.existed, true);
+      assert.equal(again.json.member.id, made.json.member.id, "the same number opens nothing twice");
+      const found = await call("GET", `/api/admin/members?login=${encodeURIComponent("+43 660 5550101")}`, staff);
+      assert.equal(found.json.member.id, made.json.member.id, "found at the till afterwards");
+      const mailed = await open({ email: "Oma@Example.com" });
+      assert.equal(mailed.status, 201);
+      assert.equal(mailed.json.member.email, "oma@example.com");
+    }],
     ["members' stored value: top-up with a bonus tier at 0%, balance payment on a bill, storno refunds and reversals, the manager's hand-change", async () => {
       const staff = { role: "staff" };
       const topUp = (body, auth = staff) => call("POST", "/api/admin/topup", { ...auth, body: { reason: "现金充值", ...body } });
