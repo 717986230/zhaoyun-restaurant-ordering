@@ -116,6 +116,14 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     } catch (error) { failed(error); } finally { setBusy(false); }
   }
 
+  async function slotIsFull(date: string, time: string, party: number) {
+    try {
+      const { slots } = await api.reservationSlots(date, party);
+      const slot = slots.find((entry) => entry.time === time);
+      return slot ? !slot.available : false;
+    } catch { return false; }
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -123,6 +131,9 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     const text = (name: string) => String(data.get(name) ?? "").trim();
     // The counter may take a walk-in without a contact, but a booking made ahead needs a way to reach the guest.
     if (!text("phone") && !text("email")) { notify(t("resContactNeeded"), "error"); return; }
+    // A full slot may still be filled by the counter (a regular, a walk-in), but never by accident.
+    if (await slotIsFull(text("date"), text("time"), Number(text("party")))
+      && !await askConfirm({ message: t("resSlotFullConfirm", { time: text("time") }) })) return;
     setBusy(true);
     try {
       const { reservation } = await api.createReservation({
