@@ -522,6 +522,10 @@ export class AdminApi {
   reservations(from = "", to = "", filter: { q?: string; status?: string } = {}): Promise<ReservationList> {
     return this.#request(`/api/admin/reservations?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&q=${encodeURIComponent(filter.q ?? "")}&status=${encodeURIComponent(filter.status ?? "")}`);
   }
+  /** The day's times and whether each still has room for `party` (the guests' own view of the day). */
+  reservationSlots(date: string, party: number): Promise<{ slots: ApiReservationSlot[] }> {
+    return this.#request(`/api/reservations/availability?date=${encodeURIComponent(date)}&party=${party}`);
+  }
   createReservation(command: StaffReservationCommand): Promise<{ reservation: ApiReservation }> {
     return this.#request("/api/admin/reservations", { method: "POST", body: JSON.stringify(command) });
   }

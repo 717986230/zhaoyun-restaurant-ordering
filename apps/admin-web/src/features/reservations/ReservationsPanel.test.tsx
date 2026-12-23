@@ -14,7 +14,7 @@ function setup(statuses: string[], full = false) {
   const api = {
     reservations: vi.fn().mockResolvedValue({ reservations: statuses.map((status, index) => booking(`r${index}`, status)) }),
     updateReservation, createReservation,
-    availability: vi.fn().mockResolvedValue({ slots: [{ time: "19:00", available: !full }] })
+    reservationSlots: vi.fn().mockResolvedValue({ slots: [{ time: "19:00", available: !full }] })
   } as unknown as AdminApi;
   const notify = vi.fn();
   render(<><ConfirmHost /><ReservationsPanel api={api} role="staff" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true } } as never} notify={notify} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);

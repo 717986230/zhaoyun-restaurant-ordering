@@ -118,7 +118,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
 
   async function slotIsFull(date: string, time: string, party: number) {
     try {
-      const { slots } = await api.availability(date, party);
+      const { slots } = await api.reservationSlots(date, party);
       const slot = slots.find((entry) => entry.time === time);
       return slot ? !slot.available : false;
     } catch { return false; }
