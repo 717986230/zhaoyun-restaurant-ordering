@@ -132,6 +132,19 @@ button {
   cursor: pointer;
 }
 
+/* One wrap rule for every button label: a label never breaks inside a word
+   or a run of Chinese (keep-all), the whole button drops to the next line
+   when a row is full, and only a label longer than its own line wraps at a
+   space. The button never grows past its container. */
+.ghost-action,
+.primary-action,
+.discover-action {
+  max-width: 100%;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 .admin-shell {
   min-height: 100vh;
   background: var(--a-shell);
@@ -1085,7 +1098,6 @@ h2 {
   background: var(--a-card);
   color: var(--a-ink-2);
   padding: 11px 16px;
-  white-space: nowrap;
 }
 
 /* Nothing in this console showed a disabled button as disabled, so a control
@@ -2353,12 +2365,14 @@ em.voided {
 
 .list-head-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
 }
 
 .list-head-actions .primary-action {
-  white-space: nowrap;
+  max-width: 100%;
 }
 
 /* The rarely-touched part of a dish: numbering, station, tax, raw options. */
@@ -2631,6 +2645,8 @@ em.voided {
 
 .settings-switch span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* A line of explanation under a switch's label. */
@@ -4675,6 +4691,7 @@ button.report-tile-link:hover {
 
 .report-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -6745,4 +6762,34 @@ button.report-tile-link:hover {
     min-width: 0;
     overflow-wrap: anywhere;
   }
+}
+
+/* A select with long option text must not stretch its card past the screen. */
+.suggest-drinks,
+.suggest-add {
+  min-width: 0;
+}
+
+.suggest-add select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* The day picker on a narrow phone: the date field gives way, never the page. */
+@media (max-width: 399px) {
+  .res-day-nav {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .res-day-nav input[type="date"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* Short preset labels ("近 7 天") stay on one line; their row wraps instead. */
+.report-presets button {
+  white-space: nowrap;
 }
