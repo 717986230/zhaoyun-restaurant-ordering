@@ -5629,8 +5629,12 @@ button.report-tile-link:hover {
   gap: 10px;
 }
 
+/* 代客开会员: two text fields, one under the other on a phone. */
+.member-add-fields { grid-template-columns: minmax(0, 1fr); }
+
 .member-adjust-fields label {
   display: grid;
+  min-width: 0;
   gap: 4px;
   font-size: 13px;
 }

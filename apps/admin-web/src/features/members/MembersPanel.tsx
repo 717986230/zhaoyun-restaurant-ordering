@@ -514,7 +514,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
     {pendingDelete && <DeleteMemberDialog customer={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={() => { const target = pendingDelete; setPendingDelete(null); void deleteMember(target); }} />}
     <div className="member-tools"><button type="button" className="ghost-action" data-action="members-add" aria-expanded={adding} onClick={() => setAdding(!adding)}>+ {t("memberAdd")}</button><button type="button" className="ghost-action" data-action="members-export" disabled={exporting} onClick={() => void exportAll()}>{exporting ? t("membersExporting") : `⬇ ${t("membersExport")}`}</button></div>
     {adding && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
-      <div className="member-adjust-fields">
+      <div className="member-adjust-fields member-add-fields">
         <label><span>{t("memberAddContact")}</span><input value={addContact} inputMode="email" autoCapitalize="none" spellCheck={false} onChange={(event) => setAddContact(event.target.value)} /></label>
         <label><span>{t("memberAddName")}</span><input value={addName} maxLength={40} onChange={(event) => setAddName(event.target.value)} /></label>
       </div>

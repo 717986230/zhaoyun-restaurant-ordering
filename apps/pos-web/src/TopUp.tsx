@@ -59,8 +59,9 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       setEnabled(topUp?.enabled !== false);
     } catch (error) {
       setMember(null);
+      // Unknown: the "open a membership" card says it, so no error toast as well.
       if (error instanceof ApiError && error.status === 404) setMissing(true);
-      pos.failed(error);
+      else pos.failed(error);
     }
   }
 
@@ -173,9 +174,9 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
       <button type="submit">{t("memberFind")}</button>
     </form>
 
-    {missing && !member && <div className="pos-topup-member">
+    {missing && !member && <div className="pos-topup-new">
       <b>{t("memberAdd")}</b>
-      <span className="pos-muted">{t("memberAddHint")}</span>
+      <p className="pos-muted">{t("memberAddHint")}</p>
       <label><span>{t("memberAddName")}</span><input value={newName} maxLength={40} onChange={(event) => setNewName(event.target.value)} /></label>
       <button type="button" className="pos-primary" disabled={busy} onClick={() => void openMember()}>{busy ? t("memberAddBusy") : `${t("memberAddSubmit")} ${login.trim()}`}</button>
     </div>}
