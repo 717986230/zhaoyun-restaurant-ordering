@@ -1140,6 +1140,11 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 }
 .pos-topup-member b { font-size: 18px; }
 .pos-topup-member span { color: var(--p-accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 代客开会员: stacked, so a long German hint never widens the card. */
+.pos-topup-new { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--p-bg); }
+.pos-topup-new b { font-size: 18px; }
+.pos-topup-new p { margin: 0; }
+.pos-topup-new label { display: grid; gap: 4px; min-width: 0; }
 .pos-topup .pos-primary { min-height: 56px; font-size: 18px; }
 
 .pos-scan {

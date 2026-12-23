@@ -695,6 +695,8 @@ const OptionalEmail = Type.Optional(Type.String({ maxLength: 254 }));
 const OptionalPhone = Type.Optional(Type.String({ maxLength: 40 }));
 // `table`: the table whose code the guest scanned before signing up (with its token in x-table-token): the sign-up bonus.
 export const CustomerRegisterBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, name: Type.Optional(Type.String({ maxLength: 40 })), password: Password, table: Type.Optional(Type.String({ maxLength: 8 })) }, { additionalProperties: false });
+// 代客开会员: the till opens a member for a guest who has no smartphone: a name and a mobile number or an email, nothing else.
+export const StaffMemberBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, name: Type.Optional(Type.String({ maxLength: 40 })) }, { additionalProperties: false });
 export const CustomerSignInBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, password: Type.String({ maxLength: 200 }) }, { additionalProperties: false });
 // A code to the guest's email, and the code back (shared/email-verify.mjs).
 export const EmailCodeBody = Type.Object({ language: Type.Optional(Type.String({ maxLength: 8 })) }, { additionalProperties: false });
