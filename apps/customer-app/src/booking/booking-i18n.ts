@@ -81,8 +81,11 @@ function fill(text: string, values: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
 }
 
+/** "1 guests" reads wrong: a party of one has its own words. */
+const ONE_GUEST: Record<BookingLanguage, string> = { zh: "{n} 位", de: "{n} Person", en: "{n} guest" };
+
 export function b(language: BookingLanguage, key: BookingKey, values: Record<string, string | number> = {}): string {
-  return fill(copy[language][key], values);
+  return fill(key === "partyOf" && Number(values.n) === 1 ? ONE_GUEST[language] : copy[language][key], values);
 }
 
 export function bookingError(language: BookingLanguage, key: BookingErrorKey, values: Record<string, string | number> = {}): string {
