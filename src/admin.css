@@ -6788,3 +6788,8 @@ button.report-tile-link:hover {
     min-width: 0;
   }
 }
+
+/* Short preset labels ("近 7 天") stay on one line; their row wraps instead. */
+.report-presets button {
+  white-space: nowrap;
+}
