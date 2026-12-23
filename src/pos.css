@@ -1127,7 +1127,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-topup { display: grid; gap: 14px; width: min(520px, 100%); margin: 0 auto; }
 .pos-topup-find { display: flex; gap: 8px; align-items: end; }
 .pos-topup-find label { flex: 1 1 auto; }
-.pos-topup-find button { min-height: 44px; padding: 0 16px; }
+.pos-topup-find button { flex: none; min-height: 44px; padding: 0 16px; white-space: nowrap; }
 .pos-topup-member {
   display: flex;
   justify-content: space-between;
