@@ -12,5 +12,5 @@
       return response.json();
     });
     window.__zyCatalog.catch(function () {});
-  } catch (error) { /* the app asks for the menu itself */ }
+  } catch { /* the app asks for the menu itself */ }
 })();
