@@ -686,7 +686,9 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   const [time, setTime] = useState("");
   // The guest's own table, where the restaurant lets them pick one.
   // A party larger than every table books seats; the floor puts tables together (shared/reservations.mjs, picksTable).
-  const seatSelection = Boolean(info.seatSelection) && (info.tables ?? []).some((choice) => choice.seats >= party);
+  // Where a meal kind has its own tables, the server says whether this party picks one (answer.seatPick).
+  const [seatPick, setSeatPick] = useState<boolean | null>(null);
+  const seatSelection = seatPick ?? (Boolean(info.seatSelection) && (info.tables ?? []).some((choice) => choice.seats >= party));
   const [tables, setTables] = useState<ApiTableChoice[] | null>(null);
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
@@ -727,14 +729,15 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   const loadSlots = useCallback(async () => {
     setSlots(null);
     try {
-      const answer = await api.availability(date, party);
+      const answer = await api.availability(date, party, "", dining);
+      setSeatPick(typeof answer.seatPick === "boolean" ? answer.seatPick : null);
       setSlots(answer.slots);
       setTime((current) => (answer.slots.some((slot) => slot.time === current && slot.available) ? current : ""));
     } catch (failure) {
       setSlots([]);
       setError(refusal(language, failure));
     }
-  }, [date, party, language]);
+  }, [date, party, dining, language]);
   useEffect(() => {
     setError("");
     void loadSlots();
@@ -748,7 +751,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
     }
     setTables(null);
     try {
-      const answer = await api.availability(date, party, time);
+      const answer = await api.availability(date, party, time, dining);
       const choices = answer.tables ?? [];
       setTables(choices);
       setTable((current) => (choices.some((choice) => choice.table === current && choice.available) ? current : ""));
@@ -756,7 +759,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       setTables([]);
       setError(refusal(language, failure));
     }
-  }, [seatSelection, date, party, time, language]);
+  }, [seatSelection, date, party, time, dining, language]);
   useEffect(() => { void loadTables(); }, [loadTables]);
 
   async function submit(event: FormEvent) {
@@ -799,7 +802,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       setError(refusal(language, failure, info));
       // The time or the table may have just gone: show what is left.
       if (failure instanceof ApiError && failure.code === "SLOT_FULL") void loadSlots();
-      if (failure instanceof ApiError && failure.code === "TABLE_TAKEN") void loadTables();
+      if (failure instanceof ApiError && failure.code === "TABLE_TAKEN") { setTable(""); void loadTables(); }
       // The owner switched the pick off meanwhile: drop it from the row and ask again.
       if (failure instanceof ApiError && failure.code === "DINING_UNAVAILABLE") { setGoneDining((gone) => [...gone, dining]); setDining(""); }
     } finally {

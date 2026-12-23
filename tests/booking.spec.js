@@ -169,8 +169,8 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await page.locator("#bookingParty").fill("3");
   const day = await pickDay(page, 2);
   await page.locator("#bookingTime").selectOption("19:00");
-  await expect(page.locator('[data-table="2"]')).toBeDisabled();
-  await expect(page.locator('[data-table="2"]')).toContainText("座位不够");
+  // Only tables big enough are offered, the smallest size that fits first.
+  await expect(page.locator('[data-table="2"]')).toHaveCount(0);
   await page.locator('[data-table="4"]').click();
   // A number that could be no one's, then a landline: said at once, nothing sent.
   // Any party size, typed by the guest: no "call us above eight" any more.
@@ -239,8 +239,8 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
 
   // The table taken at 19:00 is taken for the whole stay.
   await page.locator("#bookingTime").selectOption("20:00");
-  await expect(page.locator('[data-table="4"]')).toBeDisabled();
-  await expect(page.locator('[data-table="4"]')).toContainText("已订");
+  await expect(page.locator('[data-table="4"]')).toHaveCount(0);
+  await expect(page.locator('[data-table="2"]')).toBeEnabled();
 
   // Cancelled from the guest's own list, in the dock.
   await page.locator("#bookingDockBookings").click();

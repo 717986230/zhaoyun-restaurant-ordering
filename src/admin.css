@@ -5720,8 +5720,32 @@ button.report-tile-link:hover {
 
 .res-table-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 6px;
+}
+
+.res-meals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-basis: 100%;
+}
+
+.res-meal {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--a-line-2);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--a-muted);
+  font-size: 12px;
+}
+
+.res-meal.active {
+  border-color: var(--a-accent-line);
+  color: var(--a-accent-ink);
+  background: color-mix(in srgb, var(--a-accent) 10%, transparent);
 }
 
 .res-table-row label {

@@ -842,8 +842,8 @@ export class RestaurantApi {
   // Booking a table. A guest's own booking opens with its id and the token their phone was given.
   bookingInfo(): Promise<{ booking: ApiBookingInfo }> { return this.#request("/api/reservations/availability"); }
   /** The day's times; with `time`, where the guest picks a table, the tables then too. */
-  availability(date: string, party: number, time = ""): Promise<{ booking: ApiBookingInfo; date: string; party: number | null; slots: ApiReservationSlot[]; time?: string; tables?: ApiTableChoice[] }> {
-    return this.#request(`/api/reservations/availability?date=${encodeURIComponent(date)}&party=${party}${time ? `&time=${encodeURIComponent(time)}` : ""}`);
+  availability(date: string, party: number, time = "", dining = ""): Promise<{ booking: ApiBookingInfo; date: string; party: number | null; slots: ApiReservationSlot[]; seatPick?: boolean; time?: string; tables?: ApiTableChoice[] }> {
+    return this.#request(`/api/reservations/availability?date=${encodeURIComponent(date)}&party=${party}${time ? `&time=${encodeURIComponent(time)}` : ""}${dining ? `&dining=${encodeURIComponent(dining)}` : ""}`);
   }
   book(command: ReservationCommand): Promise<{ reservation: ApiGuestReservation; token: string }> {
     return this.#request("/api/reservations", { method: "POST", body: JSON.stringify(command) });

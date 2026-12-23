@@ -788,7 +788,8 @@ export interface HeldTable {
   status: ReservationStatus;
 }
 
-export interface ApiBookableTable { table: string; seats: number }
+/** `dining`: ids of the dining types the table suits; none listed: any. */
+export interface ApiBookableTable { table: string; seats: number; dining?: string[] }
 
 export type ReservationStatus = "pending" | "confirmed" | "seated" | "completed" | "cancelled" | "declined" | "no_show";
 

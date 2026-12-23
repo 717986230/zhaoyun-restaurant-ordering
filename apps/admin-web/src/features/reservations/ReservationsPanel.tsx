@@ -475,6 +475,18 @@ function ReservationRules({ rules, onSave, notify, onImportTables }: { rules: Ap
         <label><span>{t("resTable")}</span><input maxLength={8} value={entry.table} onChange={(event) => set("tables", draft.tables.map((item, at) => (at === index ? { ...item, table: event.target.value.toUpperCase() } : item)))} /></label>
         <label><span>{t("resSeats")}</span><input type="number" min={1} max={50} value={entry.seats} onChange={(event) => set("tables", draft.tables.map((item, at) => (at === index ? { ...item, seats: Number(event.target.value) } : item)))} /></label>
         <button type="button" className="ghost-action danger" onClick={() => set("tables", draft.tables.filter((_, at) => at !== index))}>{t("resRemove")}</button>
+        {draft.diningTypes.length > 0 && <span className="res-meals" role="group" aria-label={t("resDining")}>
+          {draft.diningTypes.map((type) => {
+            const on = entry.dining?.includes(type.id) ?? false;
+            return <button key={type.id} type="button" aria-pressed={on} data-meal={type.id} className={`res-meal ${on ? "active" : ""}`}
+              onClick={() => set("tables", draft.tables.map((item, at) => {
+                if (at !== index) return item;
+                const next = on ? (item.dining ?? []).filter((id) => id !== type.id) : [...(item.dining ?? []), type.id];
+                const { dining: _old, ...rest } = item;
+                return next.length ? { ...rest, dining: next } : rest;
+              }))}>{type.names[language] || type.names.zh || type.id}</button>;
+          })}
+        </span>}
       </div>)}
     </div>
     <div className="res-closed">

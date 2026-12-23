@@ -888,7 +888,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const date = url.searchParams.get("date");
           // Whether a guest proves their email first: only where there is mail to send the code with.
           if (!date) return json({ booking: { ...(await reservations.booking()), emailVerification: Boolean(mail) } });
-          return json(await reservations.availability(date, url.searchParams.get("party") ?? undefined, url.searchParams.get("time")));
+          return json(await reservations.availability(date, url.searchParams.get("party") ?? undefined, url.searchParams.get("time"), url.searchParams.get("dining")));
         }
         if (path.length === 3 && path[2] === "lookup" && method === "POST") {
           const limited = await throttleShared(ctx, "booking-lookup", 10, 60_000, "Too many lookups from this device");
