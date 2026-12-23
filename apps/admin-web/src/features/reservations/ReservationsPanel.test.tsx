@@ -8,12 +8,13 @@ afterEach(cleanup);
 
 const booking = (id: string, status: string) => ({ id, reference: id, date: "2026-12-02", time: "19:00", party: 4, name: `Gast ${id}`, phone: "", email: "", notes: "", status, source: "staff", table: null, createdAt: "2026-12-01T10:00:00Z" });
 
-function setup(statuses: string[]) {
+function setup(statuses: string[], full = false) {
   const updateReservation = vi.fn().mockResolvedValue({ reservation: {} });
   const createReservation = vi.fn().mockResolvedValue({ reservation: { date: "2026-12-02" } });
   const api = {
     reservations: vi.fn().mockResolvedValue({ reservations: statuses.map((status, index) => booking(`r${index}`, status)) }),
-    updateReservation, createReservation
+    updateReservation, createReservation,
+    availability: vi.fn().mockResolvedValue({ slots: [{ time: "19:00", available: !full }] })
   } as unknown as AdminApi;
   const notify = vi.fn();
   render(<><ConfirmHost /><ReservationsPanel api={api} role="staff" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true } } as never} notify={notify} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);
@@ -40,5 +41,19 @@ describe("reservation steps", () => {
     fireEvent.click(reopen);
     await screen.findByRole("alertdialog");
     expect(updateReservation).not.toHaveBeenCalled();
+  });
+
+  it("asks before adding a booking to a full slot, and adds nothing on cancel", async () => {
+    const { createReservation } = setup([], true);
+    const form = document.querySelector("#resNewForm") as HTMLFormElement;
+    const field = (name: string) => form.querySelector(`[name="${name}"]`) as HTMLInputElement;
+    fireEvent.change(field("name"), { target: { value: "Walk In" } });
+    fireEvent.change(field("phone"), { target: { value: "0660" } });
+    fireEvent.submit(form);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/19:00/)).toBeTruthy();
+    fireEvent.click(within(dialog).getAllByRole("button")[0]!);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(createReservation).not.toHaveBeenCalled();
   });
 });
