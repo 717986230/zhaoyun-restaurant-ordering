@@ -6793,3 +6793,28 @@ button.report-tile-link:hover {
 .report-presets button {
   white-space: nowrap;
 }
+
+/* Phone: a table card's two actions sit side by side, so a screen of tables
+   shows five rows instead of three. */
+@media (max-width: 520px) {
+  .table-tile {
+    min-height: 0;
+  }
+
+  .table-tile > .board-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table-tile > .board-actions .ghost-action {
+    padding-inline: 4px;
+    min-height: 38px;
+    font-size: 13px;
+  }
+}
+
+/* Too narrow for two German labels side by side: stack them as before. */
+@media (max-width: 359px) {
+  .table-tile > .board-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
