@@ -186,7 +186,10 @@ export function normalizeReservationSettings(value) {
     const table = String(entry?.table ?? "").trim().toUpperCase();
     if (!TABLE.test(table)) throw new Error("Table number must be 1-8 letters or digits");
     if (tables.some((known) => known.table === table)) throw new Error(`Table ${table} is listed twice`);
-    tables.push({ table, seats: integer(`Seats at table ${table}`, entry.seats, 1, 50) });
+    // The kinds of meal the table suits (ids of dining types); none listed: it suits any, as before.
+    const dining = [...new Set((Array.isArray(entry.dining) ? entry.dining : []).map((id) => String(id ?? "").trim()))];
+    if (dining.length > MAX_DINING_TYPES || dining.some((id) => !DINING_ID.test(id))) throw new Error(`Table ${table}: the meal kinds are dining type ids`);
+    tables.push({ table, seats: integer(`Seats at table ${table}`, entry.seats, 1, 50), ...(dining.length ? { dining } : {}) });
   }
   return {
     enabled: input.enabled,
@@ -321,13 +324,29 @@ export function seatSelection(rules) {
 /** The largest party a guest may type in: online, a party of any size books (2026-10), up to what a booking holds. */
 export const ONLINE_MAX_PARTY = 500;
 
+/** The tables a booking for `dining` may take: those marked for it, and those marked for nothing in particular. No kind named: all. */
+export function tablesFor(rules, dining = null) {
+  const wanted = dining ? String(dining) : "";
+  return rules.tables.filter((table) => !wanted || !table.dining?.length || table.dining.includes(wanted));
+}
+
 /**
- * Whether this party picks a table: where the owner lists tables and one is
- * big enough. A party larger than every table books seats instead, and the
- * floor puts tables together on the day.
+ * How a party of `party` booking `dining` is placed: "table" (the guest picks
+ * one of the tables that suit the meal and are big enough), "seats" (the
+ * party is larger than every table, so seats are counted and the floor puts
+ * tables together on the day), or "none" (some table is big enough, but not
+ * one that suits this meal — it is never quietly taken as seats, the guest is
+ * asked to call).
  */
-export function picksTable(rules, party) {
-  return seatSelection(rules) && rules.tables.some((table) => table.seats >= party);
+export function seatingMode(rules, party, dining = null) {
+  if (!seatSelection(rules)) return "seats";
+  if (tablesFor(rules, dining).some((table) => table.seats >= party)) return "table";
+  return rules.tables.some((table) => table.seats >= party) ? "none" : "seats";
+}
+
+/** Whether this party picks a table: where the owner lists tables and one that suits the meal is big enough. */
+export function picksTable(rules, party, dining = null) {
+  return seatingMode(rules, party, dining) === "table";
 }
 
 /** Whether `table` is free for a whole stay from `minute`: no booking on it overlaps. */
@@ -335,13 +354,18 @@ export function tableFree(bookings, table, minute, duration) {
   return !bookings.some((booking) => booking.table === table && booking.minute < minute + duration && minute < booking.minute + duration);
 }
 
-/** The bookable tables at `minute`, each with whether it is free and big enough for `party`. */
-export function tablesAt(rules, bookings, minute, party) {
-  return rules.tables.map(({ table, seats }) => ({
-    table,
-    seats,
-    available: seats >= party && tableFree(bookings, table, minute, rules.durationMinutes)
-  }));
+/**
+ * The tables offered at `minute`, each with whether it is free: only those
+ * that suit the meal and are big enough, and only the smallest size that still
+ * has a free table — the next size up opens when that one is full.
+ */
+export function tablesAt(rules, bookings, minute, party, dining = null) {
+  const fits = tablesFor(rules, dining)
+    .filter((table) => table.seats >= party)
+    .map(({ table, seats }) => ({ table, seats, available: tableFree(bookings, table, minute, rules.durationMinutes) }));
+  const sizes = [...new Set(fits.map((entry) => entry.seats))].sort((a, b) => a - b);
+  const open = sizes.find((size) => fits.some((entry) => entry.seats === size && entry.available)) ?? sizes[0];
+  return fits.filter((entry) => entry.seats === open);
 }
 
 /** What the booking page reads: the rules a guest meets, never the capacity. */
@@ -423,14 +447,15 @@ export function peakGuests(bookings, start, duration) {
  * booked — some table big enough and free for the whole stay when the guest
  * picks a table, room among the seats otherwise.
  */
-export function availability(rules, date, party, bookings, now) {
+export function availability(rules, date, party, bookings, now, dining = null) {
+  const mode = seatingMode(rules, party, dining);
   // A time already past, or too soon to book online, is not offered at all:
   // "full" is for a time that has no room, not for one that has gone.
   return slotMinutes(rules, date).filter((minute) => !outsideWindow(rules, date, minute, now)).map((minute) => ({
     time: toClock(minute),
-    available: (picksTable(rules, party)
-      ? tablesAt(rules, bookings, minute, party).some((table) => table.available)
-      : peakGuests(bookings, minute, rules.durationMinutes) + party <= rules.capacity)
+    available: mode === "table"
+      ? tablesAt(rules, bookings, minute, party, dining).some((table) => table.available)
+      : mode === "seats" && peakGuests(bookings, minute, rules.durationMinutes) + party <= rules.capacity
   }));
 }
 

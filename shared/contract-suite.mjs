@@ -2584,8 +2584,8 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const day = new Date(Date.parse(`${booking.today}T00:00:00Z`) + 8 * 86_400_000).toISOString().slice(0, 10);
       const at = async (time, party) => (await call("GET", `/api/reservations/availability?date=${day}&party=${party}&time=${time}`)).json;
       const tables = (answer) => Object.fromEntries(answer.tables.map((table) => [table.table, table.available]));
-      assert.deepEqual(tables(await at("19:00", 2)), { S1: true, S2: true });
-      assert.deepEqual(tables(await at("19:00", 3)), { S1: false, S2: true }, "two seats are not enough for three");
+      assert.deepEqual(tables(await at("19:00", 2)), { S1: true }, "the smallest table that fits is offered first");
+      assert.deepEqual(tables(await at("19:00", 3)), { S2: true }, "two seats are not enough for three");
       assert.equal((await call("GET", `/api/reservations/availability?date=${day}&party=2`)).json.tables, undefined, "tables only for a time");
 
       const customerToken = (await call("POST", "/api/customer/register", { body: { email: `dora-${Date.now().toString(36)}@example.com`, password: "secret123" } })).json.token;
@@ -2598,12 +2598,12 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(taken.status, 201);
       assert.equal(taken.json.reservation.table, "S2", "the guest sees the table they picked");
       assert.equal((await book({ table: "S2", time: "20:00", party: 2 })).json.code, "TABLE_TAKEN", "held for the whole stay");
-      assert.deepEqual(tables(await at("20:00", 2)), { S1: true, S2: false });
-      assert.deepEqual(tables(await at("17:00", 2)), { S1: true, S2: true }, "gone before they sit down");
+      assert.deepEqual(tables(await at("20:00", 2)), { S1: true });
+      assert.deepEqual(tables(await at("17:00", 2)), { S1: true }, "gone before they sit down");
       const forThree = Object.fromEntries((await call("GET", `/api/reservations/availability?date=${day}&party=3`)).json.slots.map((slot) => [slot.time, slot.available]));
       assert.equal(forThree["19:30"], false, "no table for three left then");
       assert.equal(forThree["17:00"], true);
-      assert.equal((await book({ table: "S2", time: "17:00", party: 2 })).status, 201, "a stay that ends as the next begins");
+      assert.equal((await book({ table: "S1", time: "17:00", party: 2 })).status, 201, "a stay that ends as the next begins");
 
       // Larger than every table: seats, no table to pick — the floor puts tables together. An email reaches them.
       assert.equal((await at("19:00", 6)).tables, undefined, "no table to pick for six");
@@ -2614,6 +2614,40 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const cancelled = await call("POST", `/api/reservations/${taken.json.reservation.id}/cancel`, { headers: { "x-reservation-token": taken.json.token } });
       assert.equal(cancelled.json.reservation.status, "cancelled");
       assert.equal(tables(await at("19:00", 3)).S2, true, "a cancelled booking frees its table");
+      await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { enabled: false } } });
+    }],
+
+    ["a meal kind books only its own tables, smallest size first, and the server refuses any other", async () => {
+      const hours = [{ days: EVERY_DAY, from: "12:00", to: "20:00" }];
+      const types = [
+        { id: "hotpot", enabled: true, names: { zh: "火锅", de: "Hot Pot", en: "Hot pot" } },
+        { id: "menu", enabled: true, names: { zh: "点餐", de: "Karte", en: "Menu" } }
+      ];
+      const rules = { enabled: true, hours, intervalMinutes: 30, durationMinutes: 120, capacity: 100, leadMinutes: 60, daysAhead: 30, autoConfirm: true, closedDates: [], diningTypes: types, maxActivePerGuest: 20, maxPerDayPerGuest: 10, noShowLimit: 0, minPoints: 0, bookingPoints: 0,
+        tables: [{ table: "H6", seats: 6, dining: ["hotpot"] }, { table: "H4", seats: 4, dining: ["hotpot"] }, { table: "P4", seats: 4, dining: ["menu"] }, { table: "P2", seats: 2, dining: ["menu"] }] };
+      assert.equal((await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { ...rules, tables: [{ table: "H6", seats: 6, dining: ["BAD ID"] }] } } })).status, 400);
+      const saved = await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: rules } });
+      assert.deepEqual(saved.json.reservations.tables[0], { table: "H6", seats: 6, dining: ["hotpot"] });
+      const { booking } = (await call("GET", "/api/reservations/availability")).json;
+      const day = new Date(Date.parse(`${booking.today}T00:00:00Z`) + 9 * 86_400_000).toISOString().slice(0, 10);
+      const at = async (time, party, dining) => (await call("GET", `/api/reservations/availability?date=${day}&party=${party}&time=${time}&dining=${dining}`)).json;
+      const names = (answer) => answer.tables.map((table) => `${table.table}:${table.available}`).join();
+      assert.equal(names(await at("19:00", 2, "hotpot")), "H4:true", "hot pot sees only hot-pot tables, the smaller one first");
+      assert.equal(names(await at("19:00", 2, "menu")), "P2:true");
+
+      const customerToken = (await call("POST", "/api/customer/register", { body: { email: `hana-${Date.now().toString(36)}@example.com`, password: "secret123" } })).json.token;
+      await verifyEmail(call, assert, customerToken);
+      const book = (body) => call("POST", "/api/reservations", { customerToken, body: { date: day, time: "19:00", party: 2, name: "Hana", phone: "0660 5555555", diningType: "hotpot", ...body } });
+      assert.equal((await book({ table: "P2" })).json.code, "TABLE_REQUIRED", "a menu table is not for hot pot");
+      assert.equal((await book({ table: "H6" })).json.code, "TABLE_TAKEN", "the round table is not open while a 4-top is free");
+      assert.equal((await book({ table: "H4" })).status, 201);
+      assert.equal(names(await at("19:00", 2, "hotpot")), "H6:true", "the 4-top is full, so the next size opens");
+      assert.equal((await book({ table: "H6" })).status, 201);
+      assert.equal((await book({ table: "H6" })).json.code, "TABLE_TAKEN");
+      // Five fit a round table, but not a menu table: never quietly taken as seats without a table.
+      const five = await book({ party: 5, diningType: "menu", time: "13:00", table: "P4" });
+      assert.equal(five.json.code, "SLOT_FULL");
+      assert.equal((await at("13:00", 5, "menu")).slots.every((slot) => !slot.available), true);
       await call("PUT", "/api/admin/settings", { admin: true, body: { reservations: { enabled: false } } });
     }],
 

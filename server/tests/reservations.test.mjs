@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availability, bookingView, holdsTableNow, normalizeReservationSettings, reservationContactMatches } from "../../shared/reservations.mjs";
+import { availability, bookingView, seatingMode, tablesAt, holdsTableNow, normalizeReservationSettings, reservationContactMatches } from "../../shared/reservations.mjs";
 
 const rules = normalizeReservationSettings({ enabled: true, hours: [{ days: [1, 2, 3, 4, 5, 6, 7], from: "11:00", to: "14:00" }], intervalMinutes: 30, leadMinutes: 60, capacity: 10 });
 
@@ -88,4 +88,39 @@ test("dining types: ids, names and the guest's pick are checked", async () => {
   assert.equal(resolveDiningType(rules, ""), null, "staff may leave it out");
   assert.equal(resolveDiningType({ diningTypes: [] }, "", { required: true }), null, "nothing on offer, nothing to pick");
   assert.deepEqual(bookingView({ ...RESERVATION_DEFAULTS, diningTypes: rules.diningTypes }, { timeZone: "Europe/Vienna", restaurantName: "x" }).diningTypes.map((entry) => entry.id), ["hotpot"], "the guest sees only enabled types");
+});
+
+// The restaurant's own tables: a hot-pot round table (6), hot-pot 4-tops, plain 4-tops and 2-tops.
+const shop = normalizeReservationSettings({
+  enabled: true, hours: [{ days: [1, 2, 3, 4, 5, 6, 7], from: "11:00", to: "14:00" }], intervalMinutes: 30, leadMinutes: 0, capacity: 40, durationMinutes: 120,
+  tables: [
+    { table: "H6", seats: 6, dining: ["hotpot"] },
+    { table: "H4A", seats: 4, dining: ["hotpot"] }, { table: "H4B", seats: 4, dining: ["hotpot"] },
+    { table: "P4", seats: 4, dining: ["alacarte"] },
+    { table: "P2A", seats: 2, dining: ["alacarte"] }, { table: "P2B", seats: 2, dining: ["alacarte"] },
+    { table: "ANY", seats: 2 }
+  ]
+});
+const names = (list) => list.map((table) => table.table).sort();
+
+test("a meal kind sees only its own tables, and the smallest size that fits opens first", () => {
+  assert.deepEqual(names(tablesAt(shop, [], 720, 3, "hotpot")), ["H4A", "H4B"]);
+  assert.deepEqual(names(tablesAt(shop, [], 720, 2, "alacarte")), ["ANY", "P2A", "P2B"], "a table marked for nothing suits any meal");
+  assert.deepEqual(names(tablesAt(shop, [], 720, 5, "hotpot")), ["H6"]);
+  // Both 4-tops taken: the round table opens for a party of 2.
+  const taken = [{ table: "H4A", minute: 720 }, { table: "H4B", minute: 720 }];
+  assert.deepEqual(names(tablesAt(shop, taken, 720, 3, "hotpot")), ["H6"]);
+  assert.equal(tablesAt(shop, taken, 720, 3, "hotpot")[0].available, true);
+});
+
+test("a party no table of this meal seats is never quietly booked as seats", () => {
+  assert.equal(seatingMode(shop, 5, "alacarte"), "none", "5 fit the round table, but not at an à-la-carte table");
+  assert.equal(seatingMode(shop, 5, "hotpot"), "table");
+  assert.equal(seatingMode(shop, 12, "alacarte"), "seats", "larger than every table: the floor joins tables, as before");
+  const slots = availability(shop, "2026-10-08", 5, [], { date: "2026-10-07", minute: 600 }, "alacarte");
+  assert.ok(slots.length && slots.every((slot) => slot.available === false));
+  // Tables with no meal marked behave as before.
+  const old = normalizeReservationSettings({ ...shop, tables: [{ table: "1", seats: 4 }, { table: "2", seats: 6 }] });
+  assert.equal(seatingMode(old, 5, "hotpot"), "table");
+  assert.deepEqual(names(tablesAt(old, [], 720, 2, "hotpot")), ["1"]);
 });
