@@ -27,7 +27,8 @@
       .zy-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
         background:#0f1113;pointer-events:none;
         font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","KaiTi","Cormorant Garamond",Georgia,serif;
-        animation:zy-out .55s ease 2.2s forwards}
+        animation:zy-out .4s ease 1.5s forwards}
+      .zy-splash.zy-quick{animation:zy-out .3s ease 0s forwards}
       @keyframes zy-out{from{opacity:1}to{opacity:0;visibility:hidden}}
       .zy-splash .zy-in{display:flex;flex-direction:column;align-items:center;gap:28px}
       .zy-crest{width:min(42vw,164px);height:min(42vw,164px)}
@@ -44,14 +45,14 @@
       .zy-word{max-width:84vw;font-weight:500;font-size:clamp(22px,6vw,30px);letter-spacing:.28em;
         line-height:1.25;text-align:center;text-wrap:balance;color:#e5e9e7;padding-left:.28em;
         font-variant-caps:small-caps;text-shadow:0 2px 16px rgba(143,176,163,.22);
-        opacity:0;animation:zy-in .9s ease 1.15s forwards}
+        opacity:0;animation:zy-in .7s ease .6s forwards}
       .zy-word:empty{display:none}
       @media (prefers-reduced-motion:reduce){
         .zy-ring{animation:none}
         .zy-draw{stroke-dashoffset:0;animation:none}
         .zy-fx,.zy-word{opacity:1;animation:none}
         .zy-p{opacity:var(--op,1);transform:none;animation:none}
-        .zy-splash{animation:zy-out .4s ease 1.4s forwards}
+        .zy-splash{animation:zy-out .4s ease 1s forwards}
       }
     </style>
   </head>

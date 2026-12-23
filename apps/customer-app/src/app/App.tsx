@@ -160,7 +160,7 @@ export function App() {
     const clear = () => splash.remove();
     const onEnd = (event: AnimationEvent) => { if (event.animationName === "zy-out") clear(); };
     splash.addEventListener("animationend", onEnd);
-    const timer = window.setTimeout(clear, 2900);
+    const timer = window.setTimeout(clear, 2200);
     return () => { splash.removeEventListener("animationend", onEnd); window.clearTimeout(timer); };
   }, []);
 
