@@ -848,12 +848,16 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       // A rename moves the dishes, and the category's place and names go with it.
       await settings({ navPinned: ["RAMEN", "ALLE"] });
       const ramenCount = (await call("GET", "/api/admin/products", { admin: true })).json.products.filter((dish) => dish.category === "RAMEN").length;
+      assert.equal((await settings({ printCourses: { RAMEN: 2 } })).json.printCourses.RAMEN, 2);
+      assert.deepEqual((await call("GET", "/api/admin/settings", { admin: true })).json.printCourses, { RAMEN: 2 });
+      assert.equal((await settings({ printCourses: { RAMEN: 9 } })).status, 400);
       const moved = await rename("RAMEN", " noodle  soups ");
       assert.equal(moved.status, 200);
       assert.equal(moved.json.renamed, ramenCount);
       assert.equal(moved.json.category, "NOODLE SOUPS", "stored as dishes store a category");
       assert.deepEqual(moved.json.settings.navPinned, ["NOODLE SOUPS", "ALLE"]);
       assert.deepEqual(moved.json.settings.navLabels.RAMEN, undefined);
+      assert.deepEqual(moved.json.settings.printCourses, { "NOODLE SOUPS": 2 }, "出单顺序 follows a renamed category");
       assert.deepEqual(moved.json.settings.navLabels["NOODLE SOUPS"], { zh: "拉面", de: "Ramen" });
       const products = (await call("GET", "/api/catalog")).json.products;
       assert.equal(products.filter((dish) => dish.category === "RAMEN").length, 0);

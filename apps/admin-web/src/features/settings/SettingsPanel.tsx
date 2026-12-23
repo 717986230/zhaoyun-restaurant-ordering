@@ -288,6 +288,31 @@ function VatRates({ products, onSet }: { products: Product[]; onSet: (category: 
   })}</ul>;
 }
 
+/**
+ * 出单顺序: per category, whether its dishes print first or last on a kitchen
+ * ticket. A category left on "normal" prints between the two, in the order ordered.
+ */
+function PrintCourses({ products, courses, onSave }: { products: Product[]; courses: Record<string, number>; onSave: (courses: Record<string, number>) => void }) {
+  const { t } = useI18n();
+  const categories = [...new Set(products.filter((product) => !product.bundleItems?.length).map((product) => product.category))];
+  const set = (category: string, course: number | null) => {
+    const { [category]: _old, ...rest } = courses;
+    onSave(course === null ? rest : { ...rest, [category]: course });
+  };
+  return <>
+    <p className="settings-hint">{t("printCoursesHint")}</p>
+    <ul className="vat-rates">{categories.map((category) => {
+      const current = courses[category] ?? null;
+      return <li key={category} data-category={category}>
+        <div className="vat-rates-head"><strong>{category}</strong></div>
+        <div className="vat-rates-actions wrap" role="group" aria-label={category}>
+          {[1, 2, 3, 4, null].map((course) => <button key={course ?? "none"} type="button" className={current === course ? "on" : ""} aria-pressed={current === course} onClick={() => current !== course && set(category, course)}>{course === null ? t("printCourseNone") : t("printCourseN", { n: course })}</button>)}
+        </div>
+      </li>;
+    })}</ul>
+  </>;
+}
+
 /** The promotions page's dishes, in the order a guest sees them. */
 function FeaturedList({ ids, products, onChange, empty = "featuredEmpty" }: { ids: string[]; products: Product[]; onChange: (ids: string[]) => void; empty?: CopyKey }) {
   const { t, language } = useI18n();
@@ -629,6 +654,9 @@ export function SettingsPanel(props: Props) {
       </Section>
       <Section id="vat" title={t("sectionVat")} wide summary={VAT_RATES.map((rate) => `${rate}% × ${props.products.filter((product) => !product.bundleItems?.length && product.vatPercent === rate).length}`).join(" · ")}>
         <VatRates products={props.products} onSet={props.onSetCategoryVat} />
+      </Section>
+      <Section id="printCourses" title={t("sectionPrintCourses")} wide summary={Object.entries(settings.printCourses ?? {}).length ? t("printCoursesSummary", { count: Object.keys(settings.printCourses ?? {}).length }) : t("foldOff")}>
+        <PrintCourses products={props.products} courses={settings.printCourses ?? {}} onSave={(printCourses) => void props.onSaveSettings({ printCourses }, "printCoursesSaved")} />
       </Section>
     </div>}
 

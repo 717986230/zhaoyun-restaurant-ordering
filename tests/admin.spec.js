@@ -1715,3 +1715,29 @@ test("a failing members overview is asked for once, not again and again", async 
   await page.waitForTimeout(2500);
   expect(staff).toBeLessThanOrEqual(3);
 });
+
+test("出单顺序: a category is given a course on the kitchen ticket and it is saved; none takes it away", async ({ page }) => {
+  appSettings.printCourses = {};
+  if (process.env.WIDTH) await page.setViewportSize({ width: Number(process.env.WIDTH), height: 800 });
+  const saves = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/admin/settings") && request.method() === "PUT") saves.push(request.postDataJSON());
+  });
+  await page.reload();
+  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  const card = page.locator(".settings-card", { has: page.getByRole("heading", { name: "出单顺序", exact: true }) });
+  const main = card.locator(`li[data-category="${mainCategory}"]`);
+  await main.getByRole("button", { name: "第2道" }).click();
+  await expect.poll(() => saves.at(-1)).toEqual({ printCourses: { [mainCategory]: 2 } });
+  await expect(main.getByRole("button", { name: "第2道" })).toHaveAttribute("aria-pressed", "true");
+  await main.getByRole("button", { name: "不设" }).click();
+  await expect.poll(() => saves.at(-1)).toEqual({ printCourses: {} });
+  if (process.env.SHOTS) {
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: `${process.env.SHOTS}/zh-${page.viewportSize().width}.png` });
+    await page.locator(".admin-languages button").nth(2).click({ force: true });
+    const deCard = page.locator(".settings-card", { has: page.getByRole("heading", { name: "Bon-Reihenfolge", exact: true }) });
+    await deCard.scrollIntoViewIfNeeded();
+    await deCard.screenshot({ path: `${process.env.SHOTS}/de-${page.viewportSize().width}.png` });
+  }
+});
