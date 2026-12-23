@@ -528,7 +528,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-receipt-actions { display: flex; gap: 6px; }
 .pos-voids { color: var(--p-warn); }
 .pos-receipts li { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--p-line); }
-.pos-receipts li > span { display: grid; min-width: 0; color: var(--p-muted); font-size: 14px; }
+.pos-receipts li > span:not(.pos-receipt-actions) { display: grid; min-width: 0; color: var(--p-muted); font-size: 14px; }
 .pos-receipts em { color: var(--p-warn); font-style: normal; }
 .pos-receipts li.cancelled strong { text-decoration: line-through; color: var(--p-muted); }
 .pos-receipts strong { font-variant-numeric: tabular-nums; }
@@ -644,7 +644,8 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   .pos-head-actions { flex-wrap: wrap; justify-content: flex-end; }
   .pos-table-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pos-receipts li { grid-template-columns: minmax(0, 1fr) auto; }
-  .pos-receipts li > span { grid-column: 1 / -1; grid-row: 2; }
+  .pos-receipts li > span:not(.pos-receipt-actions) { grid-column: 1 / -1; grid-row: 2; }
+  .pos-receipt-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; }
 }
 
 /* Guests ordering from their phones (开台): the table says so, and so does a pickup ordered online. */
