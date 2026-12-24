@@ -75,7 +75,26 @@ function listen(url) {
 const OPEN_ORDERING = { enabled: true, requireOpenTable: false, minIntervalSeconds: 0, maxItems: 200, maxOrderCents: 1_000_000 };
 
 /** `liveBase` is the backend's address as ws://host:port. */
-export function contractChecks(call, assert, { liveBase } = {}) {
+export function contractChecks(rawCall, assert, { liveBase } = {}) {
+  // Every guest order belongs to a signed-in member. A check that only needs *an* order
+  // placed gets one house member, registered on first use; `customerToken: null` stays anonymous.
+  let houseMember = null;
+  const call = async (method, url, options = {}) => {
+    const isGuestOrder = method === "POST" && (url === "/api/orders" || url === "/api/guest/orders");
+    if (!isGuestOrder || "customerToken" in options) {
+      return rawCall(method, url, options.customerToken === null ? { ...options, customerToken: undefined } : options);
+    }
+    if (!houseMember) {
+      const was = (await rawCall("GET", "/api/admin/settings", { admin: true })).json.customerAccounts;
+      if (!was) await rawCall("PUT", "/api/admin/settings", { admin: true, body: { customerAccounts: true } });
+      const signup = (await rawCall("GET", "/api/admin/settings", { admin: true })).json.reservations?.signupPoints;
+      await rawCall("PUT", "/api/admin/settings", { admin: true, body: { reservations: { signupPoints: 0 } } });
+      houseMember = (await rawCall("POST", "/api/customer/register", { body: { email: "+43 660 5550100", name: "Haus Gast", password: "house-member-7q" } })).json.token;
+      if (signup !== undefined) await rawCall("PUT", "/api/admin/settings", { admin: true, body: { reservations: { signupPoints: signup } } });
+      if (!was) await rawCall("PUT", "/api/admin/settings", { admin: true, body: { customerAccounts: false } });
+    }
+    return rawCall(method, url, { ...options, customerToken: houseMember });
+  };
   return [
     ["the floor shows tables 1 to 20 to tap before any is set up, and the manager changes how many", async () => {
       const numbers = async () => (await call("GET", "/api/admin/tables/overview", { role: "staff" })).json.tables.map((table) => table.table);
@@ -1786,13 +1805,18 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal(tooDear.status, 400, "62.50 is over the 50.00 an order may cost");
       assert.equal(tooDear.json.code, "ORDER_TOO_LARGE");
       assert.equal((await atTable(ramen, { tableToken: "wrong-token-000" })).status, 403);
+      const nobody = await atTable(ramen, { customerToken: null });
+      assert.equal(nobody.status, 401, "ordering at the table takes a signed-in member");
+      assert.equal(nobody.json.code, "SIGN_IN_REQUIRED");
+      const legacy = await call("POST", "/api/orders", { tableToken, customerToken: null, body: { clientRequestId: "contract-guest-legacy", table: "G1", note: "", items: ramen } });
+      assert.equal(legacy.status, 401, "the older order route asks the same");
 
       const placed = await atTable(ramen);
       assert.equal(placed.status, 201, JSON.stringify(placed.json));
       assert.equal(placed.json.order.channel, "dine-in");
       assert.equal(placed.json.order.table, "G1");
       const ticket = (await call("GET", "/api/admin/print-jobs?status=queued&limit=500", { admin: true })).json.jobs.find((job) => job.orderId === placed.json.order.id);
-      assert.deepEqual(ticket.payload.guest, { channel: "dine-in" }, "the kitchen ticket says the guest ordered it");
+      assert.deepEqual(ticket.payload.guest, { channel: "dine-in", name: "Haus Gast" }, "the kitchen ticket says the guest ordered it");
       const soon = await atTable(ramen);
       assert.equal(soon.status, 429, "one order a minute from a table");
       assert.equal(soon.json.code, "TOO_SOON");
@@ -1852,10 +1876,14 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       const memberId = (await call("GET", "/api/admin/customers?q=till-card@", { admin: true })).json.customers[0].id;
       const pointsOf = async () => (await call("GET", "/api/customer", { customerToken: member.token })).json.customer.points;
       const dish = (await call("POST", "/api/admin/products", { admin: true, body: { names: { zh: "CP", de: "CP", en: "CP" }, sku: "CP-1", kind: "food", category: "CPTEST", price: 20, printStation: "kitchen", published: true, available: true } })).json.product;
+      // The waiter's own order, from a signed-in till: no guest account is in it.
+      const till = (await call("POST", "/api/admin/pos-devices", { admin: true, body: { name: "Tablet CP" } })).json.token;
+      const waiter = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Waiter CP", pin: "6543" } })).json.staff;
+      const asWaiter = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: till, body: { staffId: waiter.id, pin: "6543" } })).json.token };
       const bill = async (table, id) => {
         const token = (await call("POST", "/api/admin/tables", { admin: true, body: { table } })).json.table.token;
         await call("POST", `/api/admin/tables/${table}/ordering`, { ...staff, body: { open: true } });
-        const placed = await call("POST", "/api/orders", { tableToken: token, body: { clientRequestId: id, table, note: "", items: [{ id: dish.id, qty: 1 }] } });
+        const placed = await call("POST", "/api/pos/orders", { ...asWaiter, body: { clientRequestId: id, table, note: "", items: [{ id: dish.id, qty: 1 }] } });
         assert.equal(placed.status, 201, JSON.stringify(placed.json));
         return (await call("GET", `/api/admin/tables/${table}/bill`, staff)).json.bill.items[0];
       };
@@ -2002,8 +2030,8 @@ export function contractChecks(call, assert, { liveBase } = {}) {
       assert.equal((await pickup([{ id: "photo-n1-6", qty: 2, reward: true }])).status, 400, "one reward an order");
       assert.equal((await pickup([{ id: "photo-r1", qty: 1, reward: true }])).status, 400, "not a reward");
       const tableToken = (await call("POST", "/api/admin/tables", { admin: true, body: { table: "G2" } })).json.table.token;
-      const anonymous = await call("POST", "/api/guest/orders", { tableToken, body: { clientRequestId: "contract-points-anon", channel: "dine-in", table: "G2", note: "", items: [{ id: "photo-n1-6", qty: 1, reward: true }] } });
-      assert.equal(anonymous.status, 400, "a reward needs a signed-in guest");
+      const anonymous = await call("POST", "/api/guest/orders", { tableToken, customerToken: null, body: { clientRequestId: "contract-points-anon", channel: "dine-in", table: "G2", note: "", items: [{ id: "photo-n1-6", qty: 1, reward: true }] } });
+      assert.equal(anonymous.status, 401, "a reward needs a signed-in guest");
       const rewarded = await pickup([{ id: "photo-n1-6", qty: 1, reward: true }]);
       assert.equal(rewarded.status, 201, JSON.stringify(rewarded.json));
       assert.equal(rewarded.json.order.total, 0);

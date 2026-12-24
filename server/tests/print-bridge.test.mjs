@@ -8,7 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import iconv from "iconv-lite";
-import { buildServer } from "../index.mjs";
+import { buildServer as buildRaw } from "../index.mjs";
+import { withHouseMember } from "./house-member.mjs";
+
+const buildServer = async (options) => withHouseMember(await buildRaw(options), options.adminToken);
 import { apiSource, bridgeSettings, createBridge, createLanTransport, discoverPrinters, printersFor, readPrinterStatus, run, STATUS_QUERY } from "../print-agent.mjs";
 import { displayWidth, renderTickets, wrap } from "../tickets.mjs";
 
@@ -89,7 +92,14 @@ test("each station's ticket reaches its own printer, in that printer's language,
   const catalog = (await (await fetch(`${base}/api/catalog`)).json()).products;
   const ramen = catalog.find((product) => product.printStation === "kitchen" && !product.bundleItems?.length);
   const drink = catalog.find((product) => product.printStation === "bar" && product.names.de !== product.names.en);
-  const ordered = await admin("POST", "/api/orders", { clientRequestId: "bridge-order-1", table: "12", note: "", items: [{ id: ramen.id, qty: 2 }, { id: drink.id, qty: 1 }] });
+  const till = (await admin("POST", "/api/admin/pos-devices", { name: "Tablet" })).json.token;
+  const waiter = (await admin("POST", "/api/admin/staff", { name: "Waiter", pin: "6543" })).json.staff;
+  const signedIn = await (await fetch(`${base}/api/pos/sign-in`, { method: "POST", headers: { "x-device-token": till, "content-type": "application/json" }, body: JSON.stringify({ staffId: waiter.id, pin: "6543" }) })).json();
+  const posOrder = async (body) => {
+    const response = await fetch(`${base}/api/pos/orders`, { method: "POST", headers: { "x-admin-token": signedIn.token, "x-device-token": till, "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, json: await response.json().catch(() => ({})) };
+  };
+  const ordered = await posOrder({ clientRequestId: "bridge-order-1", table: "12", note: "", items: [{ id: ramen.id, qty: 2 }, { id: drink.id, qty: 1 }] });
   assert.equal(ordered.status, 201, JSON.stringify(ordered.json));
 
   assert.ok(await until(() => kitchen.received.length === 1 && bar.received.length === 1), "both stations print, woken by the order");
@@ -110,7 +120,7 @@ test("each station's ticket reaches its own printer, in that printer's language,
 
   // The bar printer is gone: its ticket goes to the backup, marked as standing in.
   await bar.close();
-  await admin("POST", "/api/orders", { clientRequestId: "bridge-order-2", table: "12", note: "", items: [{ id: drink.id, qty: 3 }] });
+  await posOrder({ clientRequestId: "bridge-order-2", table: "12", note: "", items: [{ id: drink.id, qty: 3 }] });
   assert.ok(await until(() => spare.received.length === 1, 10_000), "the backup prints");
   assert.match(text(spare.received[0]), /ERSATZ FÜR Bar/);
   assert.match(text(spare.received[0]), new RegExp(`3 x ${drink.names.de}`));

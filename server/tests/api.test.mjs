@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildServer as build } from "../index.mjs";
+import { withHouseMember } from "./house-member.mjs";
 import { renderReceipt } from "../print-agent.mjs";
 
 /**
@@ -22,6 +23,7 @@ async function buildServer(options) {
       payload: { guestOrdering: { enabled: true, requireOpenTable: false, minIntervalSeconds: 0, maxItems: 200, maxOrderCents: 1_000_000 } }
     });
     assert.equal(saved.statusCode, 200);
+    withHouseMember(app, options.adminToken);
   }
   return app;
 }
