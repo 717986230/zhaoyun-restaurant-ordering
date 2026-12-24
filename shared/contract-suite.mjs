@@ -1881,7 +1881,7 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       const waiter = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Waiter CP", pin: "6543" } })).json.staff;
       const asWaiter = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: till, body: { staffId: waiter.id, pin: "6543" } })).json.token };
       const bill = async (table, id) => {
-        const token = (await call("POST", "/api/admin/tables", { admin: true, body: { table } })).json.table.token;
+        await call("POST", "/api/admin/tables", { admin: true, body: { table } });
         await call("POST", `/api/admin/tables/${table}/ordering`, { ...staff, body: { open: true } });
         const placed = await call("POST", "/api/pos/orders", { ...asWaiter, body: { clientRequestId: id, table, note: "", items: [{ id: dish.id, qty: 1 }] } });
         assert.equal(placed.status, 201, JSON.stringify(placed.json));
