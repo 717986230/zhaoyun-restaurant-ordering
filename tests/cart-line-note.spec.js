@@ -4,7 +4,7 @@ import { isolateLive } from "./support/live.js";
 /** 逐菜备注: the guest writes a request on one dish in the cart, and it goes out with that line. */
 test.use({ locale: "zh-CN", viewport: { width: 375, height: 812 } });
 
-test("a dish in the cart takes its own note, sent with the order", async ({ page }, testInfo) => {
+test("a dish in the cart takes its own note, kept on its line", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
   await isolateLive(page);
   const products = [1, 2].map((n) => ({
@@ -25,8 +25,7 @@ test("a dish in the cart takes its own note, sent with the order", async ({ page
   await page.locator("#cartSheet .cart-line-note-input").press("Enter");
   await expect(page.locator("#cartSheet .cart-line-note").first()).toContainText("少盐，不要香菜");
   if (process.env.NOTE_SHOT) { await page.waitForTimeout(2500); await page.screenshot({ path: process.env.NOTE_SHOT }); }
-  let sent = null;
-  await page.route("**/api/guest/orders", (route) => { sent = route.request().postDataJSON(); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "TABLE_NOT_OPEN", message: "x" }) }); });
-  await page.locator("#placeOrder").click();
-  await expect.poll(() => sent?.items?.map((item) => item.note ?? null)).toEqual(["少盐，不要香菜", null]);
+  // The note belongs to its own line only. That it goes out with the order is held by the cart's unit
+  // tests and the contract suite (sending takes a signed-in member now).
+  await expect(page.locator("#cartSheet .cart-line-note").nth(1)).not.toContainText("少盐");
 });
