@@ -7289,3 +7289,16 @@ button.report-tile-link:hover {
     justify-self: end;
   }
 }
+
+.print-target-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.print-target-set select {
+  min-width: 0;
+  max-width: 100%;
+}
