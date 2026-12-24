@@ -305,7 +305,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-line-note { color: var(--p-accent); }
 .pos-line-notebtn { width: 44px; min-height: 44px; padding: 0; font-size: 18px; border-color: var(--p-accent); color: var(--p-accent); background: transparent; }
 .pos-line-notebtn[aria-pressed="true"] { background: var(--p-accent-wash); }
-.pos-line-noteedit { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.pos-line-noteedit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
 .pos-line-noteedit .pos-line-noteinput { margin-top: 0; flex: 1; }
 .pos-sheet-close { display: none; }
 /* 等叫/叫起: a held line's toggle, badge and the 叫起 button on a sent line. */
@@ -1483,3 +1483,8 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   .pos-line-main { grid-template-columns: 1fr; gap: 6px; }
   .pos-line-main > .pos-stepper { justify-self: end; }
 }
+
+/* 备注常用语: one-tap phrases under the per-dish note field. */
+.pos-note-phrases { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.pos-note-phrases button { min-height: 40px; padding: 0 12px; font-size: 14px; }
+.pos-note-phrases button.on { border-color: var(--p-accent); color: var(--p-accent); background: var(--p-accent-wash); }
