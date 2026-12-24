@@ -95,10 +95,8 @@ const ROLE_KEYS: Record<StaffRole, CopyKey> = { manager: "roleManager", staff: "
 
 /**
  * The tabs, grouped by the job they belong to: the floor, the menu, the
- * business, the guests. The strip wraps instead of scrolling sideways, so
- * every section is on screen at once — the old single row hid the later tabs
- * behind a scrollbar nobody could see, which is how the tables page went
- * missing on a tablet. The order inside a group follows tabsFor; a role that
+ * business, the guests. Each group has its own colour in the menu (admin.css,
+ * Navigation). The order inside a group follows tabsFor; a role that
  * does not get a tab does not get its group either.
  */
 const TAB_GROUPS: Array<{ label: CopyKey; tabs: AdminTab[] }> = [
@@ -107,6 +105,29 @@ const TAB_GROUPS: Array<{ label: CopyKey; tabs: AdminTab[] }> = [
   { label: "navGroupBusiness", tabs: ["reports", "orders", "promos", "system"] },
   { label: "navGroupGuests", tabs: ["links"] }
 ];
+
+/**
+ * The four modules a phone keeps one tap away at the bottom of the screen:
+ * the overview, the floor, the bookings and the bills — what a service
+ * touches all day. Everything else sits behind 「更多」. A role with five tabs
+ * or fewer gets them all in the bar and no 「更多」.
+ */
+const PRIMARY_TABS: AdminTab[] = ["today", "tables", "reservations", "orders"];
+const groupOf = (tab: AdminTab): CopyKey | undefined => TAB_GROUPS.find((group) => group.tabs.includes(tab))?.label;
+const COMPACT_QUERY = "(max-width: 899px)";
+
+/** True on a phone or a narrow tablet, where the menu is a bottom bar. */
+function useCompactNav(): boolean {
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia(COMPACT_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(COMPACT_QUERY);
+    const sync = () => setCompact(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  return compact;
+}
 
 /**
  * The open tab is kept in the URL hash (#members, #reports, …) so a deep link
@@ -689,12 +710,21 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // The module bar scrolls sideways on a phone: keep the open tab in view so a
-  // deep link or a tab further along the strip never lands off screen.
+  // On a short screen the left menu scrolls: keep the open tab in view so a
+  // deep link never lands on one that is off screen.
   const activeTabRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [state.tab]);
+  const compactNav = useCompactNav();
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMoreOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
+  useEffect(() => { if (!compactNav) setMoreOpen(false); }, [compactNav]);
 
   const languagePicker = <div className="admin-languages" role="group" aria-label={t("language")}>{ADMIN_LANGUAGES.map((option) => <button
     key={option}
@@ -740,21 +770,53 @@ export function App() {
         {state.role && <button className="head-action" onClick={() => void signOut()} aria-label={t("signOut")} title={t("signOut")}><SignOutIcon /><em>{t("signOut")}</em></button>}
       </div>
     </header>
-    <nav className="admin-tabs" aria-label={t("modules")}>
-      {TAB_GROUPS.map((group) => {
-        const visibleTabs = group.tabs.filter((tab) => tabs.includes(tab));
-        if (!visibleTabs.length) return null;
-        return <div className="admin-tab-group" key={group.label} title={t(group.label)} data-group={group.label}>
-          {visibleTabs.map((tab) => <button
+    <nav className={`admin-tabs${compactNav ? " compact" : ""}`} aria-label={t("modules")}>
+      {compactNav && tabs.length > 5
+        ? <>
+          {PRIMARY_TABS.filter((tab) => tabs.includes(tab)).map((tab) => <button
             key={tab}
-            ref={state.tab === tab ? activeTabRef : undefined}
+            data-group={groupOf(tab)}
             className={state.tab === tab ? "active" : ""}
             aria-current={state.tab === tab ? "page" : undefined}
-            onClick={() => setTab(tab)}
+            onClick={() => { setMoreOpen(false); setTab(tab); }}
           >{t(TAB_KEYS[tab])}</button>)}
-        </div>;
-      })}
+          <button
+            className={`nav-more${moreOpen || !PRIMARY_TABS.includes(state.tab) ? " active" : ""}`}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+          >{t("navMore")}</button>
+        </>
+        : TAB_GROUPS.map((group) => {
+          const visibleTabs = group.tabs.filter((tab) => tabs.includes(tab));
+          if (!visibleTabs.length) return null;
+          return <div className="admin-tab-group" key={group.label} title={t(group.label)} data-group={group.label}>
+            {visibleTabs.map((tab) => <button
+              key={tab}
+              ref={state.tab === tab ? activeTabRef : undefined}
+              className={state.tab === tab ? "active" : ""}
+              aria-current={state.tab === tab ? "page" : undefined}
+              onClick={() => setTab(tab)}
+            >{t(TAB_KEYS[tab])}</button>)}
+          </div>;
+        })}
     </nav>
+    {compactNav && moreOpen && <>
+      <div className="nav-more-scrim" onClick={() => setMoreOpen(false)} />
+      <div className="nav-more-sheet" role="dialog" aria-label={t("navMore")}>
+        {TAB_GROUPS.map((group) => {
+          const rest = group.tabs.filter((tab) => tabs.includes(tab) && !PRIMARY_TABS.includes(tab));
+          if (!rest.length) return null;
+          return <div className="nav-more-group" key={group.label} data-group={group.label}>
+            {rest.map((tab) => <button
+              key={tab}
+              className={state.tab === tab ? "active" : ""}
+              aria-current={state.tab === tab ? "page" : undefined}
+              onClick={() => { setMoreOpen(false); setTab(tab); }}
+            >{t(TAB_KEYS[tab])}</button>)}
+          </div>;
+        })}
+      </div>
+    </>}
     {!state.connected && state.connectionError && <p className="admin-banner" role="alert">{t("offline")} · {state.connectionError}</p>}
     {updateReady && <button type="button" className="admin-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
     </div>
