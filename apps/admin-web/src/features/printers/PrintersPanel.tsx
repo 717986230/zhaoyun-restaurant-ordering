@@ -111,8 +111,18 @@ export function PrintersPanel(props: Props) {
   }
 
   const bridgeFile = new URL("print-bridge.mjs", window.location.href).href;
-  const apiBase = props.apiBase || window.location.origin;
-  const command = pairing ? `node print-bridge.mjs --url=${apiBase} --token=${pairing}` : "";
+  const rawBase = props.apiBase || window.location.origin;
+  const safeBase = (() => {
+    try {
+      const parsed = new URL(rawBase);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return window.location.origin;
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`.replace(/[&|<>^%!"'\r\n\s]/g, "");
+    } catch {
+      return window.location.origin;
+    }
+  })();
+  const safeToken = pairing ? pairing.replace(/[^A-Za-z0-9._-]/g, "") : "";
+  const command = safeToken ? `node print-bridge.mjs --url=${safeBase} --token=${safeToken}` : "";
   async function copy() {
     let ok = false;
     try {
