@@ -7302,3 +7302,47 @@ button.report-tile-link:hover {
   min-width: 0;
   max-width: 100%;
 }
+
+/* What a category's change will touch, exceptions named, before it is saved. */
+.print-target-review {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  min-width: 0;
+}
+
+.print-target-review p {
+  margin: 0;
+}
+
+.print-target-review fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--r-xs);
+}
+
+.print-target-review legend {
+  color: var(--a-ink-2);
+  font-size: 13px;
+}
+
+.print-target-review label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.print-target-review small {
+  color: var(--a-ink-2);
+}
+
+.print-target-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

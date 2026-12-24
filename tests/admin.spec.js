@@ -291,6 +291,10 @@ test("a combo is built by packaging existing dishes into a new entry", async ({ 
 
   await page.locator('select[name="category"]').selectOption("__new__");
   await page.locator('input[name="category"]').fill("SET");
+  // The menu prints in two places and SET is new, so where it prints is asked.
+  const printsAt = page.locator('select[name="printTarget"]');
+  await expect(printsAt).toHaveValue("");
+  await printsAt.selectOption("station:kitchen");
   await page.locator('input[name="nameZh"]').fill("双人套餐");
   await page.locator('input[name="price"]').fill("39.90");
 
@@ -317,6 +321,7 @@ test("a combo is built by packaging existing dishes into a new entry", async ({ 
     { productId: "80", quantity: 1 },
     { productId: "81", quantity: 2 }
   ]);
+  expect(posted.printStation).toBe("kitchen");
 });
 
 test("admin controls remain usable in the responsive matrix", async ({ page }) => {

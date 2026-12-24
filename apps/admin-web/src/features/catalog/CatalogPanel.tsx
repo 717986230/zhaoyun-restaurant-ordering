@@ -7,6 +7,7 @@ import type { BundleItem, ModifierGroup, PrinterProfile, Product, ProductMedia, 
 import { matchesTextOrPinyin } from "@zhaoyun/domain";
 import type { NavLabels } from "@zhaoyun/contracts";
 import { categoryName, categoryNames, resolveCategory } from "./categoryName";
+import { newDishTarget } from "./printTarget";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import type { ProductFilter } from "../../app/types";
 import { formatMoney, useI18n } from "../../app/i18n";
@@ -128,7 +129,7 @@ function readBundleItems(form: FormData): BundleItem[] {
  * possible, typed once under "+ New category"; the server normalises its
  * name, so "ramen" and "RAMEN" do not become two tabs.
  */
-function CategoryField({ products, current, navLabels }: { products: Product[]; current: string | null; navLabels?: NavLabels | undefined }) {
+function CategoryField({ products, current, navLabels, onPick }: { products: Product[]; current: string | null; navLabels?: NavLabels | undefined; onPick: (category: string) => void }) {
   const { t, language } = useI18n();
   const NEW = "__new__";
   // The categories as the menu shows them: first appearance wins, so the list
@@ -145,7 +146,7 @@ function CategoryField({ products, current, navLabels }: { products: Product[]; 
     const key = typed.trim().replace(/\s+/g, " ").toUpperCase();
     const match = resolveCategory(typed, categories, navLabels);
     return <label><span>{t("fieldCategory")}</span>
-      <input name="category" required autoFocus placeholder="RAMEN" value={typed} onChange={(event) => setTyped(event.target.value.toUpperCase())} />
+      <input name="category" required autoFocus placeholder="RAMEN" value={typed} onChange={(event) => { setTyped(event.target.value.toUpperCase()); onPick(event.target.value.toUpperCase()); }} />
       {match.kind === "existing" && (
         <small className="settings-hint">
           {t("categoryMergeHint", { category: categoryName(match.code, language, navLabels) })}
@@ -157,16 +158,43 @@ function CategoryField({ products, current, navLabels }: { products: Product[]; 
       {key === "ALLE" && (
         <small className="settings-hint">{t("categoryAlleHint")}</small>
       )}
-      <button type="button" className="ghost-action" onClick={() => setChoice(current ?? "")}>{t("categoryChoose")}</button>
+      <button type="button" className="ghost-action" onClick={() => { setChoice(current ?? ""); onPick(current ?? ""); }}>{t("categoryChoose")}</button>
     </label>;
   }
   return <label><span>{t("fieldCategory")}</span>
-    <select name="category" required value={choice} onChange={(event) => setChoice(event.target.value)}>
+    <select name="category" required value={choice} onChange={(event) => { setChoice(event.target.value); onPick(event.target.value === NEW ? typed : event.target.value); }}>
       <option value="" disabled>{t("categoryChoose")}</option>
       {categories.map((category) => <option key={category} value={category}>{categoryName(category, language, navLabels)}</option>)}
       <option value={NEW}>{t("categoryNew")}</option>
     </select>
   </label>;
+}
+
+/**
+ * The dish's category and, for a new dish, where it prints. A new dish follows
+ * its category (printTarget.ts) and says so in view, not under "advanced": a
+ * drink left at the kitchen is a ticket the bar never sees. Where the category
+ * gives no answer the choice is required. A saved dish keeps its own setting,
+ * whatever category it moves to.
+ */
+function CategoryAndPrint({ products, printers, product, navLabels, children }: { products: Product[]; printers: PrinterProfile[]; product: Product | null; navLabels?: NavLabels | undefined; children: ReactNode }) {
+  const { t } = useI18n();
+  const [category, setCategory] = useState(product?.category ?? "");
+  const [picked, setPicked] = useState("");
+  const match = resolveCategory(category, [...new Set(products.map((row) => row.category).filter(Boolean))], navLabels);
+  const usual = category.trim() ? newDishTarget(match.kind === "existing" ? match.code : category.trim(), products, printers) : null;
+  const stations: Record<string, string> = { kitchen: t("stationKitchen"), bar: t("stationBar"), sushi: t("stationSushi"), front: t("stationFront") };
+  const nameOf = (target: string) => target.startsWith("printer:") ? printers.find((printer) => printer.id === target.slice("printer:".length))?.name ?? target : stations[target.slice("station:".length)] ?? target;
+  return <>
+    <CategoryField products={products} current={product?.category ?? null} navLabels={navLabels} onPick={setCategory} />
+    {!product && category.trim() && <label><span>{t("fieldPrintTarget")}</span>
+      <select name="printTarget" required value={picked || usual || ""} onChange={(event) => setPicked(event.target.value === usual ? "" : event.target.value)}>
+        {!usual && <option value="" disabled>{t("printTargetsPick")}</option>}
+        {children}
+      </select>
+      {!picked && <small className="settings-hint">{usual ? t("printTargetFollows", { target: nameOf(usual) }) : t("printTargetAsk")}</small>}
+    </label>}
+  </>;
 }
 
 /** A dish's picture at list size; a set shows up to four of its dishes. */
@@ -597,6 +625,10 @@ export function CatalogPanel(props: Props) {
     ["kitchen", t("stationKitchen")], ["bar", t("stationBar")], ["sushi", t("stationSushi")], ["front", t("stationFront")]
   ];
   const stationLabel = new Map(stationOptions);
+  const printTargetOptions = <>
+    <optgroup label={t("printTargetByStation")}>{stationOptions.map(([value, label]) => <option key={value} value={`station:${value}`}>{label}</option>)}</optgroup>
+    {props.printers.length > 0 && <optgroup label={t("printTargetPrinter")}>{props.printers.map((printer) => <option key={printer.id} value={`printer:${printer.id}`}>{printer.name} · {stationLabel.get(printer.role) ?? printer.role}{printer.enabled ? "" : ` (${t("printerDisabledHint")})`}</option>)}</optgroup>}
+  </>;
 
   function open(product: Product | null) {
     props.onEdit(product);
@@ -755,7 +787,7 @@ export function CatalogPanel(props: Props) {
           {[["10", t("vatFood")], ["13", "13%"], ["20", t("vatDrink")]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
       </div>
-      <CategoryField products={props.products} current={product?.category ?? null} navLabels={props.navLabels} />
+      <CategoryAndPrint products={props.products} printers={props.printers} product={product} navLabels={props.navLabels}>{printTargetOptions}</CategoryAndPrint>
       
       <label><span>{t("fieldDescription")}</span><textarea name="description" rows={3} defaultValue={product?.description ?? ""} /></label>
       <fieldset className="allergen-picker"><legend>{t("fieldAllergens")}</legend>{ALLERGENS.map((allergen) => <label key={allergen.code}><input type="checkbox" name="allergens" value={allergen.code} defaultChecked={product?.allergens.includes(allergen.code) ?? false} /><span><b>{allergen.code}</b> {language === "zh" ? allergen.zh : allergen.de}</span></label>)}</fieldset>
@@ -778,10 +810,9 @@ export function CatalogPanel(props: Props) {
         </fieldset>
         <div className="field-grid three">
           <label><span>{t("fieldSku")}</span><input name="sku" defaultValue={product?.sku ?? ""} placeholder={t("fieldSkuHint")} /></label>
-          <label><span>{t("fieldPrintTarget")}</span><select name="printTarget" defaultValue={printTargetValue(product, props.printers)}>
-            <optgroup label={t("printTargetByStation")}>{stationOptions.map(([value, label]) => <option key={value} value={`station:${value}`}>{label}</option>)}</optgroup>
-            {props.printers.length > 0 && <optgroup label={t("printTargetPrinter")}>{props.printers.map((printer) => <option key={printer.id} value={`printer:${printer.id}`}>{printer.name} · {stationLabel.get(printer.role) ?? printer.role}{printer.enabled ? "" : ` (${t("printerDisabledHint")})`}</option>)}</optgroup>}
-          </select></label>
+          {product && <label><span>{t("fieldPrintTarget")}</span><select name="printTarget" defaultValue={printTargetValue(product, props.printers)}>
+            {printTargetOptions}
+          </select></label>}
         </div>
       </details>
       {product && <button type="button" className="danger-action" onClick={() => { void askConfirm({ message: t("confirmDelete"), danger: true }).then((yes) => { if (yes) void props.onDelete(product.id).then((ok) => { if (ok !== false) setEditorOpen(false); }); }); }}>{t("deleteProduct")}</button>}
