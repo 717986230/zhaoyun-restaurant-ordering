@@ -1501,3 +1501,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-note-phrases { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
 .pos-note-phrases button { min-height: 40px; padding: 0 12px; font-size: 14px; }
 .pos-note-phrases button.on { border-color: var(--p-accent); color: var(--p-accent); background: var(--p-accent-wash); }
+
+/* 改配料: the cart line's name is a button that reopens its options. */
+.pos-line-name { display: grid; justify-items: start; min-height: 44px; padding: 0; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; }
+.pos-line-name small.pos-line-edit { color: var(--p-accent); }
