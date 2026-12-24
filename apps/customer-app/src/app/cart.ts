@@ -64,11 +64,12 @@ export function summarize(cart: Cart, products: readonly Product[], rewardPoints
 }
 
 /** The cart as the order command's items. */
-export function orderItems(cart: Cart): Array<{ id: string; qty: number; modifiers: Array<{ id: string }>; reward?: boolean }> {
+export function orderItems(cart: Cart): Array<{ id: string; qty: number; modifiers: Array<{ id: string }>; reward?: boolean; note?: string }> {
   return Object.values(cart).map((entry) => ({
     id: entry.productId,
     qty: entry.quantity,
     modifiers: entry.modifiers.map((modifier) => ({ id: modifier.id })),
-    ...(entry.reward ? { reward: true } : {})
+    ...(entry.reward ? { reward: true } : {}),
+    ...(entry.note?.trim() ? { note: entry.note.trim() } : {})
   }));
 }
