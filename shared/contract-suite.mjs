@@ -1811,12 +1811,13 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       const legacy = await call("POST", "/api/orders", { tableToken, customerToken: null, body: { clientRequestId: "contract-guest-legacy", table: "G1", note: "", items: ramen } });
       assert.equal(legacy.status, 401, "the older order route asks the same");
 
-      const placed = await atTable(ramen);
+      const placed = await atTable([{ id: "photo-r1", qty: 1, note: "少盐" }]);
       assert.equal(placed.status, 201, JSON.stringify(placed.json));
       assert.equal(placed.json.order.channel, "dine-in");
       assert.equal(placed.json.order.table, "G1");
       const ticket = (await call("GET", "/api/admin/print-jobs?status=queued&limit=500", { admin: true })).json.jobs.find((job) => job.orderId === placed.json.order.id);
       assert.deepEqual(ticket.payload.guest, { channel: "dine-in", name: "Haus Gast" }, "the kitchen ticket says the guest ordered it");
+      assert.equal(ticket.payload.items[0].note, "少盐", "a guest's per-dish note reaches the kitchen ticket");
       const soon = await atTable(ramen);
       assert.equal(soon.status, 429, "one order a minute from a table");
       assert.equal(soon.json.code, "TOO_SOON");
