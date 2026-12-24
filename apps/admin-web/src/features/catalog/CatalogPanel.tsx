@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { ALLERGENS } from "../../../../../src/allergens.js";
 import { TAG_COLORS } from "../../../../../src/tag-colors.js";
@@ -239,23 +240,61 @@ function freshId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
 
-/**
- * The dish's 口味/规格 options (辣度、加料、大小份…), edited visually instead of
- * as raw JSON: add groups, name each in three languages, pick single- or
- * multi-select, and add priced options (加价 shown in euros, stored as cents).
- * Kept in sync with a hidden input named "modifiers" so the form's `submit`
- * reads it exactly as the old textarea did; a foldaway JSON box stays as an
- * advanced import path. Remounts (state resets) with the form via its `key`,
- * like BundleFieldset.
- */
-export function ModifierFieldset({ product }: { product: Product | null }) {
-  const { t } = useI18n();
-  const [groups, setGroups] = useState<ModifierGroup[]>(() =>
-    (product?.modifiers ?? []).map((group) => ({ ...group, names: { ...group.names }, options: group.options.map((option) => ({ ...option, names: { ...option.names } })) })));
-  const [jsonDraft, setJsonDraft] = useState("");
-  const [jsonError, setJsonError] = useState("");
+/** 共用选项: a group whose id starts with this is one the whole menu shares (辣度, 去除配料…). */
+export const SHARED_GROUP_PREFIX = "shared-";
+export const isSharedGroup = (group: ModifierGroup) => group.id.startsWith(SHARED_GROUP_PREFIX);
 
-  const addGroup = () => setGroups((current) => [...current, { id: freshId("grp"), names: { zh: "", de: "", en: "" }, selection: "single", options: [] }]);
+function cloneGroups(groups: ModifierGroup[]): ModifierGroup[] {
+  return groups.map((group) => ({ ...group, names: { ...group.names }, options: group.options.map((option) => ({ ...option, names: { ...option.names } })) }));
+}
+
+/** The shared groups the menu has: each shared id once, as its first dish has it. */
+export function sharedLibrary(products: Product[]): ModifierGroup[] {
+  const seen = new Map<string, ModifierGroup>();
+  for (const product of products) for (const group of product.modifiers ?? []) if (isSharedGroup(group) && !seen.has(group.id)) seen.set(group.id, group);
+  return cloneGroups([...seen.values()]);
+}
+
+/**
+ * The dish's groups after the shared ones in `library` are applied to it: every
+ * shared group it uses (`use`) takes the library's current text, in the place
+ * it already had or at the end; a dish-own group of the same name is replaced
+ * by it, so a dish never shows 辣度 twice; shared groups it does not use go.
+ */
+export function applyShared(own: ModifierGroup[], library: ModifierGroup[], use: (id: string) => boolean): ModifierGroup[] {
+  const next: ModifierGroup[] = [];
+  const placed = new Set<string>();
+  const wanted = library.filter((group) => use(group.id));
+  const nameOf = (group: ModifierGroup) => group.names.zh.trim();
+  for (const group of own) {
+    if (isSharedGroup(group)) {
+      const fresh = wanted.find((entry) => entry.id === group.id);
+      if (fresh) { next.push(fresh); placed.add(fresh.id); }
+      continue;
+    }
+    const twin = wanted.find((entry) => !placed.has(entry.id) && nameOf(entry) && nameOf(entry) === nameOf(group));
+    if (twin) { next.push(twin); placed.add(twin.id); } else next.push(group);
+  }
+  for (const group of wanted) if (!placed.has(group.id)) next.push(group);
+  return next;
+}
+
+/**
+ * The visual editor for a list of option groups: name each in three languages,
+ * single- or multi-select, priced options (加价 in euros, stored as cents).
+ * `visible` hides groups this list is not for (a dish edits only its own).
+ */
+function GroupListEditor({ groups, setGroups, visible, idPrefix = "grp", emptyText, renderExtra }: {
+  groups: ModifierGroup[];
+  setGroups: (update: (current: ModifierGroup[]) => ModifierGroup[]) => void;
+  visible?: (group: ModifierGroup) => boolean;
+  idPrefix?: string;
+  emptyText?: string;
+  renderExtra?: (group: ModifierGroup) => ReactNode;
+}) {
+  const { t } = useI18n();
+  const visibleGroups = visible ? groups.filter(visible) : groups;
+  const addGroup = () => setGroups((current) => [...current, { id: freshId(idPrefix), names: { zh: "", de: "", en: "" }, selection: "single", options: [] }]);
   const removeGroup = (id: string) => setGroups((current) => current.filter((group) => group.id !== id));
   const setSelection = (id: string, selection: ModifierGroup["selection"]) => setGroups((current) => current.map((group) => {
     if (group.id !== id) return group;
@@ -271,20 +310,9 @@ export function ModifierFieldset({ product }: { product: Product | null }) {
   const setOptionName = (groupId: string, optionId: string, lang: "zh" | "de" | "en", value: string) => setGroups((current) => current.map((group) => group.id === groupId ? { ...group, options: group.options.map((option) => option.id === optionId ? { ...option, names: { ...option.names, [lang]: value } } : option) } : group));
   const setOptionPrice = (groupId: string, optionId: string, euros: string) => setGroups((current) => current.map((group) => group.id === groupId ? { ...group, options: group.options.map((option) => option.id === optionId ? { ...option, priceCents: Math.max(0, Math.round((Number(euros) || 0) * 100)) } : option) } : group));
 
-  const applyJson = () => {
-    let parsed: unknown;
-    try { parsed = JSON.parse(jsonDraft); } catch { setJsonError(t("modifierJsonInvalid")); return; }
-    if (!Array.isArray(parsed) || !parsed.every(isModifierGroup)) { setJsonError(t("modifiersInvalid")); return; }
-    setJsonError("");
-    setGroups(parsed as ModifierGroup[]);
-  };
-
-  return <fieldset className="modifier-picker">
-    <legend>{t("modifierLegend")}</legend>
-    {/* The single source of truth the form submits, kept as the old textarea's name. */}
-    <input type="hidden" name="modifiers" value={JSON.stringify(groups)} readOnly />
-    {groups.length
-      ? <ul className="modifier-groups">{groups.map((group) => <li key={group.id} className="modifier-group">
+  return <>
+    {visibleGroups.length
+      ? <ul className="modifier-groups">{visibleGroups.map((group) => <li key={group.id} className="modifier-group">
         <div className="modifier-group-head">
           <div className="modifier-names">
             <input value={group.names.zh} onChange={(event) => setGroupName(group.id, "zh", event.target.value)} placeholder={t("modifierGroupNamePlaceholder")} aria-label="中文" />
@@ -313,9 +341,46 @@ export function ModifierFieldset({ product }: { product: Product | null }) {
           </li>)}</ul>
           : <p className="modifier-empty">{t("modifierOptionsNone")}</p>}
         <button type="button" className="ghost-action modifier-add-option" onClick={() => addOption(group.id)}>{t("modifierOptionAdd")}</button>
+      {renderExtra?.(group)}
       </li>)}</ul>
-      : <p className="modifier-empty">{t("modifierNone")}</p>}
+      : <p className="modifier-empty">{emptyText ?? t("modifierNone")}</p>}
     <button type="button" className="ghost-action modifier-add-group" onClick={addGroup}>{t("modifierGroupAdd")}</button>
+  </>;
+}
+
+/**
+ * The dish's 口味/规格 options. The menu-wide ones (辣度, 去除配料…) are ticked
+ * here and edited once under 共用选项; only what is special to this dish is
+ * edited on the dish. Kept in sync with a hidden input named "modifiers" so
+ * the form's `submit` reads it; a foldaway JSON box stays as an advanced
+ * import path. Remounts (state resets) with the form via its `key`.
+ */
+export function ModifierFieldset({ product, library = [] }: { product: Product | null; library?: ModifierGroup[] }) {
+  const { t } = useI18n();
+  const [groups, setGroups] = useState<ModifierGroup[]>(() => cloneGroups(product?.modifiers ?? []));
+  const [jsonDraft, setJsonDraft] = useState("");
+  const [jsonError, setJsonError] = useState("");
+  const usesShared = (id: string) => groups.some((group) => group.id === id);
+  const toggleShared = (id: string, on: boolean) => setGroups((current) => applyShared(current, library, (groupId) => groupId === id ? on : current.some((group) => group.id === groupId)));
+
+  const applyJson = () => {
+    let parsed: unknown;
+    try { parsed = JSON.parse(jsonDraft); } catch { setJsonError(t("modifierJsonInvalid")); return; }
+    if (!Array.isArray(parsed) || !parsed.every(isModifierGroup)) { setJsonError(t("modifiersInvalid")); return; }
+    setJsonError("");
+    setGroups(parsed as ModifierGroup[]);
+  };
+
+  return <fieldset className="modifier-picker">
+    <legend>{t("modifierLegend")}</legend>
+    {/* The single source of truth the form submits, kept as the old textarea's name. */}
+    <input type="hidden" name="modifiers" value={JSON.stringify(groups)} readOnly />
+    {library.length > 0 && <div className="modifier-shared-pick">
+      <b>{t("sharedUseTitle")}</b>
+      {library.map((group) => <label key={group.id}><input type="checkbox" checked={usesShared(group.id)} onChange={(event) => toggleShared(group.id, event.target.checked)} /><span>{group.names.zh || group.names.en || group.names.de} <small>{group.options.map((option) => option.names.zh).filter(Boolean).join(" · ")}</small></span></label>)}
+      <small className="settings-hint">{t("sharedUseHint")}</small>
+    </div>}
+    <GroupListEditor groups={groups} setGroups={setGroups} visible={(group) => !isSharedGroup(group)} />
     <details className="modifier-json" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open) { setJsonDraft(JSON.stringify(groups, null, 2)); setJsonError(""); } }}>
       <summary>{t("modifierJsonToggle")}</summary>
       <textarea rows={8} spellCheck={false} value={jsonDraft} onChange={(event) => setJsonDraft(event.target.value)} />
@@ -323,6 +388,119 @@ export function ModifierFieldset({ product }: { product: Product | null }) {
       <button type="button" className="ghost-action" onClick={applyJson}>{t("modifierJsonApply")}</button>
     </details>
   </fieldset>;
+}
+
+/**
+ * 共用选项: the option groups the whole menu shares, edited once. Saving
+ * rewrites the groups on every dish that uses them (the dish keeps its own
+ * copy, so orders already taken are untouched). A name several dishes each set
+ * up by hand can be folded into one shared group in a click.
+ */
+interface SharedModifiersProps {
+  products: Product[];
+  onSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void>;
+}
+
+export function SharedModifiersPanel(props: SharedModifiersProps) {
+  // The editor starts from what the dishes hold, so it starts over when that
+  // changes: opened before the menu has loaded, it would otherwise stay empty,
+  // and saving an empty list takes the shared groups off every dish.
+  const saved = JSON.stringify(props.products.map((product) => (product.modifiers ?? []).filter(isSharedGroup)).map((groups, index) => groups.length ? [props.products[index]!.id, groups] : null).filter(Boolean));
+  return <SharedModifiersEditor key={saved} {...props} />;
+}
+
+function SharedModifiersEditor({ products, onSave }: SharedModifiersProps) {
+  const { t, language } = useI18n();
+  const [library, setLibrary] = useState<ModifierGroup[]>(() => sharedLibrary(products));
+  const [usage, setUsage] = useState<Record<string, string[]>>(() => {
+    const out: Record<string, string[]> = {};
+    for (const product of products) for (const group of product.modifiers ?? []) if (isSharedGroup(group)) (out[group.id] ??= []).push(product.id);
+    return out;
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const label = (product: Product) => product.names[language] || product.names.zh || product.names.de || product.names.en;
+  const libraryIds = new Set(library.map((group) => group.id));
+
+  /** Same-named groups that dishes each set up by hand: candidates to fold into one. */
+  const duplicates = useMemo(() => {
+    const byName = new Map<string, Array<{ product: Product; group: ModifierGroup }>>();
+    for (const product of products) for (const group of product.modifiers ?? []) {
+      const name = group.names.zh.trim();
+      if (!isSharedGroup(group) && name) byName.set(name, [...(byName.get(name) ?? []), { product, group }]);
+    }
+    return [...byName].filter(([name, list]) => list.length > 1 && !library.some((entry) => entry.names.zh.trim() === name));
+  }, [products, library]);
+
+  const setLibraryGroups = (update: (current: ModifierGroup[]) => ModifierGroup[]) => setLibrary((current) => {
+    const next = update(current);
+    const known = new Set(current.map((group) => group.id));
+    setUsage((used) => {
+      const copy = { ...used };
+      for (const group of next) if (!known.has(group.id)) copy[group.id] ??= [];
+      return copy;
+    });
+    return next;
+  });
+  const toggleDish = (groupId: string, productId: string, on: boolean) => setUsage((used) => ({ ...used, [groupId]: on ? [...new Set([...(used[groupId] ?? []), productId])] : (used[groupId] ?? []).filter((id) => id !== productId) }));
+  /** A group as a guest sees it — names, choice rule, options and prices — ignoring ids. */
+  const signature = (group: ModifierGroup) => JSON.stringify([group.names, group.selection, group.min ?? 0, group.max ?? 0, group.options.map((option) => [option.names, option.priceCents])]);
+  /** The dishes that have the most common version of the group, and the ones that differ from it. */
+  function splitByVersion(list: Array<{ product: Product; group: ModifierGroup }>) {
+    const counts = new Map<string, number>();
+    for (const entry of list) counts.set(signature(entry.group), (counts.get(signature(entry.group)) ?? 0) + 1);
+    const best = [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+    return { same: list.filter((entry) => signature(entry.group) === best), differing: list.filter((entry) => signature(entry.group) !== best) };
+  }
+  /** Only dishes that have the very same group are folded in; the ones that differ keep their own. */
+  function foldIn(list: Array<{ product: Product; group: ModifierGroup }>) {
+    const { same } = splitByVersion(list);
+    const id = freshId(SHARED_GROUP_PREFIX.slice(0, -1));
+    const source = cloneGroups([same[0]!.group])[0]!;
+    setLibrary((current) => [...current, { ...source, id }]);
+    setUsage((used) => ({ ...used, [id]: same.map((entry) => entry.product.id) }));
+  }
+
+  async function save() {
+    // A shared group lives on the dishes that use it, so one used by none cannot be kept.
+    const unused = library.find((group) => !(usage[group.id] ?? []).length);
+    if (unused) { setError(t("sharedUnused", { name: unused.names.zh || unused.names.de || unused.names.en || "—" })); return; }
+    setError("");
+    const updates = products.flatMap((product) => {
+      const own = product.modifiers ?? [];
+      const next = applyShared(own, library, (id) => (usage[id] ?? []).includes(product.id));
+      return JSON.stringify(next) === JSON.stringify(own) ? [] : [{ id: product.id, input: { ...productToInput(product), modifiers: next } }];
+    });
+    if (!updates.length) return;
+    if (!await askConfirm({ message: t("sharedConfirm", { n: updates.length }) })) return;
+    setBusy(true);
+    await onSave(updates);
+    setBusy(false);
+  }
+
+  return <div className="editor-form shared-modifiers">
+    <p className="settings-hint">{t("sharedHint")}</p>
+    {duplicates.map(([name, list]) => <div key={name} className="shared-fold">
+      <span>{t("sharedFoldText", { name, n: list.length })}</span>
+      {(() => {
+        const { differing } = splitByVersion(list);
+        return differing.length ? <small className="settings-hint">{t("sharedFoldDiffer", { n: differing.length, dishes: differing.map((entry) => label(entry.product)).join("、") })}</small> : null;
+      })()}
+      <button type="button" className="ghost-action" onClick={() => foldIn(list)}>{t("sharedFoldAction")}</button>
+    </div>)}
+    <fieldset className="modifier-picker"><legend>{t("sharedLegend")}</legend>
+      <GroupListEditor groups={library} setGroups={setLibraryGroups} idPrefix={SHARED_GROUP_PREFIX.slice(0, -1)} emptyText={t("sharedNone")}
+        renderExtra={(group) => libraryIds.has(group.id) ? <details className="shared-dishes">
+          <summary>{t("sharedUsedBy", { n: (usage[group.id] ?? []).length })}</summary>
+          <div className="shared-dish-tools">
+            <button type="button" className="ghost-action" onClick={() => setUsage((used) => ({ ...used, [group.id]: products.map((product) => product.id) }))}>{t("batchSelectAll")}</button>
+            <button type="button" className="ghost-action" onClick={() => setUsage((used) => ({ ...used, [group.id]: [] }))}>{t("batchClear")}</button>
+          </div>
+          <ul>{products.map((product) => <li key={product.id}><label><input type="checkbox" checked={(usage[group.id] ?? []).includes(product.id)} onChange={(event) => toggleDish(group.id, product.id, event.target.checked)} /><span>{label(product)}</span></label></li>)}</ul>
+        </details> : null} />
+    </fieldset>
+    <div className="editor-actions">{error && <p className="form-error" role="alert">{error}</p>}<button type="button" className="primary-action" disabled={busy} onClick={() => void save()}>{t("sharedSave")}</button></div>
+  </div>;
 }
 
 /**
@@ -552,6 +730,7 @@ export function CatalogPanel(props: Props) {
   }
 
   const product = props.editing;
+  const library = useMemo(() => sharedLibrary(props.products), [props.products]);
   return <section id="catalogPanel" className="admin-panel active"><div className={`catalog-layout ${editorOpen ? "editor-open" : ""}`}>
     <aside className="editor-pane"><form key={product?.id ?? "new"} id="productForm" className="editor-form" onSubmit={(event) => void submit(event)}>
       <div className="form-title">
@@ -584,7 +763,7 @@ export function CatalogPanel(props: Props) {
       <div className="switch-row"><label><input type="checkbox" name="available" defaultChecked={product?.available ?? true} /><span>{t("fieldAvailable")}</span></label><label><input type="checkbox" name="published" defaultChecked={product?.published ?? true} /><span>{t("fieldPublished")}</span></label></div>
       <label className="daily-limit"><span>{t("fieldDailyLimit")}</span><input name="dailyLimit" id="dailyLimit" type="number" min="1" max="9999" step="1" inputMode="numeric" defaultValue={product?.dailyLimit ?? ""} placeholder={t("dailyLimitNone")} />
         {product?.leftToday !== undefined && product?.leftToday !== null ? <small className="settings-hint">{t("dailyLimitToday", { n: product.leftToday })}</small> : null}</label>
-      <ModifierFieldset product={product} />
+      <ModifierFieldset product={product} library={library} />
       <BundleFieldset product={product} products={props.products} mediaUrl={props.mediaUrl} />
       {/* What a restaurant rarely touches: details, colour tag, numbering and printing. Folded
           away so the form is the dish, not the plumbing. */}

@@ -8,6 +8,8 @@ import type { Product } from "@zhaoyun/domain";
 import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME, defaultCategoryLabel, drinkTabs, FEATURED_TEMPLATES, festiveThemeInSeason, LANGUAGE_INFO, MENU_LANGUAGES, MENU_THEMES, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs, themeGarland, themeOutOfSeason, themePattern } from "@zhaoyun/domain";
 import { translate, useI18n } from "../../app/i18n";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
+import { SharedModifiersPanel, sharedLibrary } from "../catalog/CatalogPanel";
+import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
 import { AppIcons } from "./AppIcons";
 import { describeSchedule, ScheduleEditor } from "./ScheduleEditor";
@@ -42,6 +44,8 @@ interface Props {
   products: Product[];
   auditEntries: AuditEntry[];
   onSaveSettings: (change: Partial<ApiSettings>, done: CopyKey) => Promise<void>;
+  /** Several dishes saved at once (共用选项 rewrites the groups on each dish that uses them). */
+  onBulkSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void>;
   /** Moves a category's dishes to a new or existing one; true when it did. */
   onRenameCategory: (from: string, to: string) => Promise<boolean>;
   /** Puts every dish of a category (set menus aside) at one VAT rate. */
@@ -539,6 +543,9 @@ export function SettingsPanel(props: Props) {
           <label><span>{t("reviewUrl")}</span><input id="reviewUrl" name="reviewUrl" type="url" inputMode="url" maxLength={500} placeholder="https://g.page/r/…/review" defaultValue={settings.reviewUrl ?? ""} /><small className="settings-hint">{t("reviewUrlHint")}</small></label>
           <button className="primary-action" type="submit">{t("save")}</button>
         </form>
+      </Section>
+      <Section id="sharedOptions" title={t("sharedTitle")} summary={t("sharedSummary", { n: sharedLibrary(props.products).length })} wide>
+        <SharedModifiersPanel products={props.products} onSave={props.onBulkSave} />
       </Section>
       <Section id="appearance" title={t("sectionAppearance")} summary={`${themeName(MENU_THEMES[settings.menuTheme] ?? MENU_THEMES.jade)} · ${t(settings.menuDefaultScheme === "dark" ? "schemeDark" : "schemeLight")}`}>
         <p className="settings-label">{t("menuStyle")}</p>
