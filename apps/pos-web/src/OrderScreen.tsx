@@ -14,6 +14,11 @@ const HOLD_MS = 30_000;
 
 interface CartLine { key: string; product: Product; quantity: number; modifiers: Array<{ id: string; name: string; priceCents: number }>; note?: string; hold?: boolean }
 
+/** 备注常用语: tap a phrase to put it in the note (joined with 、), tap again to take it out. */
+const togglePhrase = (note: string, phrase: string) => {
+  const parts = note.split("、").map((part) => part.trim()).filter(Boolean);
+  return (parts.includes(phrase) ? parts.filter((part) => part !== phrase) : [...parts, phrase]).join("、");
+};
 const lineKey = (product: Product, modifiers: CartLine["modifiers"]) => `${product.id}|${modifiers.map((modifier) => modifier.id).sort().join(",")}`;
 
 /**
@@ -413,6 +418,10 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
         {noteFor === line.key ? <div className="pos-line-noteedit">
           <input className="pos-note pos-line-noteinput" autoFocus value={line.note ?? ""} maxLength={120} placeholder={t("itemNotePlaceholder")} onChange={(event) => setLineNote(line.key, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") setNoteFor(null); }} />
           <button type="button" className="pos-line-notebtn" aria-label={t("itemNote")} onClick={() => setNoteFor(null)}>✓</button>
+          <div className="pos-note-phrases" role="group" aria-label={t("itemNote")}>{t("notePhrases").split("|").map((phrase) => {
+            const on = (line.note ?? "").split("、").includes(phrase);
+            return <button key={phrase} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => setLineNote(line.key, togglePhrase(line.note ?? "", phrase))}>{phrase}</button>;
+          })}</div>
         </div> : null}
       </li>)}</ul> : <p className="pos-muted">{t("cartEmpty")}</p>}
       <input className="pos-note" value={note} maxLength={500} placeholder={t("orderNotePlaceholder")} onChange={(event) => setNote(event.target.value)} />
