@@ -31,7 +31,7 @@ export function realTableCount(tables: Array<{ table: string }>): number {
 }
 
 export function TodayPanel({
-  api, failed, liveTick, onNavigate, failedPrintsCount = 0, openCallsCount = 0, orders = [],
+  api, failed, liveTick, onNavigate, failedPrintsCount = 0, openCallsCount = 0, deliveryCount = 0, orders = [],
   settings = null, productsCount, tablesCount, printersReady
 }: {
   api: AdminApi;
@@ -40,6 +40,8 @@ export function TodayPanel({
   onNavigate?: (tab: AdminTab) => void;
   failedPrintsCount?: number;
   openCallsCount?: number;
+  /** Delivery orders the kitchen is cooking now. */
+  deliveryCount?: number;
   orders?: ApiOrder[];
   settings?: ApiSettings | null;
   productsCount?: number;
@@ -84,6 +86,17 @@ export function TodayPanel({
   ] : [];
   const doneCount = checks.filter((item) => item.ok).length;
   const allReady = checks.length > 0 && doneCount === checks.length;
+  const arriving = today.bookings.filter((booking) => booking.status !== "seated");
+  // The day's modules as big blocks, each with the one figure that says
+  // whether it needs a look. Coloured by group, like the menu (App.tsx).
+  const tiles: Array<{ tab: AdminTab; name: CopyKey; group: CopyKey; id?: string; value?: string | number; note: string }> = [
+    { tab: "tables", name: "tabTables", group: "navGroupFloor", id: "todaySeatedNow", value: today.seatedTables, note: `${t("todaySeatedNow")} · ${today.openCents ? t("todayOpen", { amount: money(today.openCents) }) : t("todayNothingOpen")}` },
+    { tab: "reservations", name: "tabReservations", group: "navGroupFloor", id: "todayArriving", value: arriving.length, note: `${t("todayArriving")} · ${t("todayGuests", { n: arriving.reduce((sum, booking) => sum + booking.party, 0) })}` },
+    { tab: "delivery", name: "tabDelivery", group: "navGroupFloor", id: "todayDelivery", value: deliveryCount, note: t("todayDelivery") },
+    { tab: "members", name: "tabMembers", group: "navGroupFloor", note: t("todayMembers") },
+    { tab: "orders", name: "tabOrders", group: "navGroupBusiness", id: "todayReceipts", value: today.receipts, note: t("todayReceipts") },
+    { tab: "reports", name: "tabReports", group: "navGroupBusiness", id: "todayGross", value: money(today.grossCents), note: `${t("todayTakings")} · ${t("todayAverage")} ${money(today.averageCents)}` }
+  ];
   return <section id="todayPanel" className="admin-panel active"><div className="settings-page">
     <h1 className="settings-title">{t("todayTitle")} <small className="today-date">{dateLabel}</small></h1>
     {(failedPrintsCount > 0 || openCallsCount > 0 || voidedToday > 0) && <div className="today-alerts">
@@ -91,12 +104,12 @@ export function TodayPanel({
       {openCallsCount > 0 && <button type="button" className="today-alert warn" onClick={() => onNavigate?.("board")}>🔔 {t("todayOpenCalls", { count: openCallsCount })}</button>}
       {voidedToday > 0 && <button type="button" className="today-alert info" onClick={() => onNavigate?.("orders")}>↺ {t("todayVoidLabel", { count: voidedToday })}</button>}
     </div>}
-    <div className="report-tiles" id="todayTiles">
-      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("reports")}><small>{t("todayTakings")}</small><b id="todayGross">{money(today.grossCents)}</b></button>
-      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("orders")}><small>{t("todayReceipts")}</small><b>{today.receipts}</b></button>
-      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("reports")}><small>{t("todayAverage")}</small><b>{money(today.averageCents)}</b></button>
-      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("tables")}><small>{t("todaySeatedNow")}</small><b id="todaySeatedNow">{today.seatedTables}</b><small>{today.openCents ? t("todayOpen", { amount: money(today.openCents) }) : t("todayNothingOpen")}</small></button>
-      <button type="button" className="report-tile report-tile-link" onClick={() => onNavigate?.("reservations")}><small>{t("todayBooked")}</small><b>{today.bookings.length}</b><small>{t("todayGuests", { n: today.bookedGuests })}</small></button>
+    <div className="home-tiles" id="todayTiles">
+      {tiles.map((tile) => <button key={tile.tab} type="button" className="home-tile" data-group={tile.group} onClick={() => onNavigate?.(tile.tab)}>
+        <span className="home-tile-name">{t(tile.name)}</span>
+        {tile.value !== undefined && <b id={tile.id}>{tile.value}</b>}
+        <small>{tile.note}</small>
+      </button>)}
     </div>
     <div className="report-grid">
       <section className="report-card" id="todayTop">

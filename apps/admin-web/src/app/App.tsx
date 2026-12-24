@@ -879,6 +879,7 @@ export function App() {
         onNavigate={setTab}
         failedPrintsCount={state.failedJobs.length}
         openCallsCount={state.requests.filter((request) => request.status !== "completed" && request.status !== "cancelled").length}
+        deliveryCount={state.deliveryOrders.length}
         orders={state.orders}
         settings={state.settings}
         productsCount={state.products.filter((product) => product.published && product.available).length}
