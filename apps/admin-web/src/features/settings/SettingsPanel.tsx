@@ -4,11 +4,11 @@ import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useState } from "react";
 import type { AdminApi, AdminStorage, AuditEntry, StaffRole } from "@zhaoyun/api-client";
 import type { AccountUpdateCommand, ApiAccount, ApiSettings, ColorScheme, MenuLanguage, NavLabels, VatPercent } from "@zhaoyun/contracts";
-import type { Product } from "@zhaoyun/domain";
+import type { PrinterProfile, Product } from "@zhaoyun/domain";
 import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME, defaultCategoryLabel, drinkTabs, FEATURED_TEMPLATES, festiveThemeInSeason, LANGUAGE_INFO, MENU_LANGUAGES, MENU_THEMES, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs, themeGarland, themeOutOfSeason, themePattern } from "@zhaoyun/domain";
 import { translate, useI18n } from "../../app/i18n";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
-import { SharedModifiersPanel, sharedLibrary } from "../catalog/CatalogPanel";
+import { SharedModifiersPanel, productToInput, sharedLibrary } from "../catalog/CatalogPanel";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
 import { AppIcons } from "./AppIcons";
@@ -42,6 +42,8 @@ interface Props {
   settings: ApiSettings | null;
   /** For the promotions card, which lists the chosen dishes by name. */
   products: Product[];
+  /** The configured printers, for 出单打印机 per category. */
+  printers: PrinterProfile[];
   auditEntries: AuditEntry[];
   onSaveSettings: (change: Partial<ApiSettings>, done: CopyKey) => Promise<void>;
   /** Several dishes saved at once (共用选项 rewrites the groups on each dish that uses them). */
@@ -289,6 +291,46 @@ function VatRates({ products, onSet }: { products: Product[]; onSet: (category: 
       {dishes > 0 && <div className="vat-rates-actions" role="group" aria-label={t("vatSetAll", { category })}>
         {VAT_RATES.map((rate) => <button key={rate} type="button" className={only === rate ? "on" : ""} aria-pressed={only === rate} disabled={only === rate} onClick={() => put(category, rate, dishes)}>{t("vatAllAt", { rate })}</button>)}
       </div>}
+    </li>;
+  })}</ul>;
+}
+
+/**
+ * 出单打印机 per category: which station or printer a category's dishes print on,
+ * set for the whole category in one go. A dish that needs another one is still
+ * set on the dish (and shows here as a second badge, so it is never hidden).
+ */
+export function PrintTargets({ products, printers, onSave }: { products: Product[]; printers: PrinterProfile[]; onSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void> }) {
+  const { t } = useI18n();
+  const stations = [["kitchen", t("stationKitchen")], ["bar", t("stationBar")], ["sushi", t("stationSushi")], ["front", t("stationFront")]] as const;
+  const stationName = new Map<string, string>(stations);
+  const pinned = (product: Product) => (product.printPrinterId && printers.some((printer) => printer.id === product.printPrinterId)) ? product.printPrinterId : null;
+  const targetOf = (product: Product) => pinned(product) ? `printer:${pinned(product)}` : `station:${product.printStation}`;
+  const targetName = (target: string) => target.startsWith("printer:") ? (printers.find((printer) => printer.id === target.slice(8))?.name ?? target) : (stationName.get(target.slice(8)) ?? target);
+  const rows = new Map<string, Product[]>();
+  for (const product of products) rows.set(product.category, [...(rows.get(product.category) ?? []), product]);
+  async function apply(category: string, dishes: Product[], target: string) {
+    const changing = dishes.filter((product) => targetOf(product) !== target);
+    if (!changing.length || !await askConfirm({ message: t("printTargetsConfirm", { category, count: changing.length, target: targetName(target) }) })) return;
+    const printer = target.startsWith("printer:") ? printers.find((entry) => entry.id === target.slice(8)) : undefined;
+    await onSave(changing.map((product) => ({ id: product.id, input: { ...productToInput(product), printStation: printer ? printer.role : target.slice(8) as Product["printStation"], printPrinterId: printer ? printer.id : null } })));
+  }
+  return <ul className="vat-rates">{[...rows].map(([category, dishes]) => {
+    const counts = new Map<string, number>();
+    for (const product of dishes) counts.set(targetOf(product), (counts.get(targetOf(product)) ?? 0) + 1);
+    return <li key={category} data-category={category}>
+      <div className="vat-rates-head">
+        <strong>{category}</strong>
+        <span className="vat-rates-counts">
+          {[...counts].map(([target, count]) => <span key={target} className="vat-badge">{targetName(target)} × {count}</span>)}
+        </span>
+      </div>
+      <label className="print-target-set"><span>{t("printTargetsSetAll")}</span>
+        <select value="" onChange={(event) => { if (event.target.value) void apply(category, dishes, event.target.value); }}>
+          <option value="">{t("printTargetsPick")}</option>
+          <optgroup label={t("printTargetByStation")}>{stations.map(([value, label]) => <option key={value} value={`station:${value}`}>{label}</option>)}</optgroup>
+          {printers.length > 0 && <optgroup label={t("printTargetPrinter")}>{printers.map((printer) => <option key={printer.id} value={`printer:${printer.id}`}>{printer.name}</option>)}</optgroup>}
+        </select></label>
     </li>;
   })}</ul>;
 }
@@ -668,6 +710,10 @@ export function SettingsPanel(props: Props) {
       </Section>
       <Section id="vat" title={t("sectionVat")} wide summary={VAT_RATES.map((rate) => `${rate}% × ${props.products.filter((product) => !product.bundleItems?.length && product.vatPercent === rate).length}`).join(" · ")}>
         <VatRates products={props.products} onSet={props.onSetCategoryVat} />
+      </Section>
+      <Section id="printTargets" title={t("sectionPrintTargets")} wide summary={t("printTargetsSummary", { n: new Set(props.products.map((product) => product.category)).size })}>
+        <p className="settings-hint">{t("printTargetsHint")}</p>
+        <PrintTargets products={props.products} printers={props.printers} onSave={props.onBulkSave} />
       </Section>
       <Section id="printCourses" title={t("sectionPrintCourses")} wide summary={Object.entries(settings.printCourses ?? {}).length ? t("printCoursesSummary", { count: Object.keys(settings.printCourses ?? {}).length }) : t("foldOff")}>
         <PrintCourses products={props.products} courses={settings.printCourses ?? {}} onSave={(printCourses) => void props.onSaveSettings({ printCourses }, "printCoursesSaved")} />
