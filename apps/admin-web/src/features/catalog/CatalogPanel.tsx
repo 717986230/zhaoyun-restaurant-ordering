@@ -433,11 +433,18 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
     return next;
   });
   const toggleDish = (groupId: string, productId: string, on: boolean) => setUsage((used) => ({ ...used, [groupId]: on ? [...new Set([...(used[groupId] ?? []), productId])] : (used[groupId] ?? []).filter((id) => id !== productId) }));
-  function foldIn(name: string, list: Array<{ product: Product; group: ModifierGroup }>) {
+  /** A group as a guest sees it — names, choice rule, options and prices — ignoring ids. */
+  const signature = (group: ModifierGroup) => JSON.stringify([group.names, group.selection, group.min ?? 0, group.max ?? 0, group.options.map((option) => [option.names, option.priceCents])]);
+  /** Only dishes that have the very same group are folded in; the ones that differ keep their own. */
+  function foldIn(list: Array<{ product: Product; group: ModifierGroup }>) {
+    const counts = new Map<string, number>();
+    for (const entry of list) counts.set(signature(entry.group), (counts.get(signature(entry.group)) ?? 0) + 1);
+    const best = [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+    const same = list.filter((entry) => signature(entry.group) === best);
     const id = freshId(SHARED_GROUP_PREFIX.slice(0, -1));
-    const source = cloneGroups([list[0]!.group])[0]!;
+    const source = cloneGroups([same[0]!.group])[0]!;
     setLibrary((current) => [...current, { ...source, id }]);
-    setUsage((used) => ({ ...used, [id]: list.map((entry) => entry.product.id) }));
+    setUsage((used) => ({ ...used, [id]: same.map((entry) => entry.product.id) }));
   }
 
   async function save() {
@@ -459,7 +466,11 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
     <p className="settings-hint">{t("sharedHint")}</p>
     {duplicates.map(([name, list]) => <div key={name} className="shared-fold">
       <span>{t("sharedFoldText", { name, n: list.length })}</span>
-      <button type="button" className="ghost-action" onClick={() => foldIn(name, list)}>{t("sharedFoldAction")}</button>
+      {(() => {
+        const differing = list.filter((entry) => signature(entry.group) !== signature(list[0]!.group));
+        return differing.length ? <small className="settings-hint">{t("sharedFoldDiffer", { n: differing.length, dishes: differing.map((entry) => label(entry.product)).join("、") })}</small> : null;
+      })()}
+      <button type="button" className="ghost-action" onClick={() => foldIn(list)}>{t("sharedFoldAction")}</button>
     </div>)}
     <fieldset className="modifier-picker"><legend>{t("sharedLegend")}</legend>
       <GroupListEditor groups={library} setGroups={setLibraryGroups} idPrefix={SHARED_GROUP_PREFIX.slice(0, -1)} emptyText={t("sharedNone")}
