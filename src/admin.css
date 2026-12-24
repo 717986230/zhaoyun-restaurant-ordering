@@ -2016,7 +2016,7 @@ em.voided {
   background: var(--a-warn-solid);
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (min-width: 900px) and (max-width: 1000px) and (max-height: 559px) {
   .catalog-layout,
   .printer-layout,
   .board-layout {
@@ -6823,6 +6823,7 @@ button.report-tile-link:hover {
   justify-content: space-between;
   gap: 8px 16px;
   margin-bottom: 14px;
+}
 
 /* ───────────────────────── Navigation ─────────────────────────
    A fixed menu replaces the sideways-scrolling strip (PR 192): on a screen
@@ -6840,6 +6841,11 @@ button.report-tile-link:hover {
     margin-left: var(--a-nav-w);
   }
 
+  /* The name moves over the menu, so the actions are alone on the right. */
+  .admin-head {
+    justify-content: flex-end;
+  }
+
   .admin-head .admin-brand {
     position: fixed;
     top: 0;
@@ -6849,6 +6855,7 @@ button.report-tile-link:hover {
     height: 60px;
     padding-left: 22px;
     box-sizing: border-box;
+    background: var(--a-head);
   }
 
   main {
@@ -6857,7 +6864,7 @@ button.report-tile-link:hover {
 
   .admin-tabs {
     position: fixed;
-    top: 0;
+    top: 60px;
     bottom: 0;
     left: 0;
     z-index: 32;
@@ -6865,7 +6872,7 @@ button.report-tile-link:hover {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 68px 10px 14px;
+    padding: 8px 10px 14px;
     background: var(--a-head);
     overflow-x: hidden;
     overflow-y: auto;
@@ -6913,10 +6920,6 @@ button.report-tile-link:hover {
 
 /* A short landscape phone: tighter rows so most of the menu fits unscrolled. */
 @media (min-width: 900px) and (max-height: 620px) {
-  .admin-tabs {
-    padding-top: 62px;
-  }
-
   .admin-tabs button {
     height: 38px;
     font-size: 16px;
@@ -6955,7 +6958,7 @@ button.report-tile-link:hover {
     border-radius: var(--r-sm);
     background: var(--fill, var(--a-head-2));
     color: var(--a-head-ink);
-    font-size: clamp(14px, 4.1vw, 18px);
+    font-size: clamp(13px, 4.1vw, 18px);
     font-weight: 600;
   }
 
@@ -7007,19 +7010,19 @@ button.report-tile-link:hover {
 
   .nav-more-group {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
     gap: 8px;
   }
 
   .nav-more-group button {
     min-width: 0;
     height: 50px;
-    padding: 0 4px;
+    padding: 0 2px;
     border: 0;
     border-radius: var(--r-sm);
     background: var(--fill, var(--a-head-2));
     color: var(--a-head-ink);
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 600;
   }
 
