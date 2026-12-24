@@ -415,7 +415,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
           <button type="button" className="pos-line-notebtn" aria-label={t("itemNote")} onClick={() => setNoteFor(null)}>✓</button>
         </div> : null}
       </li>)}</ul> : <p className="pos-muted">{t("cartEmpty")}</p>}
-      <input className="pos-note" value={note} maxLength={500} placeholder={t("note")} onChange={(event) => setNote(event.target.value)} />
+      <input className="pos-note" value={note} maxLength={500} placeholder={t("orderNotePlaceholder")} onChange={(event) => setNote(event.target.value)} />
       <div className="pos-ticket-actions">
         <button type="button" className="pos-primary" disabled={!cart.length || busy} onClick={() => void send()}>{t("sendKitchen")}</button>
         <button type="button" disabled={!bill?.items.length} onClick={() => void printBill()}>{t("printBill")}</button>
@@ -663,11 +663,17 @@ function ModifierPicker({ pos, product, initialQty, maxQty = 99, onAdd, onCancel
   const { t, money, language } = pos;
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
   const [qty, setQty] = useState(Math.max(1, Math.min(maxQty, initialQty)));
+  const floor = (group: ModifierGroup) => Math.max(0, Math.trunc(Number(group.min) || 0));
+  const cap = (group: ModifierGroup) => group.selection === "multi" ? Math.max(0, Math.trunc(Number(group.max) || 0)) : 0;
   const toggle = (group: ModifierGroup, optionId: string) => setChosen((current) => {
     const had = current[group.id] ?? [];
+    // 最多: a multi group at its cap ignores a new pick (a chosen one still toggles off).
+    if (group.selection === "multi" && !had.includes(optionId) && cap(group) > 0 && had.length >= cap(group)) return current;
     const next = group.selection === "single" ? (had.includes(optionId) ? [] : [optionId]) : had.includes(optionId) ? had.filter((id) => id !== optionId) : [...had, optionId];
     return { ...current, [group.id]: next };
   });
+  // 必选: the first group still short of its floor keeps 加入 off — the server refuses such an order.
+  const unmet = (product.modifiers ?? []).find((group) => floor(group) > 0 && (chosen[group.id] ?? []).length < floor(group));
   const selected = (product.modifiers ?? []).flatMap((group) => group.options
     .filter((option) => (chosen[group.id] ?? []).includes(option.id))
     .map((option) => ({ id: option.id, name: option.names[language] || option.names.zh, priceCents: option.priceCents })));
@@ -675,21 +681,22 @@ function ModifierPicker({ pos, product, initialQty, maxQty = 99, onAdd, onCancel
     <div className="pos-card">
       <h2>{product.names[language] || product.names.zh}</h2>
       {(product.modifiers ?? []).map((group) => <fieldset key={group.id}>
-        <legend>{group.names[language] || group.names.zh}</legend>
+        <legend>{group.names[language] || group.names.zh}{floor(group) > 0 && <em className="pos-mod-flag required">{t("modRequired")}</em>}{cap(group) > 0 && <em className="pos-mod-flag">{t("modMax", { n: cap(group) })}</em>}</legend>
         <div className="pos-options">{group.options.map((option) => <button key={option.id} type="button"
           className={(chosen[group.id] ?? []).includes(option.id) ? "on" : ""} aria-pressed={(chosen[group.id] ?? []).includes(option.id)}
           onClick={() => toggle(group, option.id)}>
           {option.names[language] || option.names.zh}{option.priceCents ? ` +${money(option.priceCents)}` : ""}
         </button>)}</div>
       </fieldset>)}
-      <div className="pos-modal-actions">
+      {unmet && <p className="pos-mod-hint" role="status">{t("modComplete", { name: unmet.names[language] || unmet.names.zh })}</p>}
+      <div className="pos-modal-actions pos-picker-actions">
         <span className="pos-stepper pos-qty-stepper">
           <button type="button" aria-label="−" disabled={qty <= 1} onClick={() => setQty(qty - 1)}>−</button>
           <b>{qty}</b>
           <button type="button" aria-label="+" disabled={qty >= maxQty} onClick={() => setQty(qty + 1)}>+</button>
         </span>
         <button type="button" onClick={onCancel}>{t("cancel")}</button>
-        <button type="button" className="pos-primary" onClick={() => onAdd(selected, qty)}>{t("add")}</button>
+        <button type="button" className="pos-primary" disabled={Boolean(unmet)} onClick={() => onAdd(selected, qty)}>{t("add")}</button>
       </div>
     </div>
   </div>;
