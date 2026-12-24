@@ -552,6 +552,23 @@ CREATE TABLE reservation_dining (
       tenant_id TEXT NOT NULL DEFAULT 't_default',
       snapshot TEXT NOT NULL
     );
+CREATE TABLE guest_order_approvals (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      client_request_id TEXT NOT NULL,
+      table_no TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      customer_id TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      detail_json TEXT NOT NULL,
+      input_json TEXT NOT NULL,
+      total_cents INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      decided_at TEXT,
+      decided_by TEXT,
+      order_id TEXT
+    );
 CREATE TABLE waitlist (
       id TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL DEFAULT 't_default' REFERENCES tenants(id),
@@ -712,6 +729,8 @@ CREATE INDEX idx_account_tokens_expiry ON account_tokens(expires_at);
 CREATE INDEX idx_member_consent_token ON member_consent(token);
 CREATE INDEX idx_broadcasts_tenant ON broadcasts(tenant_id, created_at);
 CREATE INDEX idx_roster_shifts_date ON roster_shifts(tenant_id, work_date);
+CREATE UNIQUE INDEX idx_guest_order_approvals_request ON guest_order_approvals(tenant_id, client_request_id);
+CREATE INDEX idx_guest_order_approvals_table ON guest_order_approvals(tenant_id, table_no, status);
 CREATE INDEX idx_email_codes_customer ON email_codes(customer_id, created_at);
 CREATE UNIQUE INDEX idx_member_cards_no ON member_cards(tenant_id, card_no);
 CREATE INDEX idx_member_code_tokens_customer ON member_code_tokens(tenant_id, customer_id);

@@ -24,6 +24,10 @@
  */
 import { bool, boundedLimit, now, parseJson, uuid } from "./core.mjs";
 import {
+  APPROVAL_BY_ID_SQL, APPROVAL_BY_REQUEST_SQL, APPROVALS_BY_REQUEST_IN_SQL, LAST_APPROVED_ORDER_SQL, PENDING_APPROVALS_FOR_TABLE_SQL,
+  PENDING_APPROVALS_SQL, TABLE_PENDING_TOTAL_SQL, TABLE_SELF_SERVICE_TOTAL_SQL, approvalReason, approvalView, seatsOfTable, tableLimitCents,
+} from "./guest-approval.mjs";
+import {
   ACCOUNT_TOKEN_TTL_MS,
   decryptPasswordForOwner,
   DEFAULT_TENANT_ID,
@@ -574,9 +578,114 @@ export function createStore(driver, options = {}) {
     if (requestId) {
       const existing = await first(ORDER_BY_REQUEST_SQL, tenantId, requestId);
       if (existing) return viewOrder(existing);
+      // A guest's order that is waiting for a waiter (or was turned down): the same answer again, never a second one.
+      if (guest && !guest.approved) {
+        const waiting = await first(APPROVAL_BY_REQUEST_SQL, tenantId, requestId);
+        if (waiting) return { awaiting: approvalView(waiting) };
+      }
     }
 
     return retrying(() => writeOrder(input, pos, guest));
+  }
+
+  /** Why a guest's order must wait for a waiter (guest-approval.mjs), or null. */
+  async function approvalNeeded(plan, products, guest, settings) {
+    const dineIn = guest.channel === "dine-in";
+    const table = String(plan.order.table ?? "").toUpperCase();
+    let tableSoFarCents = 0;
+    let limitCents = null;
+    if (dineIn) {
+      limitCents = tableLimitCents(seatsOfTable(settings.reservations, table));
+      const after = (await first(LAST_APPROVED_ORDER_SQL, tenantId, table))?.at ?? "";
+      tableSoFarCents = Number((await first(TABLE_SELF_SERVICE_TOTAL_SQL, tenantId, table, after))?.cents ?? 0)
+        + Number((await first(TABLE_PENDING_TOTAL_SQL, tenantId, table, after))?.cents ?? 0);
+    }
+    return approvalReason({
+      lines: plan.items,
+      kindOf: (productId) => products.get(String(productId))?.kind,
+      totalCents: plan.order.totalCents,
+      tableSoFarCents,
+      limitCents,
+    });
+  }
+
+  /** The order set aside for a waiter, as the guest's phone is told of it. */
+  async function parkOrder(input, guest, plan, why) {
+    const row = {
+      id: uuid(), client_request_id: plan.order.clientRequestId, table_no: guest.channel === "pickup" ? "" : String(plan.order.table).toUpperCase(),
+      channel: guest.channel, customer_id: guest.customer.id, reason: why.reason, total_cents: plan.order.totalCents, status: "pending", created_at: now(),
+      detail_json: JSON.stringify({
+        ...why.detail,
+        guestName: guest.customer.name || String(guest.customer.email ?? "").split("@")[0],
+        items: plan.items.map((item) => ({ id: item.productId, name: item.productName, quantity: item.quantity })),
+      }),
+      input_json: JSON.stringify({ ...input, clientRequestId: plan.order.clientRequestId }),
+    };
+    try {
+      await batch([sql(
+        "INSERT INTO guest_order_approvals (id, tenant_id, client_request_id, table_no, channel, customer_id, reason, detail_json, input_json, total_cents, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+        row.id, tenantId, row.client_request_id, row.table_no, row.channel, row.customer_id, row.reason, row.detail_json, row.input_json, row.total_cents, row.created_at,
+      )]);
+    } catch (error) {
+      // The same order sent twice at once: the first one waits, both phones are told so.
+      const winner = await first(APPROVAL_BY_REQUEST_SQL, tenantId, row.client_request_id);
+      if (winner) return { awaiting: approvalView(winner) };
+      throw error;
+    }
+    return { awaiting: approvalView(row) };
+  }
+
+  /** The orders waiting for a waiter, oldest first, for the floor. */
+  async function pendingApprovals() {
+    return (await all(PENDING_APPROVALS_SQL, tenantId)).map((row) => approvalView(row));
+  }
+
+  /** A guest's phone asks what became of the orders it sent: by the request ids it made up. */
+  async function approvalsByRequest(ids) {
+    const unique = [...new Set(ids.map(String).filter(Boolean))].slice(0, 50);
+    if (!unique.length) return [];
+    return (await selectByIds(APPROVALS_BY_REQUEST_IN_SQL, unique, tenantId)).map((row) => approvalView(row));
+  }
+
+  /**
+   * A waiter lets a waiting order through: it is placed now, exactly as the
+   * guest sent it. Two waiters pressing at once place it once — the order's
+   * request id is unique, and the loser is handed the winner's order.
+   */
+  async function approveGuestOrder(id, pos) {
+    const row = await first(APPROVAL_BY_ID_SQL, tenantId, String(id));
+    if (!row) return null;
+    if (row.status === "rejected") {
+      const error = new Error("This order was turned down");
+      error.code = "ALREADY_DECIDED";
+      error.status = 409;
+      throw error;
+    }
+    const member = (await customersStore.get(row.customer_id))?.customer;
+    if (!member) {
+      const error = new Error("The guest's account no longer exists; turn the order down");
+      error.code = "GUEST_GONE";
+      error.status = 409;
+      throw error;
+    }
+    const by = pos?.staff?.name ?? pos?.deviceName ?? "staff";
+    const order = await createOrder(JSON.parse(row.input_json), null, { channel: row.channel, payment: "in-store", customer: member, approved: true, approvedBy: by });
+    await run("UPDATE guest_order_approvals SET status = 'approved', decided_at = COALESCE(decided_at, ?), decided_by = COALESCE(decided_by, ?), order_id = ? WHERE tenant_id = ? AND id = ? AND status = 'pending'", now(), by, order.id, tenantId, row.id);
+    return { order, approval: approvalView(await first(APPROVAL_BY_ID_SQL, tenantId, row.id)) };
+  }
+
+  /** A waiter turns a waiting order down: it never becomes an order. */
+  async function rejectGuestOrder(id, pos) {
+    const row = await first(APPROVAL_BY_ID_SQL, tenantId, String(id));
+    if (!row) return null;
+    if (row.status === "approved") {
+      const error = new Error("This order was already sent to the kitchen");
+      error.code = "ALREADY_DECIDED";
+      error.status = 409;
+      throw error;
+    }
+    await run("UPDATE guest_order_approvals SET status = 'rejected', decided_at = ?, decided_by = ? WHERE tenant_id = ? AND id = ? AND status = 'pending'", now(), pos?.staff?.name ?? pos?.deviceName ?? "staff", tenantId, row.id);
+    return { approval: approvalView(await first(APPROVAL_BY_ID_SQL, tenantId, row.id)) };
   }
 
   /** What a guest's order is checked against (shared/ordering.mjs, assertGuestOrder). */
@@ -617,6 +726,12 @@ export function createStore(driver, options = {}) {
     const { stock, today } = await stockFor([...demand.keys()]);
     assertStock(demand, products, stock, today);
 
+    // A large order of a guest's own waits for a waiter before it is one.
+    if (guest && !guest.approved) {
+      const why = await approvalNeeded(plan, products, guest, settings);
+      if (why) return parkOrder(input, guest, plan, why);
+    }
+
     // A locked table is one whose bill is being settled. Refusing here is the
     // whole point of the lock: an order that lands mid-settle is either missing
     // from the bill the guest just paid or reopens a table that was released.
@@ -646,7 +761,7 @@ export function createStore(driver, options = {}) {
       ...(pos ? (openTableStatements(tenantId, table, settings, pos.staff?.name)) : []),
       ...(guestPlan ? (guestPlan.statements) : []),
       ...takeStockStatements(tenantId, sql, demand, stock, today, timestamp),
-      await journalStatement(last, "order.created", id, { ...orderJournalPayload(plan), ...(pos ? { staffName: pos.staff?.name ?? null, pickupNo } : {}), ...(guestPlan ? guestPlan.journal : {}) }, timestamp)
+      await journalStatement(last, "order.created", id, { ...orderJournalPayload(plan), ...(pos ? { staffName: pos.staff?.name ?? null, pickupNo } : {}), ...(guestPlan ? guestPlan.journal : {}), ...(guest?.approvedBy ? { approvedBy: guest.approvedBy } : {}) }, timestamp)
     ];
 
     try {
@@ -1654,7 +1769,7 @@ export function createStore(driver, options = {}) {
     "product_media", "product_stock",
     "app_settings", "audit_log", "balance_operators", "customer_verified_emails",
     "day_closings", "delivery_orders", "discovered_printers", "email_codes",
-    "journal", "mail_outbox", "media_files", "print_bridges", "reservation_reminders", "reservation_dining",
+    "journal", "mail_outbox", "media_files", "print_bridges", "reservation_reminders", "reservation_dining", "guest_order_approvals",
     "reservations", "restaurant_settings", "restaurant_tables", "service_requests",
     "promotions", "member_consent", "broadcasts", "broadcast_sends", "roster_shifts",
     "customer_contacts", "member_cards", "member_code_tokens", "staff_pins", "staff_settlements", "table_claim_meta", "table_claims", "table_sessions",
@@ -2037,6 +2152,12 @@ export function createStore(driver, options = {}) {
     };
   }
 
+  const customersStore = createCustomerStore(driver, {
+    ordersFor: (rows) => viewOrders(rows),
+    membershipConfig: async () => { const s = await getSettings(); return { memberTiers: s.memberTiers, birthdayPerk: s.birthdayPerk, timeZone: s.timeZone }; },
+    tenantId
+  });
+
   return {
     listPromotions,
     savePromotion,
@@ -2118,14 +2239,16 @@ export function createStore(driver, options = {}) {
     createOrder,
     /** A guest's own order from the menu (shared/ordering.mjs): `guest` is { channel, customer, payment }. */
     placeGuestOrder: (input, guest) => createOrder(input, null, guest),
+    /** Large guest orders waiting for a waiter (shared/guest-approval.mjs). */
+    pendingApprovals,
+    approvalsByRequest,
+    approveGuestOrder,
+    rejectGuestOrder,
+    pendingApprovalCount: async (table) => Number((await first(PENDING_APPROVALS_FOR_TABLE_SQL, tenantId, normalizeTableNo(table)))?.n ?? 0),
     openTable,
     closeTable: async (table) => (await run(CLOSE_TABLE_SESSION_SQL, tenantId, normalizeTableNo(table))) > 0,
     // Guests' accounts, favourites and points: the one implementation both backends share.
-    customers: createCustomerStore(driver, {
-      ordersFor: (rows) => viewOrders(rows),
-      membershipConfig: async () => { const s = await getSettings(); return { memberTiers: s.memberTiers, birthdayPerk: s.birthdayPerk, timeZone: s.timeZone }; },
-      tenantId
-    }),
+    customers: customersStore,
     // Table reservations (shared/reservation-store.mjs), both backends alike.
     reservations: createReservationStore(driver, { settings: getSettings, tenantId }),
     // The walk-in waitlist (shared/waitlist-store.mjs), both backends alike.

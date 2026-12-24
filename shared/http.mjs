@@ -531,7 +531,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             else return json({ error: `Table ${hold.table} is reserved for ${hold.time}`, code: "TABLE_RESERVED", reserved: { time: hold.time } }, 409);
           }
         }
-        return json({ order: await store.placeGuestOrder(order, { channel, payment, customer }) }, 201);
+        const placed = await store.placeGuestOrder(order, { channel, payment, customer });
+        // A large order waits for a waiter (shared/guest-approval.mjs): accepted, not placed yet.
+        if (placed?.awaiting) return json({ approval: placed.awaiting }, 202);
+        return json({ order: placed }, 201);
       } catch (error) {
         return coded(error);
       }
@@ -578,7 +581,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       // A guest without an account follows the orders their phone placed, by the ids it made up for them.
       if (method === "GET") {
         const ids = String(url.searchParams.get("ids") ?? "").split(",").map((id) => id.trim()).filter((id) => id.length >= 8 && id.length <= 128);
-        return json({ orders: await store.customers.ordersByRequest(ids) });
+        return json({ orders: await store.customers.ordersByRequest(ids), approvals: await store.approvalsByRequest(ids) });
       }
     }
 
@@ -1118,6 +1121,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             claims: await store.liveClaims(),
             deviceId: pos.deviceId,
             requests: await store.openServiceRequests(),
+            // Guests' large orders waiting for a waiter to let them through (shared/guest-approval.mjs).
+            approvals: await store.pendingApprovals(),
             // Today's bookings still to come or at the table.
             reservations: await store.reservations.today(),
             // Tables a booking is holding right now (reserved, waiting for the guest).
@@ -1161,6 +1166,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           return json({ order: await store.createOrder(value, pos) }, 201);
         }
         if (path.length === 3 && path[2] === "takeaway" && method === "POST") return json(await store.newTakeaway(pos), 201);
+        // A guest's large order waiting for a waiter: let it through (it is placed as sent) or turn it down.
+        if (path.length === 5 && path[2] === "approvals" && method === "POST" && (path[4] === "approve" || path[4] === "reject")) {
+          try {
+            const done = path[4] === "approve" ? await store.approveGuestOrder(path[3], pos) : await store.rejectGuestOrder(path[3], pos);
+            return done ? json(done) : fail("Order not found", 404);
+          } catch (error) {
+            return coded(error);
+          }
+        }
         if (path.length === 5 && path[2] === "tables" && path[4] === "move" && method === "POST") {
           const { value, invalid } = await body(request, MoveTableBody);
           if (invalid) return invalid;
@@ -1503,7 +1517,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("staff");
         if (denied) return denied;
         if (path.length === 5 && method === "GET") {
-          return json({ bill: await store.billForTable(path[3]) });
+          // Guests' orders still waiting for a waiter: the till says so before it settles the table.
+          return json({ bill: await store.billForTable(path[3]), pendingApprovals: await store.pendingApprovalCount(path[3]) });
         }
         // An interim bill for the guest to read. Paying is a receipt (checkout).
         if (path.length === 6 && path[5] === "print" && method === "POST") {

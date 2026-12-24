@@ -52,6 +52,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const { t, money, language } = pos;
   const takeaway = /^TA-/i.test(table);
   const [bill, setBill] = useState<ApiBill | null>(null);
+  // Guests' large orders at this table still waiting for a waiter: not on this bill yet.
+  const [pendingApprovals, setPendingApprovals] = useState(0);
   const [separate, setSeparate] = useState(false);
   const [picks, setPicks] = useState<Record<string, number>>({});
   const [discount, setDiscount] = useState(0);
@@ -97,8 +99,9 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
    */
   const load = useCallback(async (picking: "all" | "none" | "keep") => {
     try {
-      const { bill: loaded } = await api.bill(table);
+      const { bill: loaded, pendingApprovals: waiting } = await api.bill(table);
       setBill(loaded);
+      setPendingApprovals(waiting ?? 0);
       setPicks((current) => Object.fromEntries(loaded.items.flatMap((item) => {
         const count = picking === "all" ? item.qty : picking === "keep" ? Math.min(current[item.orderItemId] ?? 0, item.qty) : 0;
         return count ? [[item.orderItemId, count]] : [];
@@ -453,6 +456,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <h1>{t("payTitle", { table })}</h1>
         {pos.lastReceipt && <button type="button" disabled={busy} onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
       </div>
+      {pendingApprovals > 0 && <p className="pos-pending-approvals" role="alert">{t("payPendingApprovals", { count: pendingApprovals })}</p>}
       <p className="pos-unsigned" role="note">{t("unsigned")}</p>
       <div className="pos-mode" role="group">
         <button type="button" className={separate ? "" : "on"} aria-pressed={!separate} onClick={() => setMode(false)}>{t("together")}</button>

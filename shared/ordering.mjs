@@ -313,15 +313,18 @@ export function planGuestOrder(
   const ordering = settings.guestOrdering;
   const { customer, channel } = guest;
   const payment = guest.payment ?? "in-store";
-  assertGuestOrder({
-    ordering,
-    timeZone: settings.timeZone,
-    channel,
-    customer,
-    payment,
-    at,
-    ...reads,
-  });
+  // A waiter has let this order through (guest-approval.mjs): what was checked
+  // when the guest sent it is not asked again, the order's size still is.
+  if (!guest.approved)
+    assertGuestOrder({
+      ordering,
+      timeZone: settings.timeZone,
+      channel,
+      customer,
+      payment,
+      at,
+      ...reads,
+    });
   const pickupNo = channel === "pickup" ? reads.nextPickupNo : null;
   const table =
     channel === "pickup"

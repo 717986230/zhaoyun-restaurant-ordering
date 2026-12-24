@@ -3334,6 +3334,79 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       const { status, json } = await call("GET", "/api/not-a-route");
       assert.equal(status, 404);
       assert.ok(json.error, "an API 404 answers with an error body");
-    }]
+    }],
+
+    ["a guest's large order waits for a waiter: the same dish over 4 times, or the table over its seats' limit; it is placed once, as sent, when confirmed", async () => {
+      await call("PUT", "/api/admin/settings", { admin: true, body: { customerAccounts: true, guestOrdering: { ...OPEN_ORDERING, dineIn: true, pickup: true, hours: [] } } });
+      const tableToken = (await call("POST", "/api/admin/tables", { admin: true, body: { table: "AP1" } })).json.table.token;
+      const member = (await call("POST", "/api/customer/register", { body: { email: "approval@example.com", password: "approval-pass-1" } })).json;
+      const otherPhone = (await call("POST", "/api/customer/register", { body: { email: "approval2@example.com", password: "approval-pass-2" } })).json;
+      const till = (await call("POST", "/api/admin/pos-devices", { admin: true, body: { name: "Tablet AP" } })).json.token;
+      const waiter = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Waiter AP", pin: "2468" } })).json.staff;
+      const asWaiter = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: till, body: { staffId: waiter.id, pin: "2468" } })).json.token, deviceToken: till };
+      let n = 0;
+      const send = (items, extra = {}) => call("POST", "/api/guest/orders", { ip: "198.51.100.201", tableToken, customerToken: member.token, body: { clientRequestId: `contract-approval-${++n}`, channel: "dine-in", table: "AP1", note: "", items, ...extra } });
+      const jobsFor = async (orderId) => (await call("GET", "/api/admin/print-jobs?status=queued&limit=500", { admin: true })).json.jobs.filter((job) => job.orderId === orderId);
+      const waiting = async () => (await call("GET", "/api/pos/floor", asWaiter)).json.approvals;
+      const catalog = (await call("GET", "/api/catalog")).json.products;
+      const drink = catalog.find((product) => product.kind === "drink" && !product.bundleItems?.length);
+
+      // Four of a dish is an ordinary order; drinks never count, however many.
+      assert.equal((await send([{ id: "photo-r1", qty: 4 }])).status, 201);
+      assert.equal((await send([{ id: drink.id, qty: 9 }])).status, 201, "drinks are not counted");
+      // Five is not an order yet — and splitting it over lines cannot get around that.
+      const five = await send([{ id: "photo-r1", qty: 3 }, { id: "photo-r1", qty: 2, note: "no onion" }]);
+      assert.equal(five.status, 202, JSON.stringify(five.json));
+      assert.equal(five.json.approval.reason, "dish");
+      assert.equal(five.json.approval.detail.quantity, 5);
+      assert.equal(five.json.approval.status, "pending");
+      const again = await call("POST", "/api/guest/orders", { ip: "198.51.100.201", tableToken, customerToken: member.token, body: { clientRequestId: `contract-approval-${n}`, channel: "dine-in", table: "AP1", note: "", items: [{ id: "photo-r1", qty: 3 }, { id: "photo-r1", qty: 2, note: "no onion" }] } });
+      assert.equal(again.status, 202);
+      assert.equal(again.json.approval.id, five.json.approval.id, "the same request is the same waiting order");
+      assert.equal((await waiting()).length, 1);
+      // Waiting is not ordering: no kitchen ticket, nothing on the bill, no order on the board.
+      const billBefore = (await call("GET", "/api/admin/tables/AP1/bill", { admin: true })).json;
+      assert.equal(billBefore.pendingApprovals, 1, "the till is told before it settles the table");
+      assert.equal(billBefore.bill.items.filter((line) => line.name?.includes?.("") && line.qty === 5).length, 0);
+      const waitingId = five.json.approval.id;
+      const followed = (await call("GET", `/api/guest/orders?ids=${five.json.approval.clientRequestId}`)).json;
+      assert.deepEqual(followed.approvals.map((entry) => entry.status), ["pending"]);
+      assert.equal(followed.orders.length, 0);
+
+      // Two waiters pressing at once place it once.
+      const [a, b] = await Promise.all([call("POST", `/api/pos/approvals/${waitingId}/approve`, asWaiter), call("POST", `/api/pos/approvals/${waitingId}/approve`, asWaiter)]);
+      assert.equal(a.status, 200, JSON.stringify(a.json));
+      assert.equal(b.status, 200, JSON.stringify(b.json));
+      assert.equal(a.json.order.id, b.json.order.id, "one order, whoever pressed first");
+      assert.equal(a.json.order.items.reduce((sum, item) => sum + item.qty, 0), 5, "placed exactly as sent");
+      assert.ok((await jobsFor(a.json.order.id)).length > 0, "the kitchen has it now");
+      assert.equal((await waiting()).length, 0);
+      assert.equal((await call("POST", `/api/pos/approvals/${waitingId}/reject`, asWaiter)).status, 409, "an order that went out cannot be turned down");
+      assert.deepEqual((await call("GET", `/api/guest/orders?ids=${five.json.approval.clientRequestId}`)).json.approvals.map((entry) => entry.status), ["approved"]);
+
+      // Turned down: never an order.
+      const six = await send([{ id: "photo-r1", qty: 6 }]);
+      assert.equal(six.status, 202);
+      const turned = await call("POST", `/api/pos/approvals/${six.json.approval.id}/reject`, asWaiter);
+      assert.equal(turned.status, 200);
+      assert.equal(turned.json.approval.status, "rejected");
+      assert.equal((await call("POST", `/api/pos/approvals/${six.json.approval.id}/approve`, asWaiter)).status, 409);
+
+      // The table's own total: a table with no seats on file is taken as four, over EUR 250.
+      const bigItems = [{ id: "photo-r1", qty: 4 }, { id: "photo-r2", qty: 4 }, { id: "photo-r3", qty: 4 }];
+      const bigOrder = (id) => call("POST", "/api/guest/orders", { ip: "198.51.100.201", tableToken, customerToken: otherPhone.token, body: { clientRequestId: id, channel: "dine-in", table: "AP1", note: "", items: bigItems } });
+      assert.equal((await bigOrder("contract-approval-table-1")).status, 201, "162.00 is within what the table may order");
+      const big = await bigOrder("contract-approval-table-2");
+      assert.equal(big.status, 202, JSON.stringify(big.json));
+      assert.equal(big.json.approval.reason, "table");
+      assert.equal(big.json.approval.detail.limitCents, 25_000);
+      // A waiter's own order is never held.
+      const staffOrder = await call("POST", "/api/pos/orders", { ...asWaiter, body: { clientRequestId: "contract-approval-staff", table: "AP1", note: "", items: [{ id: "photo-r1", qty: 9 }] } });
+      assert.equal(staffOrder.status, 201, "a waiter orders what they like");
+      // Pickup follows the dish rule too, and needs the same confirmation.
+      const pickup = await call("POST", "/api/guest/orders", { ip: "198.51.100.201", customerToken: member.token, body: { clientRequestId: "contract-approval-pickup", channel: "pickup", note: "", items: [{ id: "photo-r1", qty: 5 }] } });
+      assert.equal(pickup.status, 202);
+      assert.equal(pickup.json.approval.table, "");
+    }],
   ];
 }
