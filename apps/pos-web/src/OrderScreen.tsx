@@ -36,7 +36,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [choosing, setChoosing] = useState<{ product: Product; qty: number } | null>(null);
+  const [choosing, setChoosing] = useState<{ product: Product; qty: number; edit?: CartLine } | null>(null);
   // 长按菜品：弹数量键盘问「点几份」。
   const [qtyFor, setQtyFor] = useState<Product | null>(null);
   const [qtyLine, setQtyLine] = useState<CartLine | null>(null);
@@ -251,6 +251,15 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     if (blockedMsg) pos.notify(blockedMsg, "error");
   };
 
+  // 改配料: re-pick a cart line's options in place — its note and 等叫 stay; same options as another line merge into it.
+  const replaceLine = (line: CartLine, modifiers: CartLine["modifiers"], qty: number) => setCart((current) => {
+    const key = lineKey(line.product, modifiers);
+    const moved: CartLine = { ...line, key, modifiers, quantity: Math.min(99, qty) };
+    const target = key === line.key ? undefined : current.find((entry) => entry.key === key);
+    if (!target) return current.map((entry) => (entry.key === line.key ? moved : entry));
+    return current.filter((entry) => entry.key !== line.key).map((entry) => (entry.key === key ? { ...entry, quantity: Math.min(99, entry.quantity + moved.quantity), ...(entry.note ?? moved.note ? { note: entry.note ?? moved.note } : {}) } : entry));
+  });
+
   // 逐菜备注：把某行的备注写上（空串则清掉）。
   const setLineNote = (key: string, text: string) => setCart((current) => current.map((line) => {
     if (line.key !== key) return line;
@@ -406,7 +415,9 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
       <h2>{t("newItems")} <span>{money(cartCents)}</span></h2>
       {cart.length ? <ul className="pos-lines new">{cart.map((line) => <li key={line.key} className="pos-line-notable">
         <div className="pos-line-main">
-          <span>{name(line.product)}{line.modifiers.length ? <small>{line.modifiers.map((modifier) => modifier.name).join(" · ")}</small> : null}{line.note ? <small className="pos-line-note">✎ {line.note}</small> : null}{line.hold ? <small className="pos-line-hold">{t("holdBadge")}</small> : null}</span>
+          <span>{line.product.modifiers?.length
+            ? <button type="button" className="pos-line-name" aria-label={t("editOptions", { name: name(line.product) })} onClick={() => setChoosing({ product: line.product, qty: line.quantity, edit: line })}>{name(line.product)}<small className="pos-line-edit">{line.modifiers.length ? line.modifiers.map((modifier) => modifier.name).join(" · ") : t("pickOptions")} ›</small></button>
+            : name(line.product)}{line.note ? <small className="pos-line-note">✎ {line.note}</small> : null}{line.hold ? <small className="pos-line-hold">{t("holdBadge")}</small> : null}</span>
           <span className="pos-stepper">
             <button type="button" className="pos-line-holdbtn" aria-label={t("hold")} aria-pressed={line.hold === true} onClick={() => toggleHold(line.key)}>{t("holdShort")}</button>
             <button type="button" className="pos-line-notebtn" aria-label={t("itemNote")} aria-pressed={noteFor === line.key} onClick={() => setNoteFor(noteFor === line.key ? null : line.key)}>✎</button>
@@ -504,7 +515,7 @@ export function OrderScreen({ pos, table, pickupNo, go }: { pos: Pos; table: str
     {voiding && <VoidDialog pos={pos} item={voiding} busy={voidBusy} onCancel={() => setVoiding(null)} onVoid={(quantity, reason) => void voidLine(voiding, quantity, reason)} />}
     {qtyFor && <QtyDialog pos={pos} product={qtyFor} onCancel={() => setQtyFor(null)} onPick={(qty) => { setQtyFor(null); pick(qtyFor, qty); }} />}
     {qtyLine && <QtyDialog pos={pos} product={qtyLine.product} onCancel={() => setQtyLine(null)} onPick={(qty) => { setLineQty(qtyLine.key, qty); setQtyLine(null); }} />}
-    {choosing && <ModifierPicker pos={pos} product={choosing.product} initialQty={choosing.qty} maxQty={Math.max(1, maxAllowedFor(choosing.product, cart))} onCancel={() => setChoosing(null)} onAdd={(modifiers, qty) => { add(choosing.product, modifiers, qty); setChoosing(null); }} />}
+    {choosing && <ModifierPicker pos={pos} product={choosing.product} initialQty={choosing.qty} initialIds={choosing.edit?.modifiers.map((modifier) => modifier.id)} maxQty={Math.max(1, maxAllowedFor(choosing.product, cart, choosing.edit?.key))} onCancel={() => setChoosing(null)} onAdd={(modifiers, qty) => { if (choosing.edit) replaceLine(choosing.edit, modifiers, qty); else add(choosing.product, modifiers, qty); setChoosing(null); }} />}
   </section>;
 }
 
@@ -668,9 +679,9 @@ function QtyDialog({ pos, product, onPick, onCancel }: { pos: Pos; product: Prod
 }
 
 /** A dish's options: one of a "single" group, any of a "multi" group. */
-function ModifierPicker({ pos, product, initialQty, maxQty = 99, onAdd, onCancel }: { pos: Pos; product: Product; initialQty: number; maxQty?: number; onAdd: (modifiers: CartLine["modifiers"], qty: number) => void; onCancel: () => void }) {
+function ModifierPicker({ pos, product, initialQty, initialIds, maxQty = 99, onAdd, onCancel }: { pos: Pos; product: Product; initialQty: number; initialIds?: string[] | undefined; maxQty?: number; onAdd: (modifiers: CartLine["modifiers"], qty: number) => void; onCancel: () => void }) {
   const { t, money, language } = pos;
-  const [chosen, setChosen] = useState<Record<string, string[]>>({});
+  const [chosen, setChosen] = useState<Record<string, string[]>>(() => Object.fromEntries((product.modifiers ?? []).map((group) => [group.id, group.options.filter((option) => initialIds?.includes(option.id)).map((option) => option.id)])));
   const [qty, setQty] = useState(Math.max(1, Math.min(maxQty, initialQty)));
   const floor = (group: ModifierGroup) => Math.max(0, Math.trunc(Number(group.min) || 0));
   const cap = (group: ModifierGroup) => group.selection === "multi" ? Math.max(0, Math.trunc(Number(group.max) || 0)) : 0;
