@@ -466,6 +466,8 @@ export class AdminApi {
   deletePrinter(id: string): Promise<void> { return this.#request(`/api/admin/printers/${encodeURIComponent(id)}`, { method: "DELETE" }); }
   /** A test page through the print bridge, on that printer. */
   testPrinter(id: string): Promise<{ jobId: string }> { return this.#request(`/api/admin/printers/${encodeURIComponent(id)}/test`, { method: "POST" }); }
+  /** Ask connected print bridges to scan the local Wi-Fi/LAN for printers now. */
+  discoverPrinters(): Promise<{ ok: boolean }> { return this.#request("/api/admin/printers/discover", { method: "POST" }); }
   /** Pairs a print bridge like a POS device; its token is shown once. */
   pairDevice(name: string): Promise<{ device: PosDevice; token: string }> { return this.#request("/api/admin/pos-devices", { method: "POST", body: JSON.stringify({ name }) }); }
   createPrinter(profile: Omit<PrinterProfile, "id">): Promise<{ printer: PrinterProfile }> { return this.#request("/api/admin/printers", { method: "POST", body: JSON.stringify(profile) }); }

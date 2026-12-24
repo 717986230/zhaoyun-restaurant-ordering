@@ -50,6 +50,8 @@ function writeBridgeConfig(next) {
 }
 
 function resolveBridgeScript() {
+  const unpacked = path.join(__dirname, "print-bridge.mjs").replace(/app\.asar([/\\])/, "app.asar.unpacked$1");
+  if (fs.existsSync(unpacked)) return unpacked;
   const bundled = path.join(__dirname, "print-bridge.mjs");
   if (fs.existsSync(bundled)) return bundled;
   const repoScript = path.resolve(__dirname, "..", "server", "print-agent.mjs");

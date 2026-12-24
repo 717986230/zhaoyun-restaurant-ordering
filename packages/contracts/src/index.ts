@@ -1002,7 +1002,7 @@ export interface ApiDiscoveredPrinter { address: string; port: number; escpos: b
 export interface ApiPrintQueue { waiting: number; failed: number }
 
 export interface RealtimeEnvelope {
-  type: "connected" | "catalog.changed" | "floor.changed" | "print.queued";
+  type: "connected" | "catalog.changed" | "floor.changed" | "print.queued" | "print.discover" | "print.discovered";
   table?: string;
   at: string;
 }

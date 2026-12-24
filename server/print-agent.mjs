@@ -28,7 +28,7 @@
  * shop's network, so the console can offer them without anyone typing an
  * address.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -396,7 +396,10 @@ export function run(bridge, { live = null, pollMs = 5_000, livePollMs = 20_000, 
       do {
         again = false;
         for (const result of await bridge.drain()) log({ event: "print_job", ...result });
-        if (bridge.statusChanged) await bridge.report();
+        if (bridge.statusChanged) {
+          const reply = await bridge.report();
+          if (reply?.scanNow) void scanNow();
+        }
       } while (again && !stopped);
     } catch (error) {
       log({ event: "bridge_error", error: error instanceof Error ? error.message : String(error) });
@@ -414,15 +417,33 @@ export function run(bridge, { live = null, pollMs = 5_000, livePollMs = 20_000, 
     }, socketOpen ? livePollMs : pollMs);
   }
 
+  let scanning = false;
+  async function scanNow() {
+    if (scanning || stopped) return;
+    scanning = true;
+    try {
+      scannedAt = Date.now();
+      const printers = await bridge.scan();
+      log({ event: "printers_found", count: printers.length });
+      await bridge.check();
+      const reply = await bridge.report();
+      if (reply?.scanNow) log({ event: "scan_completed" });
+    } catch (error) {
+      log({ event: "scan_error", error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      scanning = false;
+    }
+  }
+
   async function checkNow() {
     try {
       // The shop's network searched now and then, so a printer plugged in shows up on the console.
       if (scanMs && Date.now() - scannedAt >= scanMs) {
-        scannedAt = Date.now();
-        const printers = await bridge.scan();
-        log({ event: "printers_found", count: printers.length });
+        await scanNow();
+      } else {
+        const reply = await bridge.check();
+        if (reply?.scanNow) void scanNow();
       }
-      await bridge.check();
     } catch (error) {
       log({ event: "check_error", error: error instanceof Error ? error.message : String(error) });
     }
@@ -441,6 +462,7 @@ export function run(bridge, { live = null, pollMs = 5_000, livePollMs = 20_000, 
       try {
         const { type } = JSON.parse(String(message.data));
         if (type === "floor.changed" || type === "print.queued") void work();
+        if (type === "print.discover") void scanNow();
       } catch { /* Not ours to read. */ }
     };
     socket.onclose = () => {
@@ -524,6 +546,15 @@ async function main() {
   process.on("SIGTERM", stop);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isEntryPoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return import.meta.url === pathToFileURL(process.argv[1]).href;
+  }
+}
+
+if (isEntryPoint()) {
   main().catch((error) => { console.error(error); process.exitCode = 1; });
 }
