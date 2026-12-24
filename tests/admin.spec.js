@@ -389,6 +389,10 @@ test("a table card carries the entry link a guest phone will scan", async ({ pag
   // test is more machinery than it is worth; the module that draws it is given
   // the URL, so assert on what it was given and that something was drawn.
   await expect(cards.first().locator("svg")).toBeVisible();
+  // On paper too: a print rule once hid the whole app, cards included.
+  await page.emulateMedia({ media: "print" });
+  await expect(cards.first()).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
   const modules = await cards.first().locator("svg rect, svg path").count();
   expect(modules, "an empty svg would render as a blank card on every table").toBeGreaterThan(0);
 });

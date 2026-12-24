@@ -2196,7 +2196,17 @@ em.voided {
 .table-card-hint { margin-top: 3px; letter-spacing: 0.04em; }
 
 @media print {
-  body > *:not(.table-cards) { display: none !important; }
+  /* The cards sit deep inside the app: hide what is beside them on the way
+     down, and let their ancestors take no room of their own. */
+  body:has(.table-cards) *:not(:has(.table-cards), .table-cards, .table-cards *) { display: none !important; }
+  body:has(.table-cards) *:has(.table-cards) {
+    display: block !important;
+    position: static !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 
   .table-cards {
     position: static;
@@ -3036,7 +3046,7 @@ em.voided {
 
 /* A download button has no business on the printed card. */
 @media print {
-  .table-card-download {
+  .table-cards .table-card-download {
     display: none;
   }
 }
@@ -5664,36 +5674,23 @@ button.report-tile-link:hover {
 
 /* Printing one record: only the record, on the page's own paper. */
 @media print {
-  html.res-printing body * {
-    visibility: hidden;
-  }
-
-  html.res-printing .res-print,
-  html.res-printing .res-print * {
-    visibility: visible;
-  }
-
-  html.res-printing .drawer {
-    inset: 0;
-    width: 100%;
-    max-height: none;
-    animation: none;
-    border: 0;
-  }
-
-  html.res-printing .drawer-body {
-    overflow: visible;
-  }
-
-  html.res-printing .res-print {
-    position: absolute;
-    top: 0;
-    left: 0;
-    max-height: none;
-  }
-
+  html.res-printing body *:not(:has(.res-print), .res-print, .res-print *),
   html.res-printing .res-no-print {
-    display: none;
+    display: none !important;
+  }
+
+  html.res-printing body *:has(.res-print) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    animation: none !important;
   }
 }
 

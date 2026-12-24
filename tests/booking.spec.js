@@ -317,4 +317,10 @@ test("the console's records find a booking by phone and show its record", async 
   await row.getByRole("button", { name: "预约单据" }).click();
   await expect(page.locator("#resRecord")).toContainText("电话/到店");
   await expect(page.locator("#resRecord")).toContainText("6");
+  // Printed, the record is all there is on the paper.
+  await page.evaluate(() => document.documentElement.classList.add("res-printing"));
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#resRecord")).toBeVisible();
+  await expect(row).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
 });
