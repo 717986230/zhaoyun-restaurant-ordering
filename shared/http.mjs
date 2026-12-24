@@ -100,7 +100,10 @@ export function createApiState({ publicWindowMs = 60_000, orderMax = 60, service
     // The built /api/catalog body per tenant, kept between requests so the many
     // guests browsing one isolate share one build. Valid while the store's menu
     // stamp and the restaurant day are unchanged; see the /api/catalog route.
-    catalogBodies: new Map()
+    catalogBodies: new Map(),
+    // When the owner clicks "Scan WiFi printers", the next bridge poll sees it
+    // once per bridge even if the WebSocket is disconnected.
+    printerScanAt: new Map()
   };
 }
 
@@ -1028,7 +1031,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 3 && path[2] === "status" && method === "POST") {
         const { value, invalid } = await body(request, PrintBridgeReportBody);
         if (invalid) return invalid;
-        return quiet(json(await store.recordBridgeReport(value)));
+        const reported = await store.recordBridgeReport(value);
+        if (value.discovered) defer(publish({ type: "print.discovered" }));
+        const pendingScan = state.printerScanAt?.get(ctx.tenantId);
+        let scanNow = false;
+        if (pendingScan && Date.now() - pendingScan.at < 60_000 && !pendingScan.seen.has(value.bridgeId)) {
+          pendingScan.seen.add(value.bridgeId);
+          scanNow = true;
+        }
+        return quiet(json({ ...reported, ...(scanNow ? { scanNow: true } : {}) }));
       }
       return fail("Not found", 404);
     }
@@ -2255,6 +2266,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           // The printers, what the bridge last found at each, the bridges themselves and what is waiting.
           const [printers, bridges, queue, discovered] = await Promise.all([store.listPrinters(), store.listPrintBridges(), store.printQueue(), store.listDiscoveredPrinters()]);
           return json({ printers, bridges, queue, discovered });
+        }
+        if (path.length === 4 && path[3] === "discover" && method === "POST") {
+          state.printerScanAt?.set(ctx.tenantId, { at: Date.now(), seen: new Set() });
+          return json({ ok: true });
         }
         if (path.length === 5 && path[4] === "test" && method === "POST") {
           const queued = await store.queueTestPrint(path[3]);

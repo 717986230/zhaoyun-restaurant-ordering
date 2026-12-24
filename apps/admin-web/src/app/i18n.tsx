@@ -596,6 +596,10 @@ const zh = {
   // Printers
   printersTitle: "打印机",
   printersDiscover: "搜索周围打印机",
+  printersScanWifi: "扫描 WiFi 打印机",
+  printersScanningWifi: "正在扫描同一 WiFi 下的打印机…",
+  printersScanNoBridge: "请先连接并运行打印桥（或桌面端），才能扫描同一 WiFi 下的打印机",
+  printerJoinQueue: "加入队列",
   printersFound: "发现的设备",
   printersPick: "选择",
   printersEmpty: "还没有配置打印机",
@@ -1872,6 +1876,10 @@ const en = {
 
   printersTitle: "Printers",
   printersDiscover: "Find nearby printers",
+  printersScanWifi: "Scan Wi-Fi printers",
+  printersScanningWifi: "Scanning the Wi-Fi network for printers…",
+  printersScanNoBridge: "Connect a running print bridge (or desktop app) first to scan Wi-Fi printers",
+  printerJoinQueue: "Add to queue",
   printersFound: "Found devices",
   printersPick: "Use",
   printersEmpty: "No printers set up yet",
@@ -3142,6 +3150,10 @@ const de = {
 
   printersTitle: "Drucker",
   printersDiscover: "Drucker in der Nähe suchen",
+  printersScanWifi: "WLAN-Drucker suchen",
+  printersScanningWifi: "Suche nach Druckern im WLAN läuft…",
+  printersScanNoBridge: "Bitte zuerst eine laufende Druckbrücke (oder Desktop-App) verbinden",
+  printerJoinQueue: "Zur Warteschlange",
   printersFound: "Gefundene Geräte",
   printersPick: "Übernehmen",
   printersEmpty: "Noch keine Drucker eingerichtet",

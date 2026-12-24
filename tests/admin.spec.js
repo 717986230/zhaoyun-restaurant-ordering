@@ -1741,3 +1741,54 @@ test("出单顺序: a category is given a course on the kitchen ticket and it is
     await deCard.screenshot({ path: `${process.env.SHOTS}/de-${page.viewportSize().width}.png` });
   }
 });
+
+test("scan Wi-Fi printers and add a discovered printer directly to a station queue", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
+  let discoverCalls = 0;
+  let printers = [];
+  let discovered = [];
+  const created = [];
+  await page.route("**/api/admin/printers/discover", (route) => {
+    discoverCalls += 1;
+    discovered = [{ bridgeId: "b1", address: "192.168.1.99", port: 9100, escpos: true, foundAt: new Date().toISOString() }];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+  await page.route("**/api/admin/printers", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      created.push(body);
+      const saved = { id: "printer-99", ...body };
+      printers = [...printers, saved];
+      discovered = [];
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ printer: saved }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        printers,
+        bridges: [{ id: "b1", name: "POS-PC", version: "3", lastSeenAt: new Date().toISOString(), printers: [] }],
+        queue: { waiting: 0, failed: 0 },
+        discovered
+      })
+    });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin.html");
+  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "打印", exact: true }).click();
+
+  const scanButton = page.getByRole("button", { name: /扫描 WiFi 打印机/ });
+  await expect(scanButton).toBeEnabled();
+  await scanButton.click();
+  await expect.poll(() => discoverCalls).toBe(1);
+
+  const row = page.locator(".discovered-row", { hasText: "192.168.1.99:9100" });
+  await expect(row).toBeVisible();
+  await row.locator("select").selectOption("bar");
+  await row.getByRole("button", { name: "加入队列", exact: true }).click();
+
+  await expect.poll(() => created.length).toBe(1);
+  expect(created[0]).toMatchObject({ address: "192.168.1.99", port: 9100, role: "bar", enabled: true, transport: "lan" });
+  await expect(page.locator(".printer-row", { hasText: "192.168.1.99:9100" })).toBeVisible();
+});

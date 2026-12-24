@@ -1035,6 +1035,36 @@ h2 {
   padding: 7px 10px;
 }
 
+.discovered-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.discovered-actions select {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.discovered-actions .discovered-join {
+  background: var(--a-accent);
+  border-color: var(--a-accent);
+  color: var(--a-card);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .discovered-row {
+    grid-template-columns: 38px 1fr;
+  }
+  .discovered-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
 .test-printer {
   margin: 8px 0 14px;
 }

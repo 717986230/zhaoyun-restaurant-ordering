@@ -7,6 +7,33 @@ const BASE_URL = process.env.CHIRI_APP_URL || "https://ck.uuoo.workers.dev";
 const ALLOWED_HOST = new URL(BASE_URL).host;
 const ICON_PATH = path.join(__dirname, "build", "icon.png");
 
+function isSafeHttpUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || "").trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function isSafeExternalUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || "").trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:";
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedAppUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || "").trim());
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.host === ALLOWED_HOST;
+  } catch {
+    return false;
+  }
+}
+
 // Allow AudioContext and speechSynthesis alerts immediately without requiring a click first.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
@@ -50,6 +77,8 @@ function writeBridgeConfig(next) {
 }
 
 function resolveBridgeScript() {
+  const unpacked = path.join(__dirname, "print-bridge.mjs").replace(/app\.asar([/\\])/, "app.asar.unpacked$1");
+  if (fs.existsSync(unpacked)) return unpacked;
   const bundled = path.join(__dirname, "print-bridge.mjs");
   if (fs.existsSync(bundled)) return bundled;
   const repoScript = path.resolve(__dirname, "..", "server", "print-agent.mjs");
@@ -133,10 +162,13 @@ function openBridgeWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       preload: path.join(__dirname, "bridge-preload.js")
     }
   });
   bridgeWindow.setMenuBarVisibility(false);
+  bridgeWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  bridgeWindow.webContents.on("will-navigate", (event) => { event.preventDefault(); });
   bridgeWindow.on("closed", () => { bridgeWindow = null; });
   const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><style>
@@ -207,13 +239,17 @@ function createWindow(route = "/pos.html") {
   });
 
   win.loadURL(`${BASE_URL}${route}`);
+  win.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!isAllowedAppUrl(targetUrl)) {
+      event.preventDefault();
+      if (isSafeExternalUrl(targetUrl)) void shell.openExternal(targetUrl);
+    }
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      if (new URL(url).host === ALLOWED_HOST) {
-        return { action: "allow" };
-      }
-    } catch { /* ignore invalid url */ }
-    shell.openExternal(url);
+    if (isAllowedAppUrl(url)) {
+      return { action: "allow" };
+    }
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
 
@@ -273,16 +309,30 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-ipcMain.handle("print-bridge:get", () => ({
-  ...readBridgeConfig(),
-  state: bridgeState,
-  hasScript: Boolean(resolveBridgeScript()),
-  logs: bridgeLogs
-}));
+function assertBridgeSender(event) {
+  if (!bridgeWindow || bridgeWindow.isDestroyed() || event.sender !== bridgeWindow.webContents) {
+    throw new Error("Unauthorized IPC sender");
+  }
+}
 
-ipcMain.handle("print-bridge:save", (_event, payload) => {
+ipcMain.handle("print-bridge:get", (event) => {
+  assertBridgeSender(event);
+  return {
+    ...readBridgeConfig(),
+    state: bridgeState,
+    hasScript: Boolean(resolveBridgeScript()),
+    logs: bridgeLogs
+  };
+});
+
+ipcMain.handle("print-bridge:save", (event, payload) => {
+  assertBridgeSender(event);
+  const candidateUrl = String(payload?.url || BASE_URL).trim() || BASE_URL;
+  if (!isSafeHttpUrl(candidateUrl)) {
+    throw new Error("Invalid bridge URL (must be http:// or https://)");
+  }
   const next = {
-    url: String(payload?.url || BASE_URL).trim() || BASE_URL,
+    url: candidateUrl,
     token: String(payload?.token || "").trim(),
     enabled: payload?.enabled !== false
   };
@@ -291,7 +341,8 @@ ipcMain.handle("print-bridge:save", (_event, payload) => {
   return { state: bridgeState };
 });
 
-ipcMain.handle("print-bridge:stop", () => {
+ipcMain.handle("print-bridge:stop", (event) => {
+  assertBridgeSender(event);
   const current = readBridgeConfig();
   writeBridgeConfig({ ...current, enabled: false });
   stopPrintBridge();
