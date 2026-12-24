@@ -396,11 +396,20 @@ export function ModifierFieldset({ product, library = [] }: { product: Product |
  * copy, so orders already taken are untouched). A name several dishes each set
  * up by hand can be folded into one shared group in a click.
  */
-export function SharedModifiersPanel({ products, onSave, onClose }: {
+interface SharedModifiersProps {
   products: Product[];
   onSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void>;
-  onClose?: () => void;
-}) {
+}
+
+export function SharedModifiersPanel(props: SharedModifiersProps) {
+  // The editor starts from what the dishes hold, so it starts over when that
+  // changes: opened before the menu has loaded, it would otherwise stay empty,
+  // and saving an empty list takes the shared groups off every dish.
+  const saved = JSON.stringify(props.products.map((product) => (product.modifiers ?? []).filter(isSharedGroup)).map((groups, index) => groups.length ? [props.products[index]!.id, groups] : null).filter(Boolean));
+  return <SharedModifiersEditor key={saved} {...props} />;
+}
+
+function SharedModifiersEditor({ products, onSave }: SharedModifiersProps) {
   const { t, language } = useI18n();
   const [library, setLibrary] = useState<ModifierGroup[]>(() => sharedLibrary(products));
   const [usage, setUsage] = useState<Record<string, string[]>>(() => {
@@ -409,6 +418,7 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
     return out;
   });
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const label = (product: Product) => product.names[language] || product.names.zh || product.names.de || product.names.en;
   const libraryIds = new Set(library.map((group) => group.id));
 
@@ -435,12 +445,16 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
   const toggleDish = (groupId: string, productId: string, on: boolean) => setUsage((used) => ({ ...used, [groupId]: on ? [...new Set([...(used[groupId] ?? []), productId])] : (used[groupId] ?? []).filter((id) => id !== productId) }));
   /** A group as a guest sees it — names, choice rule, options and prices — ignoring ids. */
   const signature = (group: ModifierGroup) => JSON.stringify([group.names, group.selection, group.min ?? 0, group.max ?? 0, group.options.map((option) => [option.names, option.priceCents])]);
-  /** Only dishes that have the very same group are folded in; the ones that differ keep their own. */
-  function foldIn(list: Array<{ product: Product; group: ModifierGroup }>) {
+  /** The dishes that have the most common version of the group, and the ones that differ from it. */
+  function splitByVersion(list: Array<{ product: Product; group: ModifierGroup }>) {
     const counts = new Map<string, number>();
     for (const entry of list) counts.set(signature(entry.group), (counts.get(signature(entry.group)) ?? 0) + 1);
     const best = [...counts].sort((a, b) => b[1] - a[1])[0]![0];
-    const same = list.filter((entry) => signature(entry.group) === best);
+    return { same: list.filter((entry) => signature(entry.group) === best), differing: list.filter((entry) => signature(entry.group) !== best) };
+  }
+  /** Only dishes that have the very same group are folded in; the ones that differ keep their own. */
+  function foldIn(list: Array<{ product: Product; group: ModifierGroup }>) {
+    const { same } = splitByVersion(list);
     const id = freshId(SHARED_GROUP_PREFIX.slice(0, -1));
     const source = cloneGroups([same[0]!.group])[0]!;
     setLibrary((current) => [...current, { ...source, id }]);
@@ -448,18 +462,20 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
   }
 
   async function save() {
-    const ids = new Set(library.map((group) => group.id));
+    // A shared group lives on the dishes that use it, so one used by none cannot be kept.
+    const unused = library.find((group) => !(usage[group.id] ?? []).length);
+    if (unused) { setError(t("sharedUnused", { name: unused.names.zh || unused.names.de || unused.names.en || "—" })); return; }
+    setError("");
     const updates = products.flatMap((product) => {
       const own = product.modifiers ?? [];
-      const next = applyShared(own, library, (id) => ids.has(id) && (usage[id] ?? []).includes(product.id));
+      const next = applyShared(own, library, (id) => (usage[id] ?? []).includes(product.id));
       return JSON.stringify(next) === JSON.stringify(own) ? [] : [{ id: product.id, input: { ...productToInput(product), modifiers: next } }];
     });
-    if (!updates.length) { onClose?.(); return; }
+    if (!updates.length) return;
     if (!await askConfirm({ message: t("sharedConfirm", { n: updates.length }) })) return;
     setBusy(true);
-    const ok = await onSave(updates);
+    await onSave(updates);
     setBusy(false);
-    if (ok !== false) onClose?.();
   }
 
   return <div className="editor-form shared-modifiers">
@@ -467,7 +483,7 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
     {duplicates.map(([name, list]) => <div key={name} className="shared-fold">
       <span>{t("sharedFoldText", { name, n: list.length })}</span>
       {(() => {
-        const differing = list.filter((entry) => signature(entry.group) !== signature(list[0]!.group));
+        const { differing } = splitByVersion(list);
         return differing.length ? <small className="settings-hint">{t("sharedFoldDiffer", { n: differing.length, dishes: differing.map((entry) => label(entry.product)).join("、") })}</small> : null;
       })()}
       <button type="button" className="ghost-action" onClick={() => foldIn(list)}>{t("sharedFoldAction")}</button>
@@ -483,7 +499,7 @@ export function SharedModifiersPanel({ products, onSave, onClose }: {
           <ul>{products.map((product) => <li key={product.id}><label><input type="checkbox" checked={(usage[group.id] ?? []).includes(product.id)} onChange={(event) => toggleDish(group.id, product.id, event.target.checked)} /><span>{label(product)}</span></label></li>)}</ul>
         </details> : null} />
     </fieldset>
-    <div className="editor-actions"><button type="button" className="primary-action" disabled={busy} onClick={() => void save()}>{t("sharedSave")}</button></div>
+    <div className="editor-actions">{error && <p className="form-error" role="alert">{error}</p>}<button type="button" className="primary-action" disabled={busy} onClick={() => void save()}>{t("sharedSave")}</button></div>
   </div>;
 }
 

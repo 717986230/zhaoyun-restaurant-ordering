@@ -7281,4 +7281,11 @@ button.report-tile-link:hover {
   .editor-form .modifier-options li > input:first-child {
     grid-column: 1 / -1;
   }
+  /* The extra price and its remove button share the last line of the option. */
+  .editor-form .modifier-price {
+    grid-column: auto;
+  }
+  .editor-form .modifier-options .modifier-remove {
+    justify-self: end;
+  }
 }
