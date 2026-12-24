@@ -1780,7 +1780,7 @@ test("scan Wi-Fi printers and add a discovered printer directly to a station que
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin.html");
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "打印", exact: true }).click();
+  await openTab(page, "打印");
 
   const scanButton = page.getByRole("button", { name: /扫描 WiFi 打印机/ });
   await expect(scanButton).toBeEnabled();
