@@ -101,12 +101,18 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
     setBusy(true);
     setError("");
     try {
-      const { order } = await restaurantApi.placeOrder(command);
+      const { order, approval } = await restaurantApi.placeOrder(command);
       attempt.current = null;
       setNote("");
       saveCartMeta("", null);
-      dispatch({ type: "order-placed", order, channel });
-      dispatch({ type: "toast", message: g(language, "orderPlaced") });
+      if (approval) {
+        // A large order: a waiter lets it through first. It is not in the kitchen yet, and the phone says so.
+        dispatch({ type: "order-awaiting", approval });
+        dispatch({ type: "toast", message: g(language, "awaitingToast") });
+      } else if (order) {
+        dispatch({ type: "order-placed", order, channel });
+        dispatch({ type: "toast", message: g(language, "orderPlaced") });
+      }
       void queryClient.invalidateQueries({ queryKey: ["catalog"] });
       account.refresh();
     } catch (failure) {

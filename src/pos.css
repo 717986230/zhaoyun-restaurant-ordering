@@ -744,6 +744,19 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   color: var(--p-muted);
 }
 
+.pos-approvals .pos-approval-why { color: var(--p-ink); font-weight: 600; }
+.pos-approvals .pos-approval-items { overflow-wrap: anywhere; }
+.pos-approvals li { align-items: flex-start; }
+.pos-pending-approvals {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--p-warn);
+  border-radius: var(--r-md);
+  background: var(--p-accent-wash);
+  color: var(--p-ink);
+  font-weight: 600;
+}
+
 .pos-number {
   position: relative;
 }

@@ -547,6 +547,26 @@ export interface ApiServiceRequest {
   updatedAt: string;
 }
 
+/** A guest's large order waiting for a waiter (shared/guest-approval.mjs): not an order until it is let through. */
+export interface ApiGuestApproval {
+  id: string;
+  clientRequestId: string;
+  /** Empty for a pickup. */
+  table: string;
+  channel: GuestChannel;
+  /** `dish`: the same dish more than the limit; `table`: the table's self-service orders over its limit. */
+  reason: "dish" | "table";
+  detail: { dish?: string; dishId?: string; quantity?: number; limit?: number; tableTotalCents?: number; limitCents?: number };
+  totalCents: number;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+  decidedAt: string | null;
+  orderId: string | null;
+  guestName: string;
+  items: Array<{ id?: string; name: string; quantity: number }>;
+  note: string;
+}
+
 export type MenuThemeId =
   | "jade" | "teal" | "terracotta"
   | "spring-festival" | "valentine" | "easter" | "back-to-school"
