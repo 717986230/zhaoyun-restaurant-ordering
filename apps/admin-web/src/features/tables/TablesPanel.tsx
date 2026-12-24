@@ -6,6 +6,7 @@ import { formatMoney, formatTime, useI18n } from "../../app/i18n";
 import type { CopyKey } from "../../app/i18n";
 import { ORDER_STATUS_KEYS } from "../board/BoardPanel";
 import { jumpLinkProps } from "../../app/pwa";
+import { Drawer } from "../../components/Drawer";
 import { TableCards } from "./TableCards";
 import { entryUrl } from "./tableLinks";
 import { downloadQrCard } from "../qr/qrCard";
@@ -300,11 +301,12 @@ export function TablesPanel(props: Props) {
           : `${table.orders.length} order${table.orders.length === 1 ? "" : "s"} · ${dishCount} item${dishCount === 1 ? "" : "s"}`;
       const viewHint = language === "zh" ? "点开看菜品 ›" : language === "de" ? "Details ›" : "View ›";
       return <article
-        className={`table-tile ${table.state} ${held ? "claimed" : ""} ${takeawayTile ? "takeaway" : ""} ${openCalls.length ? "has-call" : ""}`}
+        className={`table-tile ${table.state} ${held ? "claimed" : ""} ${takeawayTile ? "takeaway" : ""} ${openCalls.length ? "has-call" : ""} ${selectedTableName === table.table ? "picked" : ""}`}
         key={table.table}
         data-table={table.table}
         onClick={(event) => {
           if ((event.target as HTMLElement).closest("button, a, input, form, label")) return;
+          if (props.bill) props.onCloseBill();
           setSelectedTableName(table.table);
         }}
       >
@@ -427,40 +429,10 @@ export function TablesPanel(props: Props) {
         selected.registered ? "" : t("tableUnregistered"),
         selected.enabled ? "" : t("tableDisabled")
       ].filter(Boolean).join(" · ");
-      return <div className="bill-overlay" onClick={(event) => { if (event.target === event.currentTarget) setSelectedTableName(null); }}>
-        <div className="bill-sheet table-detail-sheet" role="dialog" aria-modal="true" aria-label={t("table", { table: selected.table })}>
-          <div className="board-card-head">
-            <div className="table-detail-title">
-              <b>{t("table", { table: selected.table })}</b>
-              <span className={`status ${selected.state}`}>{t(STATE_KEYS[selected.state])}</span>
-            </div>
-            <button type="button" className="ghost-action" onClick={() => setSelectedTableName(null)}>{t("close")}</button>
-          </div>
-          {nextBooking && <p className="table-booking-badge">📅 {t("tableBookingBadge", { time: nextBooking.time, name: nextBooking.name, n: nextBooking.party })}</p>}
-          {openCalls.length > 0 && <ul className="table-calls">{openCalls.map((req) => <li key={req.id}>
-            <span>🔔 {req.type}</span>
-            {props.onRequestStatus && <button type="button" className="ghost-action" disabled={props.busy} onClick={() => void props.onRequestStatus!(req.id, "completed")}>{t("tableCallDone")}</button>}
-          </li>)}</ul>}
-          {held && <span className="table-open-on" title={lockedTitle}>{t("tableLockedOnPos", { name: holder })}</span>}
-          {selected.orderingUntil && <span className="table-ordering">{t("tableOrderingUntil", { time: formatTime(selected.orderingUntil, language) })}</span>}
-          {meta && <small className="table-tile-meta">{meta}</small>}
-
-          {selected.orders.length ? <>
-            <ul className="table-tile-orders table-detail-orders">{selected.orders.map((order) => <li key={order.id}>
-              <div className="table-tile-order-head">
-                <span>{order.no}{order.staffName ? ` · ${order.staffName}` : ""}{order.channel ? ` · ${t(order.channel === "pickup" ? "channelPickup" : "channelDineIn")}` : ""}{order.pickupNo ? ` · ${t("pickupShort", { no: order.pickupNo })}` : ""}</span>
-                <span className={`status ${order.status}`}>{t(ORDER_STATUS_KEYS[order.status])}</span>
-              </div>
-              <ul>{order.items.map((item, index) => <li key={`${order.id}-${item.id}-${index}`}>
-                {item.qty} × {item.name || item.id}
-                {item.voided ? <em className="voided"> {t("voidedCount", { count: item.voided })}</em> : null}
-                {item.modifiers?.length ? <em> ({item.modifiers.map((modifier) => modifier.name).join(" · ")})</em> : null}
-              </li>)}</ul>
-              {order.note && <p className="board-note">{t("note", { note: order.note })}</p>}
-            </li>)}</ul>
-            <div className="table-tile-total"><span>{t("tableOpen")}</span><b>{formatMoney(euro(selected.total), language)}</b></div>
-          </> : <div className="admin-empty">{t("billEmpty")}</div>}
-
+      return <Drawer label={t("table", { table: selected.table })} onClose={() => setSelectedTableName(null)}
+        title={<><b>{t("table", { table: selected.table })}</b><span className={`status ${selected.state}`}>{t(STATE_KEYS[selected.state])}</span></>}
+        footer={<>
+          {selected.orders.length > 0 && <div className="table-tile-total"><span>{t("tableOpen")}</span><b>{formatMoney(euro(selected.total), language)}</b></div>}
           <div className="board-actions">
             {!takeawayTile && <>
               <button
@@ -477,26 +449,47 @@ export function TablesPanel(props: Props) {
               ? <button className="danger-action" disabled={props.busy} onClick={() => { void askConfirm({ message: t("tableCancelZeroConfirm", { table: selected.table }), danger: true }).then((ok) => { if (ok) void props.onCancelOrders!(selected.orders.filter((order) => order.status !== "completed").map((order) => order.id)); }); }}>{t("tableCancelZero")}</button>
               : <button className="primary-action" disabled={props.busy} onClick={() => void props.onOpenBill(selected.table)}>{t("tableSettle")}</button>)}
           </div>
-        </div>
-      </div>;
+        </>}>
+          {nextBooking && <p className="table-booking-badge">📅 {t("tableBookingBadge", { time: nextBooking.time, name: nextBooking.name, n: nextBooking.party })}</p>}
+          {openCalls.length > 0 && <ul className="table-calls">{openCalls.map((req) => <li key={req.id}>
+            <span>🔔 {req.type}</span>
+            {props.onRequestStatus && <button type="button" className="ghost-action" disabled={props.busy} onClick={() => void props.onRequestStatus!(req.id, "completed")}>{t("tableCallDone")}</button>}
+          </li>)}</ul>}
+          {held && <span className="table-open-on" title={lockedTitle}>{t("tableLockedOnPos", { name: holder })}</span>}
+          {selected.orderingUntil && <span className="table-ordering">{t("tableOrderingUntil", { time: formatTime(selected.orderingUntil, language) })}</span>}
+          {meta && <small className="table-tile-meta">{meta}</small>}
+
+          {selected.orders.length ? <ul className="table-tile-orders table-detail-orders">{selected.orders.map((order) => <li key={order.id}>
+              <div className="table-tile-order-head">
+                <span>{order.no}{order.staffName ? ` · ${order.staffName}` : ""}{order.channel ? ` · ${t(order.channel === "pickup" ? "channelPickup" : "channelDineIn")}` : ""}{order.pickupNo ? ` · ${t("pickupShort", { no: order.pickupNo })}` : ""}</span>
+                <span className={`status ${order.status}`}>{t(ORDER_STATUS_KEYS[order.status])}</span>
+              </div>
+              <ul>{order.items.map((item, index) => <li key={`${order.id}-${item.id}-${index}`}>
+                {item.qty} × {item.name || item.id}
+                {item.voided ? <em className="voided"> {t("voidedCount", { count: item.voided })}</em> : null}
+                {item.modifiers?.length ? <em> ({item.modifiers.map((modifier) => modifier.name).join(" · ")})</em> : null}
+              </li>)}</ul>
+              {order.note && <p className="board-note">{t("note", { note: order.note })}</p>}
+            </li>)}</ul> : <div className="admin-empty">{t("billEmpty")}</div>}
+      </Drawer>;
     })()}
 
-    {props.bill && <div className="bill-overlay" onClick={(event) => { if (event.target === event.currentTarget) props.onCloseBill(); }}>
-      <div className="bill-sheet" role="dialog" aria-modal="true" aria-label={t("billDialog")}>
-      <div className="board-card-head"><b>{props.bill.table.startsWith("TA-") ? t("billTitleTakeaway", { no: props.bill.table.replace(/^TA-/, "") }) : t("billTitle", { table: props.bill.table })}</b><button className="ghost-action" onClick={props.onCloseBill}>{t("close")}</button></div>
-      {props.bill.items.length ? <>
-        <ul className="bill-items">{props.bill.items.map((item, index) => <li key={`${item.orderNo}-${index}`}><span>{item.qty} × {item.name}</span><span>{item.lineTotal.toFixed(2)} · {item.vatSplit ? item.vatSplit.map((part) => `${part.percent}%`).join("/") : `${item.vatPercent}%`}</span></li>)}</ul>
+    {props.bill && <Drawer label={t("billDialog")} onClose={props.onCloseBill}
+      title={<b>{props.bill.table.startsWith("TA-") ? t("billTitleTakeaway", { no: props.bill.table.replace(/^TA-/, "") }) : t("billTitle", { table: props.bill.table })}</b>}
+      footer={props.bill.items.length > 0 && <>
         <div className="bill-total"><span>{t("billTotal")}</span><b>{formatMoney(euro(props.bill.total), language)}</b></div>
-        <table className="bill-vat"><thead><tr><th>{t("billRate")}</th><th>{t("billNet")}</th><th>{t("billVat")}</th><th>{t("billGross")}</th></tr></thead><tbody>{props.bill.vatBreakdown.map((group) => <tr key={group.percent}><td>{group.percent}%</td><td>{group.net.toFixed(2)}</td><td>{group.vat.toFixed(2)}</td><td>{group.gross.toFixed(2)}</td></tr>)}</tbody></table>
-        <p className="bill-disclaimer">{t("billDisclaimer")}</p>
         <div className="board-actions">
           <button className="ghost-action" disabled={props.busy} onClick={() => void props.onPrintBill(props.bill!.table)}>{t("billPrint")}</button>
           {/* Paying is at the POS, where the waiter's receipt is theirs. */}
           <a className="primary-action" {...jumpLinkProps("pos.html")}>{t("billTakePayment")}</a>
         </div>
+      </>}>
+      {props.bill.items.length ? <>
+        <ul className="bill-items">{props.bill.items.map((item, index) => <li key={`${item.orderNo}-${index}`}><span>{item.qty} × {item.name}</span><span>{item.lineTotal.toFixed(2)} · {item.vatSplit ? item.vatSplit.map((part) => `${part.percent}%`).join("/") : `${item.vatPercent}%`}</span></li>)}</ul>
+        <table className="bill-vat"><thead><tr><th>{t("billRate")}</th><th>{t("billNet")}</th><th>{t("billVat")}</th><th>{t("billGross")}</th></tr></thead><tbody>{props.bill.vatBreakdown.map((group) => <tr key={group.percent}><td>{group.percent}%</td><td>{group.net.toFixed(2)}</td><td>{group.vat.toFixed(2)}</td><td>{group.gross.toFixed(2)}</td></tr>)}</tbody></table>
+        <p className="bill-disclaimer">{t("billDisclaimer")}</p>
       </> : <div className="admin-empty">{t("billEmpty")}</div>}
-      </div>
-    </div>}
+    </Drawer>}
 
     {showCards && <TableCards
       tables={props.registeredTables}

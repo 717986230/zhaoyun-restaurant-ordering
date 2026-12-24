@@ -435,6 +435,31 @@ test("the table page shows what is on each table, and locking stops it ordering"
   await expect.poll(() => lockedWith).toEqual({ locked: true });
 });
 
+test("a table's details open in a drawer: beside the list on a wide screen, a sheet to tap away on a phone", async ({ page }) => {
+  const free = (table) => ({ table, label: "", enabled: true, locked: false, lockedAt: null, registered: true, state: "free", total: 0, since: null, orders: [] });
+  await page.unroute("**/api/admin/tables/overview");
+  await page.route("**/api/admin/tables/overview", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tables: [free("07"), free("08")] }) }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/admin.html");
+  await openTab(page, "桌位");
+  const drawer = page.locator(".drawer");
+  await page.locator(".table-tile[data-table='07'] .table-tile-head").click();
+  await expect(drawer).toHaveAttribute("aria-label", "桌 07");
+  // The list stays in use: the next table takes the place of the first.
+  await page.locator(".table-tile[data-table='08'] .table-tile-head").click();
+  await expect(drawer).toHaveCount(1);
+  await expect(drawer).toHaveAttribute("aria-label", "桌 08");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".table-tile[data-table='07'] .table-tile-head").click();
+  await expect(drawer).toBeVisible();
+  // The dimmed page above the sheet.
+  await page.mouse.click(195, 30);
+  await expect(drawer).toHaveCount(0);
+});
+
 test("a table's bill prints for the guest, and payment is taken at the POS", async ({ page }) => {
   const table = {
     table: "07", label: "", enabled: true, locked: true, lockedAt: new Date().toISOString(), registered: true,
