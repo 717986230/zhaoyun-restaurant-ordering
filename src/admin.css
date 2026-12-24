@@ -6848,3 +6848,13 @@ button.report-tile-link:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The kitchen's emergency brake: guest ordering on or off, always in view at the top of the settings. */
+.ordering-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
