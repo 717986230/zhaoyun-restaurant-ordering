@@ -163,10 +163,11 @@ export function assertGuestOrder({
       "We are not taking orders at this hour",
       409,
     );
-  if (channel === "pickup" && !customer)
+  // Every guest order, at the table or for pickup, belongs to a member.
+  if (!customer)
     throw guestOrderError(
       "SIGN_IN_REQUIRED",
-      "Sign in to order for pickup",
+      "Sign in to order",
       401,
     );
   if (

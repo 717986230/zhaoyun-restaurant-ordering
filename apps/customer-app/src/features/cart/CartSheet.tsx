@@ -8,6 +8,7 @@ import { orderItems, summarize } from "../../app/cart";
 import { g, refusal } from "../../app/guest-i18n";
 import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
+import { markReturnToCart } from "../../app/returnToCart";
 import { newRequestId } from "../../app/ordering";
 import type { OrderingState } from "../../app/ordering";
 import { clearTableIdentity } from "../../app/table";
@@ -75,13 +76,14 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   const tooDear = summary.totalCents > ordering.maxOrderCents;
   // Only evaluate point shortage once signed in, otherwise guests tapping Sign in with a reward item get deadlocked.
   const shortOfPoints = account.signedIn && summary.points > (account.customer?.points ?? 0);
-  const needsAccount = (channel === "pickup" || summary.rewards > 0) && !account.signedIn;
+  const needsAccount = !account.signedIn;
   const blocked = !ordering.open || !channel || !summary.lines.length || tooMany || tooDear || shortOfPoints;
 
   async function submit() {
     if (blocked || busy || !channel) return;
     if (needsAccount) {
       saveCartMeta(note, channel);
+      markReturnToCart();
       dispatch({ type: "sheet", sheet: "account" });
       return;
     }
@@ -111,7 +113,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
       if (!(failure instanceof ApiError)) {
         setError(g(language, "offline"));
       } else {
-        if (failure.code === "SIGN_IN_REQUIRED") { saveCartMeta(note, channel); dispatch({ type: "sheet", sheet: "account" }); }
+        if (failure.code === "SIGN_IN_REQUIRED") { saveCartMeta(note, channel); markReturnToCart(); dispatch({ type: "sheet", sheet: "account" }); }
         if (failure.code === "TABLE_NOT_OPEN" || failure.code === "TABLE_RESERVED") void tableOrdering.refetch();
         if (failure.code === "SOLD_OUT") void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         // A dish counted out for today (每日限量) is named, with how many there still are.
@@ -197,7 +199,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
 
       <p className="cart-hint">{g(language, "payInStore")} · {g(language, "limits", { items: ordering.maxItems, amount: formatPrice(ordering.maxOrderCents, language) })}</p>
       {summary.points > 0 && <p className={`cart-hint ${shortOfPoints ? "warn" : ""}`}>{g(language, "pointsNeeded", { points: summary.points })}{account.customer ? ` · ${g(language, "points")}: ${account.customer.points}` : ""}</p>}
-      {needsAccount && <p className="cart-hint">{g(language, "pickupNeedsAccount")}</p>}
+      {needsAccount && <p className="cart-hint">{g(language, "orderNeedsAccount")}</p>}
     </>}
   </Sheet>;
 }
