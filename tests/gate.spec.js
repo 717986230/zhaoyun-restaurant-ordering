@@ -58,7 +58,7 @@ test("the first person through the door registers the restaurant's account", asy
 
   await expect.poll(() => submitted).toEqual({ login: "wirt@zhaoyun.at", name: "Frau Li", password: "kueche-2026" });
   // Registering signs in: straight into the console, the account's name in its head.
-  await expect(page.getByRole("button", { name: "菜品", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "今日", exact: true })).toBeVisible();
   await expect(page.locator(".admin-role")).toHaveText("Frau Li");
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("zy_admin_token"))).toBe("session-token");
 });
@@ -77,7 +77,7 @@ test("everyone after signs in with the account name and password, and a wrong on
   await expect(page.getByRole("heading", { name: "登录管理台" })).toBeVisible();
   // Nothing behind the door is drawn, not even the tabs: a tab that 403s is
   // not access control, and a tab that is merely hidden is not either.
-  await expect(page.getByRole("button", { name: "菜品", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "今日", exact: true })).toHaveCount(0);
   await expect(page.locator("input[name='password-repeat']")).toHaveCount(0);
 
   await page.locator("input[name='login']").fill("wirt@zhaoyun.at");
@@ -87,7 +87,7 @@ test("everyone after signs in with the account name and password, and a wrong on
 
   await page.locator("input[name='password']").fill("kueche-passwort");
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(page.getByRole("button", { name: "菜品", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "今日", exact: true })).toBeVisible();
 });
 
 test("the account's name and password are changed in the settings, against the password in force", async ({ page }) => {
