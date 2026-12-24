@@ -374,3 +374,38 @@ test("逐菜备注: a dish's note prints under it on the kitchen ticket", () => 
   const printed = plain(renderTickets(withNote, { capabilities: { printLanguage: "zh", encoding: "utf8" } }, { station: "kitchen" }));
   assert.match(printed, /备注: 少盐 不要香菜/, "the cook sees the note under the dish");
 });
+
+test("POST /api/admin/printers/discover tells the bridge to scan now and report found Wi-Fi printers", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zy-discover-now-"));
+  const app = await buildServer({ databasePath: path.join(directory, "db.sqlite"), uploadDir: path.join(directory, "media"), adminToken: ADMIN, logger: false });
+  await app.listen({ port: 0, host: "127.0.0.1" });
+  const thermal = await fakePrinter({ status: READY });
+  context.after(async () => {
+    await app.close();
+    await thermal.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const admin = async (method, url, body) => (await fetch(`${base}${url}`, { method, headers: { "x-admin-token": ADMIN, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
+  const { token } = await admin("POST", "/api/admin/pos-devices", { name: "Shop PC" });
+
+  const source = apiSource({ baseUrl: base, token });
+  const bridge = createBridge({
+    source,
+    bridgeId: "b-scan",
+    name: "Shop PC",
+    discover: () => discoverPrinters({ port: thermal.port, timeoutMs: 250, interfaces: { eth0: [{ family: "IPv4", internal: false, address: "127.0.0.9" }] } })
+  });
+  const runner = run(bridge, { pollMs: 50, checkMs: 50, scanMs: 0 });
+  context.after(() => runner.stop());
+
+  // Wait for first status check, then trigger on-demand Wi-Fi discovery from Admin.
+  assert.ok(await until(async () => (await admin("GET", "/api/admin/printers")).bridges.length === 1), "bridge checked in");
+  assert.deepEqual(await admin("POST", "/api/admin/printers/discover"), { ok: true });
+  assert.ok(await until(async () => (await admin("GET", "/api/admin/printers")).discovered.length === 1), "discovered printer reported");
+
+  const { discovered } = await admin("GET", "/api/admin/printers");
+  assert.equal(discovered[0].address, "127.0.0.1");
+  assert.equal(discovered[0].port, thermal.port);
+  assert.equal(discovered[0].escpos, true);
+});

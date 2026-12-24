@@ -160,7 +160,7 @@ export function createLanTransport({ connectTimeoutMs = 3500, statusTimeoutMs = 
  * port, and whether it answers like a receipt printer. An office printer
  * listens on 9100 too; that is what `escpos` tells apart.
  */
-export async function discoverPrinters({ port = 9100, timeoutMs = 400, concurrency = 64, interfaces = null } = {}) {
+export async function discoverPrinters({ port = 9100, timeoutMs = 800, concurrency = 64, interfaces = null } = {}) {
   const [net, os] = await Promise.all([import("node:net"), import("node:os")]);
   const hosts = new Set();
   for (const entries of Object.values(interfaces ?? os.networkInterfaces())) {
@@ -338,7 +338,7 @@ export function createBridge({ source, transport = createLanTransport(), bridgeI
         mark(printer, error);
       }
     }
-    await report(served);
+    return report(served);
   }
 
   /** The shop's network searched for printers; the console offers them to add. */
