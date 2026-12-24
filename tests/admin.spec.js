@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, test } from "./support/test.js";
-import { answerConfirm, openSettingsCards } from "./support/admin.js";
+import { answerConfirm, openSettingsCards, openTab } from "./support/admin.js";
 import { isolateLive } from "./support/live.js";
 
 const require = createRequire(import.meta.url);
@@ -85,7 +85,7 @@ test("orders board renders server orders and advances their status", async ({ pa
       items: [{ id: "80", name: "黑椒牛柳", qty: 2 }], createdAt: new Date().toISOString()
     } }) });
   });
-  await page.getByRole("button", { name: "订单", exact: true }).click();
+  await openTab(page, "订单");
   const order = page.locator(".board-column").first().locator(".board-card");
   await expect(order).toContainText("桌 12");
   await expect(order).toContainText("黑椒牛柳");
@@ -109,7 +109,7 @@ test("service call is acknowledged from the orders board", async ({ page }) => {
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
     } }) });
   });
-  await page.getByRole("button", { name: "订单", exact: true }).click();
+  await openTab(page, "订单");
   // Service calls sit in the floor column; the failed-print cards share the
   // compact card class, so exclude them rather than matching by position.
   const request = page.locator(".board-card.compact:not(.failed)");
@@ -122,14 +122,14 @@ test("service call is acknowledged from the orders board", async ({ page }) => {
 
 test("admin workspace loads catalog and printer modules", async ({ page }) => {
   await expect(page.locator(".admin-status.online")).toBeVisible();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await expect(page.locator(".product-list")).toContainText("黑椒牛柳");
   await page.locator(".product-row").click({ force: true });
   // 口味/规格 is now a visual editor: the dish's existing group loads into it,
   // and the hidden field it keeps in sync is what the form still submits.
   await expect(page.locator('input[name="modifiers"]')).toHaveValue(/"spice"/);
   await expect(page.locator(".modifier-group .modifier-names input").first()).toHaveValue("辣度");
-  await page.getByRole("button", { name: "打印", exact: true }).click();
+  await openTab(page, "打印");
   await expect(page.locator(".printer-list")).toContainText("厨房打印机");
   // Searching the room and test prints need the Android shell; a browser has
   // no radio to search with, so it is not offered a button that cannot work.
@@ -137,7 +137,7 @@ test("admin workspace loads catalog and printer modules", async ({ page }) => {
 });
 
 test("a manager picks a menu style, and the choice is saved", async ({ page }) => {
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const picker = page.locator(".theme-picker").first();
   await expect(picker).toBeVisible();
   await expect(picker.locator(".theme-swatch.selected")).toContainText("墨玉");
@@ -168,7 +168,7 @@ test("a festive style left on past its season is flagged, with one tap to what f
   });
   menuTheme = "christmas";
   await page.reload();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const hint = page.locator("#themeSeasonHint");
   await expect(hint).toContainText("圣诞节");
   await expect(hint).toContainText("季节已经过了");
@@ -188,7 +188,7 @@ test("a festive style shows no reminder while it is in season", async ({ page, c
   });
   menuTheme = "christmas";
   await page.reload();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await expect(page.locator(".theme-picker.festive")).toBeVisible();
   await expect(page.locator("#themeSeasonHint")).toHaveCount(0);
 });
@@ -203,7 +203,7 @@ test("a manager has the menu dress for the season on its own, and sees what it w
     Date = Fixed;
   });
   await page.reload();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await expect(page.locator("#themeSeasonNow")).toHaveCount(0);
 
   await page.getByRole("switch", { name: "按季节自动换装" }).click();
@@ -214,12 +214,12 @@ test("a manager has the menu dress for the season on its own, and sees what it w
   // With it on, the out-of-season reminder stands down even on a festive base.
   menuTheme = "christmas";
   await page.reload();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await expect(page.locator("#themeSeasonHint")).toHaveCount(0);
 });
 
 test("a manager chooses the menu's languages, and cannot switch off the last one", async ({ page }) => {
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const languages = page.getByRole("group", { name: "菜单语言" });
   const toggle = (name) => languages.getByRole("button", { name });
   // English and German are on out of the box; Chinese is one tap away.
@@ -280,7 +280,7 @@ test("a combo is built by packaging existing dishes into a new entry", async ({ 
     } }) });
   });
 
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await expect(page.locator(".product-list")).toContainText("黑椒牛柳");
   // "套餐" lists the dishes that package others — none yet.
   await page.locator(".filter-tabs").getByRole("button", { name: "套餐" }).click();
@@ -321,7 +321,7 @@ test("a combo is built by packaging existing dishes into a new entry", async ({ 
 
 test("admin controls remain usable in the responsive matrix", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "管理模块" })).toBeInViewport();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   // Only a separately installed tablet needs a server address, so the form
   // stays folded until someone asks for it.
   await page.getByText("服务器连接").click();
@@ -374,7 +374,7 @@ test("a table card carries the entry link a guest phone will scan", async ({ pag
   ] }) }));
   await page.goto("/admin.html");
   // The cards live on the tables page now, not under settings.
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
   await page.getByRole("button", { name: /生成桌卡/ }).click();
 
   const cards = page.locator(".table-card");
@@ -415,7 +415,7 @@ test("the table page shows what is on each table, and locking stops it ordering"
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ table: { table: "07", label: "窗边", token: "t", enabled: true, locked: true, lockedAt: new Date().toISOString() } }) });
   });
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
 
   const seven = page.locator(".table-tile", { hasText: "桌 07" });
   // Compact square tiles show state & total outside; clicking opens the ordered dishes.
@@ -458,7 +458,7 @@ test("a table's bill prints for the guest, and payment is taken at the POS", asy
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ bill: { table: "07", orderNos: [], orderIds: [], items: [], vatBreakdown: [], total: 12.5, issuedAt: new Date().toISOString(), fiscalReceipt: false, printJobId: "job-1" } }) });
   });
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
   await page.locator(".table-tile", { hasText: "桌 07" }).getByRole("button", { name: "结账" }).click();
 
   // The bill is for the guest to read; printing it pays nothing.
@@ -494,7 +494,7 @@ test("the tables page filters by state, and its cards print from the room", asyn
     { table: "07", label: "", token: "tok-07-secret", enabled: true }
   ] }) }));
   await page.goto("/admin.html");
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
 
   // The counts are on the chips; the room is one tap away from one state.
   await expect(page.getByRole("button", { name: "空闲 · 1" })).toBeVisible();
@@ -513,7 +513,7 @@ test("the tables page filters by state, and its cards print from the room", asyn
 });
 
 test("a dish's category is picked from the menu's categories, not typed", async ({ page }) => {
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await page.locator(".product-row").first().click({ force: true });
   const category = page.locator('select[name="category"]');
   await expect(category).toBeVisible();
@@ -534,6 +534,8 @@ test("the console says Admin, and switches its own language without touching the
   const head = page.locator(".admin-head");
   await expect(head).toContainText("赵云");
   await expect(head).not.toContainText("经理");
+  // The whole menu is on screen on a wide window; a phone keeps four in its bar.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByRole("navigation", { name: "管理模块" })).toHaveText("今日会员桌位预约订单外卖菜品库存打印报表账单营销设置跳转");
 
   const picker = page.getByRole("group", { name: "界面语言" });
@@ -552,7 +554,7 @@ test("the console says Admin, and switches its own language without touching the
 });
 
 test("the restaurant's name and the menu title are the owner's to change", async ({ page }) => {
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await page.locator('input[name="restaurantName"]').fill("Goldener Drache");
   await page.locator('input[name="menuTitle"]').fill("Speisekarte");
   await page.locator('input[name="restaurantName"]').press("Enter");
@@ -568,12 +570,13 @@ test("the restaurant's name and the menu title are the owner's to change", async
 test("orders, tables and printers stay out of the way until ordering is switched on", async ({ page }) => {
   appSettings.showOrdering = false;
   await page.reload();
+  await page.setViewportSize({ width: 1280, height: 800 });
   const nav = page.getByRole("navigation", { name: "管理模块" });
   // 报表 (money view) and 桌位 (table status) stay within reach even with the
   // board/printer toggle off — a manager needs them every service.
   await expect(nav).toHaveText("今日会员桌位预约外卖菜品库存报表账单营销设置跳转");
 
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await page.getByRole("switch", { name: "显示实时订单看板和打印机" }).click();
   await expect.poll(() => appSettings.showOrdering).toBe(true);
   await expect(nav).toHaveText("今日会员桌位预约订单外卖菜品库存打印报表账单营销设置跳转");
@@ -590,7 +593,7 @@ test("a dish is copied in one tap, and the copy opens ready to change", async ({
       appearance: { art: "#222", pattern: "ring" }, available: true, published: false, printStation: "kitchen", media: [], modifiers: []
     } }) });
   });
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await page.locator(".product-row").first().click({ force: true });
   await page.getByRole("button", { name: /复制这个菜品/ }).click();
   await expect.poll(() => duplicated).toBe(true);
@@ -601,7 +604,7 @@ test("a dish is copied in one tap, and the copy opens ready to change", async ({
 });
 
 test("a dish goes onto the promotions page from its editor, and the page is switched on in settings", async ({ page }) => {
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await page.locator(".product-row").first().click({ force: true });
   const toggle = page.getByRole("button", { name: /放到活动页/ });
   await toggle.click();
@@ -609,7 +612,7 @@ test("a dish goes onto the promotions page from its editor, and the page is swit
   await expect(page.getByRole("button", { name: /在活动页上/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".product-row .feature-mark")).toHaveCount(1);
 
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".settings-card", { has: page.locator("#featured-title") });
   await expect(card.locator(".featured-list li")).toContainText(["黑椒牛柳"]);
   await card.getByRole("switch", { name: "在菜单上显示活动页" }).click();
@@ -630,11 +633,11 @@ test("no admin screen is wider than the window, at any common width", async ({ p
   const fits = () => page.evaluate((limit) => document.scrollingElement.scrollWidth <= limit + 1, width);
   for (width of [360, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "菜品", exact: true }).click();
+    await openTab(page, "菜品");
     expect(await fits(), `dishes at ${width}px`).toBe(true);
     await page.locator(".product-row").first().click({ force: true });
     expect(await fits(), `dish editor at ${width}px`).toBe(true);
-    await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+    await openTab(page, "设置");
     expect(await fits(), `settings at ${width}px`).toBe(true);
   }
 });
@@ -651,7 +654,7 @@ test("on a computer the dishes page fits the window, and the long list scrolls i
   for (const [width, height] of [[1024, 700], [1440, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
     await expect(page.locator(".product-row")).toHaveCount(120);
     const measured = await page.evaluate(() => {
       const list = document.querySelector(".product-list");
@@ -686,7 +689,7 @@ test("the header and tabs stay on screen, and a long page goes back to its top i
   // A phone: the whole page scrolls, under the header and the tabs.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await expect(page.locator(".product-row")).toHaveCount(120);
   await expect(page.locator(".back-to-top")).not.toHaveClass(/\bon\b/);
   await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight / 2));
@@ -694,7 +697,8 @@ test("the header and tabs stay on screen, and a long page goes back to its top i
   // In the window's bottom-right corner.
   const corner = await toTop.boundingBox();
   expect(corner.x + corner.width).toBeGreaterThan(390 - 70);
-  expect(corner.y + corner.height).toBeGreaterThan(844 - 70);
+  // Above the bottom menu bar.
+  expect(corner.y + corner.height).toBeGreaterThan(844 - 150);
   expect((await page.locator(".admin-head").boundingBox()).y).toBe(0);
   await expect(tabs).toBeInViewport();
   await toTop.click();
@@ -703,7 +707,7 @@ test("the header and tabs stay on screen, and a long page goes back to its top i
   // A computer: the dish list scrolls in its own box, and the button follows it there.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await expect(page.locator(".product-row")).toHaveCount(120);
   const list = page.locator(".product-list");
   await list.evaluate((node) => { node.scrollTop = node.scrollHeight; });
@@ -732,7 +736,7 @@ test("the menu's QR code downloads as a PNG that a phone can scan", async ({ pag
     { table: "12", label: "窗边", enabled: true, locked: false, lockedAt: null, registered: true, state: "free", total: 0, since: null, orders: [] }
   ] }) }));
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
 
   /** The downloaded file, decoded in the page by a real QR reader. */
   const scan = async (trigger) => {
@@ -775,7 +779,7 @@ test("the menu's QR code downloads as a PNG that a phone can scan", async ({ pag
   expect(table.text).toBe(shown);
 
   // The menu's own code lives on the links page, and carries the bare menu.
-  await page.getByRole("button", { name: "跳转" }).click();
+  await openTab(page, "跳转");
   const menu = await scan(() => page.getByRole("button", { name: /下载菜单二维码/ }).click());
   expect(menu.name).toBe("menu-qr.png");
   expect(menu.text).toBe(shown.split("?")[0]);
@@ -799,7 +803,7 @@ test("a set opened for editing shows its dishes, and saving it keeps them", asyn
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ product: set }) });
   });
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   // A set's thumbnail is its dishes, and "套餐" lists it.
   await page.locator(".filter-tabs").getByRole("button", { name: "套餐" }).click();
   await expect(page.locator(".product-row")).toHaveCount(1);
@@ -821,7 +825,7 @@ test("the promotions and set menus pages are given hours in settings, and have t
     if (request.url().endsWith("/api/admin/settings") && request.method() === "PUT") saves.push(request.postDataJSON());
   });
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = (title) => page.locator(".settings-card", { has: page.getByRole("heading", { name: title, exact: true }) });
 
   // The set menus page: weekends, 11:30 to 15:00.
@@ -858,19 +862,19 @@ test("the promotions and set menus pages are given hours in settings, and have t
 test("a settings card opens folded to its title and what is set in it, and stays as it was left", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("zy_admin_opened", "[]"));
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".settings-card", { has: page.getByRole("heading", { name: "餐厅", exact: true }) });
   await expect(card.getByLabel("餐厅名称")).toBeHidden();
   await expect(card.locator(".settings-summary")).toHaveText("赵云 · La Carte");
   await card.locator("summary").click();
   await expect(card.getByLabel("餐厅名称")).toBeVisible();
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await expect(card.getByLabel("餐厅名称")).toBeVisible();
   await card.locator("summary").click();
   await expect(card.getByLabel("餐厅名称")).toBeHidden();
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await expect(card.getByLabel("餐厅名称")).toBeHidden();
 });
 
@@ -884,7 +888,7 @@ test("on a computer, a long set's editor keeps its save button on screen", async
   await page.unroute("**/api/admin/products");
   await page.route("**/api/admin/products", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products: [...dishes, set] }) }));
   await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await page.locator(".product-row", { hasText: "大套餐" }).click();
   await expect(page.getByRole("button", { name: "保存修改" })).toBeInViewport();
 });
@@ -899,7 +903,7 @@ test("the first three tabs are chosen in settings, none fixed, and cannot repeat
     dish("r1", "RAMEN"), dish("s1", "SUSHI"), { ...dish("set", "SET"), bundleItems: [{ productId: "r1", quantity: 1 }] }
   ] }) }));
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".settings-card", { has: page.getByRole("heading", { name: "导航标签顺序", exact: true }) });
   const [first, second, third] = [card.getByLabel("第 1 个"), card.getByLabel("第 2 个"), card.getByLabel("第 3 个")];
   // Nothing chosen: the usual order, promotions first.
@@ -938,7 +942,7 @@ test("the tabs are named per menu language, and a category is renamed with its d
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ renamed: 1, category: renamed.to, settings: appSettings }) });
   });
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".settings-card", { has: page.getByRole("heading", { name: "分类与标签名称", exact: true }) });
   await expect(card.locator(".tab-names li")).toHaveCount(3);
   // One field per language the menu is in (English and German here); an
@@ -977,7 +981,7 @@ test("VAT is kept per dish and per category: counts, a mixed category marked, a 
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ updated: 2, category: sent.category, vatPercent: sent.vatPercent }) });
   });
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".settings-card", { has: page.getByRole("heading", { name: "税率（USt）", exact: true }) });
   const drinks = card.locator('li[data-category="DRINKS"]');
   // A drink left at the food rate shows up: the category is mixed.
@@ -997,7 +1001,7 @@ test("VAT is kept per dish and per category: counts, a mixed category marked, a 
   await expect(drinks).not.toContainText("混合税率");
 
   // Down the dishes list every dish shows its rate, a set shows it is split.
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await expect(page.locator(".product-row", { hasText: "d2" }).locator(".vat-badge")).toHaveText("20%");
   await expect(page.locator(".product-row", { hasText: "s1" }).locator(".vat-badge")).toHaveText("拆分");
   // On one line with the price and the status dot, at any width.
@@ -1017,7 +1021,7 @@ test("the console and the POS each install as their own app, opening straight to
     expect(manifest).toMatchObject({ short_name: name, start_url: `./${app}.html`, scope: `./${app}.html`, display: "standalone" });
     expect((await request.get(`/${manifest.icons[0].src}`)).ok()).toBe(true);
   }
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await expect(page.getByRole("heading", { name: "桌面版", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /安装/ })).toHaveCount(0);
 });
@@ -1032,7 +1036,7 @@ test("the owner gives the installed menu the restaurant's own icon, every size m
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ icons: { menu, pos: null, admin: null } }) });
   });
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const menu = page.locator('#appIcons li[data-app="menu"]');
   await expect(menu).toContainText("菜单（客人）");
   await expect(menu).toContainText("默认图标");
@@ -1058,7 +1062,7 @@ test("the owner gives the installed menu the restaurant's own icon, every size m
 });
 
 test("跳转 lists the other apps, each a tap away in a tab of its own", async ({ page }) => {
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "跳转", exact: true }).click();
+  await openTab(page, "跳转");
   const links = page.locator("#linksPanel .link-list a");
   await expect(links.locator("strong")).toHaveText(["门店库存", "顾客菜单", "在线预约", "POS 收银"]);
   for (const link of await links.all()) await expect(link).toHaveAttribute("target", "_blank");
@@ -1071,7 +1075,7 @@ test("the owner chooses the drinks the cart offers, or leaves it to the best sel
   appSettings.cartSuggestions = { enabled: true, productIds: [] };
   await openSettingsCards(page);
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator("#suggestDrinks");
   await expect(card).toContainText("自动推荐最近 30 天卖得最好的 3 款饮品");
   await card.getByRole("switch").uncheck();
@@ -1082,7 +1086,7 @@ test("the owner chooses the drinks the cart offers, or leaves it to the best sel
 test("the restaurant's time zone is chosen in settings", async ({ page }) => {
   appSettings.timeZone = "Europe/Vienna";
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const zone = page.getByLabel("时区");
   await expect(zone).toHaveValue("Europe/Vienna");
   // The main zones only, by name, not the four hundred the world has.
@@ -1133,7 +1137,7 @@ test("the manager adds a waiter with a PIN, switches one off, and unpairs a lost
     if (route.request().method() === "DELETE") devices = [];
     return route.request().method() === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ devices }) });
   });
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".staff-card");
   await expect(card.locator('li[data-staff="Li"]')).toBeVisible();
 
@@ -1186,7 +1190,7 @@ test("printers: the bridge and each printer's state, pairing a bridge, a test pa
     ? route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ device: { id: "d1", name: "打印桥", createdAt: now, lastSeenAt: null }, token: "bridge-token-123" }) })
     : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ devices: [] }) }));
   await page.reload();
-  await page.locator(".admin-tabs button", { hasText: "打印" }).click();
+  await openTab(page, "打印");
 
   const bridge = page.locator(".print-bridge");
   await expect(bridge).toContainText("在线 · Kassen-PC · 刚刚");
@@ -1227,7 +1231,7 @@ test("printers: the bridge and each printer's state, pairing a bridge, a test pa
 test("a station with dishes and no printer is called out, and the setup steps show until a bridge is connected", async ({ page }) => {
   await page.route("**/api/admin/printers", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ printers: [], bridges: [], queue: { waiting: 0, failed: 0 }, discovered: [] }) }));
   await page.reload();
-  await page.locator(".admin-tabs button", { hasText: "打印" }).click();
+  await openTab(page, "打印");
   await expect(page.locator(".print-warning")).toHaveText("⚠ 厨房（1 道菜）还没有能用的打印机，制作单打不出来。");
   await expect(page.locator(".print-bridge")).toContainText("还没有连接打印桥");
   await expect(page.locator(".bridge-steps > li")).toHaveCount(4);
@@ -1251,7 +1255,7 @@ test("tables 1–20 get their QR cards in one go, each with its own code, ready 
   const dialogs = [];
 
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
 
   // The defaults are set up once, from the Tables page's own edit button —
   // not from settings, where the one-click setup used to live.
@@ -1316,7 +1320,7 @@ test("the manager adds, renumbers and removes tables, and a table open on a POS 
   const dialogs = [];
 
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(page, "桌位");
 
   // Open on a POS: locked, whose it is, and nothing here to press.
   const two = page.locator(".table-tile[data-table='2']");
@@ -1386,7 +1390,7 @@ test("the manager reads the takings for a period: totals, hours, dishes and wait
     } }) });
   });
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "报表", exact: true }).click();
+  await openTab(page, "报表");
 
   await expect(page.locator("[data-report=gross]")).toHaveText("€49.00");
   await expect(page.locator("[data-report=receipts]")).toHaveText("2");
@@ -1433,7 +1437,7 @@ test("the dishes still without a photo are one tap away, and the tap goes once t
   await page.route("**/api/admin/products", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products }) }));
   await page.route("**/media/x.jpg", (route) => route.fulfill({ status: 404 }));
   await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await page.locator("#filterNoPhoto").click();
   await expect(page.locator("#filterNoPhoto")).toHaveText("缺照片 2");
   await expect(page.locator(".product-row")).toHaveText([/菜 2/, /菜 4/]);
@@ -1442,7 +1446,7 @@ test("the dishes still without a photo are one tap away, and the tap goes once t
 
   products = products.map((product) => dish(product.id, true));
   await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
   await expect(page.locator("#filterNoPhoto")).toHaveCount(0);
 });
 
@@ -1458,7 +1462,7 @@ test("the photo field shows the current picture, the 待上传 gap, and the file
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
   await page.route("**/media/have.jpg", (route) => route.fulfill({ status: 200, contentType: "image/png", body: png }));
   await page.reload();
-  await page.getByRole("button", { name: "菜品", exact: true }).click();
+  await openTab(page, "菜品");
 
   // A dish with a photo shows it, and the field offers to replace it.
   await page.locator(".product-row", { hasText: "菜 1" }).click();
@@ -1479,7 +1483,7 @@ test("the photo field shows the current picture, the 待上传 gap, and the file
 // when the console runs as a home-screen app on iOS — a standalone web app gets
 // no second tab there, so a same-origin target="_blank" link opens a blank.
 test("跳转 opens the booking and POS pages in a new tab in a browser", async ({ page }) => {
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "跳转", exact: true }).click();
+  await openTab(page, "跳转");
   const booking = page.locator('a[data-link="booking"]');
   const pos = page.locator('a[data-link="pos"]');
   await expect(booking).toHaveAttribute("href", /book\.html$/);
@@ -1494,7 +1498,7 @@ test("跳转 navigates in place when installed, so iOS does not open a black scr
   // tap navigate, and iOS hands these out-of-scope pages to Safari.
   await page.addInitScript(() => Object.defineProperty(window.navigator, "standalone", { value: true, configurable: true }));
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "跳转", exact: true }).click();
+  await openTab(page, "跳转");
   const booking = page.locator('a[data-link="booking"]');
   const pos = page.locator('a[data-link="pos"]');
   await expect(booking).toHaveAttribute("href", /book\.html$/);
@@ -1516,7 +1520,7 @@ for (const [locale, [reportsTab, membersTab]] of Object.entries(PERIOD_TABS)) fo
       test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/admin.html");
-      await page.getByRole("button", { name: reportsTab, exact: true }).click();
+      await openTab(page, reportsTab);
       const buttons = page.locator(".report-range .report-presets button");
       await expect(buttons).toHaveCount(5);
       const boxes = await buttons.evaluateAll(rowsOf);
@@ -1528,7 +1532,7 @@ for (const [locale, [reportsTab, membersTab]] of Object.entries(PERIOD_TABS)) fo
       }
       console.log(`reports ${locale} ${width}: rows=${new Set(boxes.map((box) => box.top)).size}`);
       // The members' overview keeps its three buttons on one row, as before.
-      await page.getByRole("button", { name: membersTab, exact: true }).click();
+      await openTab(page, membersTab);
       const stats = page.locator(".member-stats .report-presets button");
       await expect(stats).toHaveCount(3);
       const tops = new Set((await stats.evaluateAll(rowsOf)).map((box) => box.top));
@@ -1589,7 +1593,7 @@ test("the bill detail names the order numbers its lines came from", async ({ pag
   await page.route("**/api/admin/receipts?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipts }) }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await openTab(page, "账单");
   const rows = page.locator(".orders-table tbody tr");
   await rows.nth(0).getByRole("button", { name: "明细" }).click();
   await expect(page.locator("#ordersRecord .orders-detail-head")).toContainText("订单号 #261202-AB12C, #261202-DE34F");
@@ -1603,9 +1607,9 @@ test("the bill detail names the order numbers its lines came from", async ({ pag
   await page.setViewportSize({ width: 360, height: 800 });
   const many = Array.from({ length: 12 }, (_, index) => `261202-A${String(index).padStart(4, "0")}`);
   receipts[1].orderNos = many;
-  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await openTab(page, "账单");
   await page.reload();
-  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await openTab(page, "账单");
   await rows.nth(1).getByRole("button", { name: "明细" }).click();
   const line = page.locator("#ordersRecord .orders-detail-orders");
   await expect(line).toContainText("等 9 个");
@@ -1623,7 +1627,7 @@ test("the bill detail names the order numbers its lines came from", async ({ pag
   await page.mouse.click(5, 5);
   receipts[1].orderNos = many.slice(0, 4);
   await page.reload();
-  await page.getByRole("button", { name: "账单", exact: true }).click();
+  await openTab(page, "账单");
   await rows.nth(1).getByRole("button", { name: "明细" }).click();
   await expect(page.locator("#ordersRecord .orders-detail-orders")).toContainText(`#${many[3]}`);
   await expect(page.locator("#ordersRecord .orders-detail-orders")).not.toContainText("等");
@@ -1639,7 +1643,7 @@ for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_
       await page.route("**/api/admin/reports/members?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ report: { from: "2026-12-01", to: "2026-12-02", timeZone: "Europe/Vienna", members: { total: 1, new: 0, active: 0 }, balance: { outstandingCents: 500, topUpCents: 0, bonusCents: 0, spentCents: 0 }, points: { outstanding: 12, earned: 0, redeemed: 0 }, repeat: { buyers: 0, repeatBuyers: 0, ratePct: 0 }, topBalance: [], topPoints: [] } }) }));
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/admin.html");
-      await page.getByRole("button", { name: tab, exact: true }).click();
+      await openTab(page, tab);
       const row = page.locator("[data-customer='guest@example.at']");
       await expect(row).toBeVisible();
       // Not on the row itself any more.
@@ -1692,7 +1696,7 @@ test("a failing members overview is asked for once, not again and again", async 
   await page.route("**/api/admin/reports/members?*", (route) => { asked += 1; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) }); });
   await page.route("**/api/admin/customers?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ customers: [] }) }));
   await page.goto("/admin.html");
-  await page.getByRole("button", { name: "会员", exact: true }).click();
+  await openTab(page, "会员");
   await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
   await page.waitForTimeout(2500);
   expect(asked).toBeLessThanOrEqual(2);
@@ -1711,7 +1715,7 @@ test("a failing members overview is asked for once, not again and again", async 
   // The same for the system page, whose staff list loads on open.
   let staff = 0;
   await page.route("**/api/admin/staff", (route) => { staff += 1; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) }); });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   await page.waitForTimeout(2500);
   expect(staff).toBeLessThanOrEqual(3);
 });
@@ -1724,7 +1728,7 @@ test("出单顺序: a category is given a course on the kitchen ticket and it is
     if (request.url().endsWith("/api/admin/settings") && request.method() === "PUT") saves.push(request.postDataJSON());
   });
   await page.reload();
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
   const card = page.locator(".settings-card", { has: page.getByRole("heading", { name: "出单顺序", exact: true }) });
   const main = card.locator(`li[data-category="${mainCategory}"]`);
   await main.getByRole("button", { name: "第2道" }).click();

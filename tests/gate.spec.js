@@ -1,5 +1,5 @@
 import { expect, test } from "./support/test.js";
-import { openSettingsCards } from "./support/admin.js";
+import { openSettingsCards, openTab } from "./support/admin.js";
 import { isolateLive } from "./support/live.js";
 
 /**
@@ -102,7 +102,7 @@ test("the account's name and password are changed in the settings, against the p
   await page.route("**/api/admin/staff", (route) => route.fulfill({ ...OK, body: JSON.stringify({ staff: [] }) }));
   await page.route("**/api/admin/pos-devices", (route) => route.fulfill({ ...OK, body: JSON.stringify({ devices: [] }) }));
   await page.goto("/admin.html");
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
 
   const card = page.locator(".account-form");
   await expect(card.locator("input[name='login']")).toHaveValue("wirt@zhaoyun.at");
@@ -135,7 +135,7 @@ test("with ADMIN_TOKEN a forgotten account password is set anew in the settings"
   await page.route("**/api/admin/staff", (route) => route.fulfill({ ...OK, body: JSON.stringify({ staff: [] }) }));
   await page.route("**/api/admin/pos-devices", (route) => route.fulfill({ ...OK, body: JSON.stringify({ devices: [] }) }));
   await page.goto("/admin.html");
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "设置", exact: true }).click();
+  await openTab(page, "设置");
 
   const form = page.locator(".account-recover");
   await form.locator("input[name='nextPassword']").fill("wieder-da-2026");
