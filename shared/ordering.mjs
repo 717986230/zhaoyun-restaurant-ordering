@@ -163,10 +163,11 @@ export function assertGuestOrder({
       "We are not taking orders at this hour",
       409,
     );
-  if (channel === "pickup" && !customer)
+  // Every guest order, at the table or for pickup, belongs to a member.
+  if (!customer)
     throw guestOrderError(
       "SIGN_IN_REQUIRED",
-      "Sign in to order for pickup",
+      "Sign in to order",
       401,
     );
   if (
@@ -312,15 +313,18 @@ export function planGuestOrder(
   const ordering = settings.guestOrdering;
   const { customer, channel } = guest;
   const payment = guest.payment ?? "in-store";
-  assertGuestOrder({
-    ordering,
-    timeZone: settings.timeZone,
-    channel,
-    customer,
-    payment,
-    at,
-    ...reads,
-  });
+  // A waiter has let this order through (guest-approval.mjs): what was checked
+  // when the guest sent it is not asked again, the order's size still is.
+  if (!guest.approved)
+    assertGuestOrder({
+      ordering,
+      timeZone: settings.timeZone,
+      channel,
+      customer,
+      payment,
+      at,
+      ...reads,
+    });
   const pickupNo = channel === "pickup" ? reads.nextPickupNo : null;
   const table =
     channel === "pickup"

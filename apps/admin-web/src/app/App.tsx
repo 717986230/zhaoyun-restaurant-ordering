@@ -528,6 +528,15 @@ export function App() {
     } catch (error) { failed(error, "printersSearchFailed"); }
   }
 
+  async function discoverNetworkPrinters() {
+    try {
+      await adminApi.discoverPrinters();
+      notify(t("printersScanningWifi"));
+      window.setTimeout(() => void loadPrinters(), 1500);
+      window.setTimeout(() => void loadPrinters(), 4000);
+    } catch (error) { failed(error, "printersSearchFailed"); }
+  }
+
   async function savePrinter(profile: Omit<PrinterProfile, "id">, id: string | null) {
     try {
       if (id) await adminApi.updatePrinter(id, profile); else await adminApi.createPrinter(profile);
@@ -550,7 +559,10 @@ export function App() {
     if (state.tab !== "printers" || state.role !== "manager") return undefined;
     void loadPrinters();
     const timer = window.setInterval(() => void loadPrinters(), 30_000);
-    return () => window.clearInterval(timer);
+    const stop = adminApi.live((event) => {
+      if (event.type === "print.discovered") void loadPrinters();
+    }, setLive);
+    return () => { window.clearInterval(timer); stop(); setLive(false); };
   }, [state.tab, state.role, loadPrinters]);
 
   async function deletePrinter(profile: PrinterProfile) {
@@ -853,7 +865,7 @@ export function App() {
         onRenameTable={(table: string, input: { table?: string; label?: string }) => editRoom(() => adminApi.renameTable(table, input), input.table ? t("tableRenamed", { table: input.table }) : t("tableSaved"))}
         onDeleteTable={async (table: string) => { await editRoom(() => adminApi.deleteTable(table), t("tableDeleted")); }}
       />}
-      {state.tab === "printers" && <PrintersPanel printers={state.printers} bridges={state.printBridges} queue={state.printQueue} found={state.printFound} dishesPerStation={dishesPerStation} apiBase={adminApi.storage.baseUrl} onDelete={deletePrinter} onTestRemote={testPrinterRemote} onPairBridge={pairPrintBridge} discovered={state.discoveredPrinters} editing={state.editingPrinter} native={nativePrinter.isNative()} onEdit={(editingPrinter) => setState((current) => ({ ...current, editingPrinter }))} onDiscover={discoverPrinters} onSave={savePrinter} onTest={testPrinter} />}
+      {state.tab === "printers" && <PrintersPanel printers={state.printers} bridges={state.printBridges} queue={state.printQueue} found={state.printFound} dishesPerStation={dishesPerStation} apiBase={adminApi.storage.baseUrl} onDelete={deletePrinter} onTestRemote={testPrinterRemote} onPairBridge={pairPrintBridge} discovered={state.discoveredPrinters} editing={state.editingPrinter} native={nativePrinter.isNative()} onEdit={(editingPrinter) => setState((current) => ({ ...current, editingPrinter }))} onDiscover={discoverPrinters} onDiscoverNetwork={discoverNetworkPrinters} onSave={savePrinter} onTest={testPrinter} />}
       {state.tab === "delivery" && <DeliveryPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
       {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
       {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}

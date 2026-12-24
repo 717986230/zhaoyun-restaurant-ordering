@@ -31,6 +31,7 @@ test("Worker on D1 satisfies the API contract", { skip: baseUrl ? false : "set W
         ...(options.tableToken ? { "x-table-token": options.tableToken } : {}),
         ...(options.deviceToken ? { "x-device-token": options.deviceToken } : {}),
         ...(options.customerToken ? { "x-customer-token": options.customerToken } : {}),
+        ...(options.ip ? { "cf-connecting-ip": options.ip } : {}),
         ...(options.headers ?? {})
       },
       ...(options.body ? { body: JSON.stringify(options.body) } : {}),

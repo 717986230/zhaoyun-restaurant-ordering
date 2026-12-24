@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from "react";
-import type { ApiOrder, GuestChannel } from "@zhaoyun/contracts";
+import type { ApiGuestApproval, ApiOrder, GuestChannel } from "@zhaoyun/contracts";
 import type { SelectedModifier } from "@zhaoyun/domain";
 import { cartKey } from "./cart";
 import type { Cart } from "./cart";
@@ -17,6 +17,8 @@ export interface PlacedOrder {
   table: string;
   pickupNo?: number;
   createdAt: string;
+  /** Set while a waiter has yet to let the order through: what the phone knows of it. */
+  approval?: ApiGuestApproval;
 }
 
 export interface CustomerState {
@@ -51,6 +53,7 @@ type Action =
   | { type: "cart-quantity"; key: string; quantity: number }
   | { type: "clear-cart" }
   | { type: "order-placed"; order: ApiOrder; channel: GuestChannel }
+  | { type: "order-awaiting"; approval: ApiGuestApproval }
   | { type: "sheet"; sheet: Sheet }
   | { type: "language"; language: CustomerState["language"] }
   | { type: "toast"; message: string };
@@ -128,6 +131,11 @@ function reducer(state: CustomerState, action: Action): CustomerState {
         ...(order.pickupNo ? { pickupNo: order.pickupNo } : {})
       };
       return { ...state, cart: {}, sheet: "orders", placed: [placed, ...state.placed.filter((entry) => entry.id !== order.id)].slice(0, MAX_PLACED) };
+    }
+    case "order-awaiting": {
+      const { approval } = action;
+      const placed: PlacedOrder = { clientRequestId: approval.clientRequestId, id: approval.id, no: "", channel: approval.channel, table: approval.table, createdAt: approval.createdAt, approval };
+      return { ...state, cart: {}, sheet: "orders", placed: [placed, ...state.placed.filter((entry) => entry.clientRequestId !== approval.clientRequestId)].slice(0, MAX_PLACED) };
     }
     case "sheet": return { ...state, sheet: action.sheet };
     case "language": return { ...state, language: action.language, languageChosen: true };

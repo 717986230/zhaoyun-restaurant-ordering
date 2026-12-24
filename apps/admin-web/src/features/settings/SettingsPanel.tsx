@@ -1,3 +1,4 @@
+import { GuestOrderingForm } from "./GuestOrderingCard";
 import type { FormEvent, ReactNode } from "react";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useState } from "react";
@@ -515,6 +516,12 @@ export function SettingsPanel(props: Props) {
   return <section id="systemPanel" className="admin-panel active"><div className="settings-page">
     <h1 className="settings-title">{t("settingsTitle")}</h1>
 
+    {/* The kitchen's emergency brake, always in view: guests ordering from their phones, on or off. */}
+    {settings && <div className="settings-card ordering-quick" id="guestOrderingQuick">
+      <Toggle checked={settings.guestOrdering.enabled} label={t("orderingEnabled")} onChange={(enabled) => void props.onSaveSettings({ guestOrdering: { ...settings.guestOrdering, enabled } }, "orderingSaved")} />
+      <span className="settings-summary">{t(settings.guestOrdering.enabled ? "orderingOn" : "orderingOff")}{settings.guestOrdering.hours.length ? ` · ${describeSchedule(settings.guestOrdering.hours[0]!, t, language)}` : ""}</span>
+    </div>}
+
     {/* Three groups, in the order a restaurant sets itself up: what the guests
         see, how it runs, and the account behind it. The chips jump to each. */}
     <nav className="settings-jump" aria-label={t("settingsGroups")}>{SETTINGS_GROUPS.map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t(label)}</button>)}</nav>
@@ -662,6 +669,14 @@ export function SettingsPanel(props: Props) {
 
     <h2 className="settings-group" id="group-business">{t("groupBusiness")}</h2>
     <div className="settings-grid">
+      {settings && <>
+      <Section id="guest-ordering" title={t("sectionOrdering")} summary={t(settings.guestOrdering.enabled ? "orderingOn" : "orderingOff")} wide>
+        <GuestOrderingForm key={JSON.stringify(settings.guestOrdering)} ordering={settings.guestOrdering} timeZone={settings.timeZone} onSave={(guestOrdering) => props.onSaveSettings({ guestOrdering }, "orderingSaved")} />
+      </Section>
+      <Section id="guest-accounts" title={t("sectionGuestAccounts")} summary={t(settings.customerAccounts ? "orderingOn" : "orderingOff")}>
+        <Toggle checked={settings.customerAccounts} label={t("guestAccountsOn")} hint={t("guestAccountsHint")} onChange={(customerAccounts) => void props.onSaveSettings({ customerAccounts }, "orderingSaved")} />
+      </Section>
+      </>}
       {settings && <>
       {/* Who the receipts say issued them. The console's own fields; the
           server checks the UID's form and the register id's. */}

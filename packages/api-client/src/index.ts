@@ -1,5 +1,5 @@
 import type { ApiMailStatus, ApiMemberVisit, ApiAppIcons, ApiToday, AppIconFiles, IconApp,
-  ApiBill, ApiCatalogProduct, ApiMenuSettings, ApiDiscoveredPrinter, ApiOrder, ApiPrintBridge, ApiPrintJob, ApiPrintQueue, ApiServiceRequest, ApiSettings, CreateOrderCommand,
+  ApiBill, ApiCatalogProduct, ApiGuestApproval, ApiMenuSettings, ApiDiscoveredPrinter, ApiOrder, ApiPrintBridge, ApiPrintJob, ApiPrintQueue, ApiServiceRequest, ApiSettings, CreateOrderCommand,
   CreateServiceRequestCommand, MenuLanguage, MenuThemeId, PrintJobStatus, RealtimeEnvelope, VatPercent,
   ApiReceipt, CheckoutCommand, ApiVoucher, ApiMemberLookup, TopUpCommand, TopUpResult, ApiClosingTotals, ApiClosing, ApiSalesReport, ApiMemberReport, ApiJournalExport, PosStaff, PosStaffActivity, PosVoid, PosDevice, PosClaim, PosSettlement, PosDrawer, PosDrawerMovement, DrawerCloseCommand,
   AccountSession, AccountUpdateCommand, ApiAccount, RegisterCommand,
@@ -434,7 +434,7 @@ export class AdminApi {
   serviceRequests(limit = 100): Promise<{ requests: ApiServiceRequest[] }> { return this.#request(`/api/service-requests?limit=${limit}`); }
   updateServiceRequestStatus(id: string, status: ApiServiceRequest["status"]): Promise<{ request: ApiServiceRequest }> { return this.#request(`/api/service-requests/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); }
   printJobs(status: PrintJobStatus = "failed", limit = 50): Promise<{ jobs: ApiPrintJob[] }> { return this.#request(`/api/admin/print-jobs?status=${status}&limit=${limit}`); }
-  bill(table: string): Promise<{ bill: ApiBill }> { return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/bill`); }
+  bill(table: string): Promise<{ bill: ApiBill; pendingApprovals?: number }> { return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/bill`); }
   // The POS's waiters and devices, kept by the manager.
   staffList(): Promise<{ staff: PosStaff[] }> { return this.#request("/api/admin/staff"); }
   saveStaff(input: { name?: string; role?: PosStaff["role"]; pin?: string; active?: boolean }, id?: string): Promise<{ staff: PosStaff }> {
@@ -466,6 +466,8 @@ export class AdminApi {
   deletePrinter(id: string): Promise<void> { return this.#request(`/api/admin/printers/${encodeURIComponent(id)}`, { method: "DELETE" }); }
   /** A test page through the print bridge, on that printer. */
   testPrinter(id: string): Promise<{ jobId: string }> { return this.#request(`/api/admin/printers/${encodeURIComponent(id)}/test`, { method: "POST" }); }
+  /** Ask connected print bridges to scan the local Wi-Fi/LAN for printers now. */
+  discoverPrinters(): Promise<{ ok: boolean }> { return this.#request("/api/admin/printers/discover", { method: "POST" }); }
   /** Pairs a print bridge like a POS device; its token is shown once. */
   pairDevice(name: string): Promise<{ device: PosDevice; token: string }> { return this.#request("/api/admin/pos-devices", { method: "POST", body: JSON.stringify({ name }) }); }
   createPrinter(profile: Omit<PrinterProfile, "id">): Promise<{ printer: PrinterProfile }> { return this.#request("/api/admin/printers", { method: "POST", body: JSON.stringify(profile) }); }
@@ -668,7 +670,7 @@ export class PosApi {
   fire(table: string, orderItemId: string): Promise<{ fired: { orderItemId: string; printJobId: string } }> {
     return this.#request(`/api/pos/tables/${encodeURIComponent(table)}/fire`, { method: "POST", body: JSON.stringify({ orderItemId }) });
   }
-  floor(): Promise<{ tables: TableOverview[]; claims: PosClaim[]; deviceId: string; requests?: ApiServiceRequest[]; reservations?: ApiReservation[]; held?: HeldTable[]; delivery?: ApiDeliveryOrder[]; takeawayDiscountPercent: number; sepaPayment?: ApiSepaPayment }> { return this.#request("/api/pos/floor"); }
+  floor(): Promise<{ tables: TableOverview[]; claims: PosClaim[]; deviceId: string; requests?: ApiServiceRequest[]; approvals?: ApiGuestApproval[]; reservations?: ApiReservation[]; held?: HeldTable[]; delivery?: ApiDeliveryOrder[]; takeawayDiscountPercent: number; sepaPayment?: ApiSepaPayment }> { return this.#request("/api/pos/floor"); }
   /** 营销活动: the best promotion live right now, or null, for the till to apply as a whole-bill discount. */
   activePromotion(): Promise<{ promotion: { id: string; name: { zh: string; de: string; en: string }; percent: number } | null; amountPromotion: { id: string; name: { zh: string; de: string; en: string }; amountCents: number; minSpendCents: number } | null; categoryPromotions: Array<{ id: string; name: { zh: string; de: string; en: string }; category: string; percent: number }> }> { return this.#request("/api/pos/promotions/active"); }
   deliveryAction(id: string, action: DeliveryAction, options: { prepMinutes?: number; reason?: DeliveryRejectReason } = {}): Promise<{ order: ApiDeliveryOrder }> {
@@ -693,6 +695,9 @@ export class PosApi {
   /** The tickets the print bridge gave up on, for the waiter to see and send again. */
   health(): Promise<{ ok: boolean; version?: string }> { return this.#request("/api/health"); }
   /** A guest's call claimed by a waiter: other phones see it is being handled. */
+  /** A guest's large order waiting for a waiter: let it through (placed as sent) or turn it down. */
+  approveGuestOrder(id: string): Promise<{ order: ApiOrder; approval: ApiGuestApproval }> { return this.#request(`/api/pos/approvals/${encodeURIComponent(id)}/approve`, { method: "POST" }); }
+  rejectGuestOrder(id: string): Promise<{ approval: ApiGuestApproval }> { return this.#request(`/api/pos/approvals/${encodeURIComponent(id)}/reject`, { method: "POST" }); }
   acknowledgeServiceRequest(id: string): Promise<{ request: ApiServiceRequest }> {
     return this.#request(`/api/service-requests/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status: "acknowledged" }) });
   }
@@ -720,7 +725,7 @@ export class PosApi {
   order(command: CreateOrderCommand): Promise<{ order: ApiOrder }> { return this.#request("/api/pos/orders", { method: "POST", body: JSON.stringify(command) }); }
   takeaway(): Promise<{ table: string; pickupNo: number; claim: PosClaim }> { return this.#request("/api/pos/takeaway", { method: "POST" }); }
   move(from: string, to: string, merge = false): Promise<{ from: string; to: string; moved: number }> { return this.#request(`/api/pos/tables/${encodeURIComponent(from)}/move`, { method: "POST", body: JSON.stringify({ to, merge }) }); }
-  bill(table: string): Promise<{ bill: ApiBill }> { return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/bill`); }
+  bill(table: string): Promise<{ bill: ApiBill; pendingApprovals?: number }> { return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/bill`); }
   printBill(table: string): Promise<{ bill: ApiBill }> { return this.#request(`/api/admin/tables/${encodeURIComponent(table)}/bill/print`, { method: "POST" }); }
   checkout(command: CheckoutCommand): Promise<{ receipt: ApiReceipt }> { return this.#request("/api/admin/checkout", { method: "POST", body: JSON.stringify(command) }); }
   receipts(limit = 50): Promise<{ receipts: ApiReceipt[] }> { return this.#request(`/api/admin/receipts?limit=${limit}`); }
@@ -778,7 +783,8 @@ export class RestaurantApi {
   }
 
   /** A guest's own order: at the table (with its card's token) or for pickup (signed in). */
-  placeOrder(command: GuestOrderCommand): Promise<{ order: ApiOrder }> {
+  /** A large order answers `approval` (202): it waits for a waiter and is not placed yet. */
+  placeOrder(command: GuestOrderCommand): Promise<{ order?: ApiOrder; approval?: ApiGuestApproval }> {
     return this.#request("/api/guest/orders", { method: "POST", body: JSON.stringify(command) });
   }
 
@@ -793,7 +799,7 @@ export class RestaurantApi {
   }
 
   /** The orders this phone placed, by the ids it made up for them; no account needed. */
-  trackOrders(clientRequestIds: string[]): Promise<{ orders: ApiOrder[] }> {
+  trackOrders(clientRequestIds: string[]): Promise<{ orders: ApiOrder[]; approvals?: ApiGuestApproval[] }> {
     return this.#request(`/api/guest/orders?ids=${clientRequestIds.map(encodeURIComponent).join(",")}`);
   }
 

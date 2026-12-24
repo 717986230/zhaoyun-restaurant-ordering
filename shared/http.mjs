@@ -100,7 +100,10 @@ export function createApiState({ publicWindowMs = 60_000, orderMax = 60, service
     // The built /api/catalog body per tenant, kept between requests so the many
     // guests browsing one isolate share one build. Valid while the store's menu
     // stamp and the restaurant day are unchanged; see the /api/catalog route.
-    catalogBodies: new Map()
+    catalogBodies: new Map(),
+    // When the owner clicks "Scan WiFi printers", the next bridge poll sees it
+    // once per bridge even if the WebSocket is disconnected.
+    printerScanAt: new Map()
   };
 }
 
@@ -531,7 +534,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             else return json({ error: `Table ${hold.table} is reserved for ${hold.time}`, code: "TABLE_RESERVED", reserved: { time: hold.time } }, 409);
           }
         }
-        return json({ order: await store.placeGuestOrder(order, { channel, payment, customer }) }, 201);
+        const placed = await store.placeGuestOrder(order, { channel, payment, customer });
+        // A large order waits for a waiter (shared/guest-approval.mjs): accepted, not placed yet.
+        if (placed?.awaiting) return json({ approval: placed.awaiting }, 202);
+        return json({ order: placed }, 201);
       } catch (error) {
         return coded(error);
       }
@@ -578,7 +584,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       // A guest without an account follows the orders their phone placed, by the ids it made up for them.
       if (method === "GET") {
         const ids = String(url.searchParams.get("ids") ?? "").split(",").map((id) => id.trim()).filter((id) => id.length >= 8 && id.length <= 128);
-        return json({ orders: await store.customers.ordersByRequest(ids) });
+        return json({ orders: await store.customers.ordersByRequest(ids), approvals: await store.approvalsByRequest(ids) });
       }
     }
 
@@ -1025,7 +1031,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 3 && path[2] === "status" && method === "POST") {
         const { value, invalid } = await body(request, PrintBridgeReportBody);
         if (invalid) return invalid;
-        return quiet(json(await store.recordBridgeReport(value)));
+        const reported = await store.recordBridgeReport(value);
+        if (value.discovered) defer(publish({ type: "print.discovered" }));
+        const pendingScan = state.printerScanAt?.get(ctx.tenantId);
+        let scanNow = false;
+        if (pendingScan && Date.now() - pendingScan.at < 60_000 && !pendingScan.seen.has(value.bridgeId)) {
+          pendingScan.seen.add(value.bridgeId);
+          scanNow = true;
+        }
+        return quiet(json({ ...reported, ...(scanNow ? { scanNow: true } : {}) }));
       }
       return fail("Not found", 404);
     }
@@ -1118,6 +1132,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
             claims: await store.liveClaims(),
             deviceId: pos.deviceId,
             requests: await store.openServiceRequests(),
+            // Guests' large orders waiting for a waiter to let them through (shared/guest-approval.mjs).
+            approvals: await store.pendingApprovals(),
             // Today's bookings still to come or at the table.
             reservations: await store.reservations.today(),
             // Tables a booking is holding right now (reserved, waiting for the guest).
@@ -1161,6 +1177,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           return json({ order: await store.createOrder(value, pos) }, 201);
         }
         if (path.length === 3 && path[2] === "takeaway" && method === "POST") return json(await store.newTakeaway(pos), 201);
+        // A guest's large order waiting for a waiter: let it through (it is placed as sent) or turn it down.
+        if (path.length === 5 && path[2] === "approvals" && method === "POST" && (path[4] === "approve" || path[4] === "reject")) {
+          try {
+            const done = path[4] === "approve" ? await store.approveGuestOrder(path[3], pos) : await store.rejectGuestOrder(path[3], pos);
+            return done ? json(done) : fail("Order not found", 404);
+          } catch (error) {
+            return coded(error);
+          }
+        }
         if (path.length === 5 && path[2] === "tables" && path[4] === "move" && method === "POST") {
           const { value, invalid } = await body(request, MoveTableBody);
           if (invalid) return invalid;
@@ -1503,7 +1528,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("staff");
         if (denied) return denied;
         if (path.length === 5 && method === "GET") {
-          return json({ bill: await store.billForTable(path[3]) });
+          // Guests' orders still waiting for a waiter: the till says so before it settles the table.
+          return json({ bill: await store.billForTable(path[3]), pendingApprovals: await store.pendingApprovalCount(path[3]) });
         }
         // An interim bill for the guest to read. Paying is a receipt (checkout).
         if (path.length === 6 && path[5] === "print" && method === "POST") {
@@ -2240,6 +2266,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           // The printers, what the bridge last found at each, the bridges themselves and what is waiting.
           const [printers, bridges, queue, discovered] = await Promise.all([store.listPrinters(), store.listPrintBridges(), store.printQueue(), store.listDiscoveredPrinters()]);
           return json({ printers, bridges, queue, discovered });
+        }
+        if (path.length === 4 && path[3] === "discover" && method === "POST") {
+          state.printerScanAt?.set(ctx.tenantId, { at: Date.now(), seen: new Set() });
+          return json({ ok: true });
         }
         if (path.length === 5 && path[4] === "test" && method === "POST") {
           const queued = await store.queueTestPrint(path[3]);

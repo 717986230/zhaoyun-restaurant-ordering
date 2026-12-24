@@ -52,6 +52,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const { t, money, language } = pos;
   const takeaway = /^TA-/i.test(table);
   const [bill, setBill] = useState<ApiBill | null>(null);
+  // Guests' large orders at this table still waiting for a waiter: not on this bill yet.
+  const [pendingApprovals, setPendingApprovals] = useState(0);
   const [separate, setSeparate] = useState(false);
   const [picks, setPicks] = useState<Record<string, number>>({});
   const [discount, setDiscount] = useState(0);
@@ -97,8 +99,9 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
    */
   const load = useCallback(async (picking: "all" | "none" | "keep") => {
     try {
-      const { bill: loaded } = await api.bill(table);
+      const { bill: loaded, pendingApprovals: waiting } = await api.bill(table);
       setBill(loaded);
+      setPendingApprovals(waiting ?? 0);
       setPicks((current) => Object.fromEntries(loaded.items.flatMap((item) => {
         const count = picking === "all" ? item.qty : picking === "keep" ? Math.min(current[item.orderItemId] ?? 0, item.qty) : 0;
         return count ? [[item.orderItemId, count]] : [];
@@ -453,6 +456,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <h1>{t("payTitle", { table })}</h1>
         {pos.lastReceipt && <button type="button" disabled={busy} onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
       </div>
+      {pendingApprovals > 0 && <p className="pos-pending-approvals" role="alert">{t("payPendingApprovals", { count: pendingApprovals })}</p>}
       <p className="pos-unsigned" role="note">{t("unsigned")}</p>
       <div className="pos-mode" role="group">
         <button type="button" className={separate ? "" : "on"} aria-pressed={!separate} onClick={() => setMode(false)}>{t("together")}</button>
@@ -495,7 +499,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <button type="button" className="pos-primary" onClick={() => setPayments((current) => [...current, { type: "card", amount: toAmount(remaining), tendered: "", voucherCode: "", balanceCents: null, tip: "", memberLogin: "", memberId: "", memberName: "", memberTierLevel: 0 }])}>{t("quickCard")}</button>
         <button type="button" onClick={() => setPayments((current) => [...current, { type: "cash", amount: toAmount(remaining), tendered: "", voucherCode: "", balanceCents: null, tip: "", memberLogin: "", memberId: "", memberName: "", memberTierLevel: 0 }])}>{t("quickCash")}</button>
       </div>}
-      <div className="pos-pay-types">{(["cash", "card", "voucher", "balance"] as PaymentType[]).map((type) => <button key={type} type="button" disabled={totalCents <= 0 || remaining <= 0} onClick={() => addPayment(type)}>+ {t(PAY_KEYS[type])}</button>)}</div>
+      <div className="pos-pay-types">{(["cash", "card", "voucher", "balance"] as PaymentType[]).map((type) => <button key={type} type="button" disabled={totalCents <= 0} onClick={() => addPayment(type)}>+ {t(PAY_KEYS[type])}</button>)}</div>
       <div className="pos-pay-extras">
         <button type="button" className={showDiscounts ? "on" : ""} aria-pressed={showDiscounts} onClick={() => setShowDiscounts((on) => !on)}>{language === "zh" ? "优惠 / 改价" : language === "de" ? "Rabatt / Preis" : "Discount"}</button>
         <button type="button" className={showSplit ? "on" : ""} aria-pressed={showSplit} onClick={() => setShowSplit((on) => !on)}>{t("splitEvenly")}</button>

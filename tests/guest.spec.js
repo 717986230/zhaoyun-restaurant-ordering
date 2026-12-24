@@ -71,6 +71,17 @@ test("a guest orders at the table a waiter opened, and it goes straight to the k
   await expect(page.locator("#cartBar")).toContainText("1");
   await page.locator("#cartBar").click();
   await expect(page.locator("#tableNotOpen")).toHaveText("这桌还没开台：可以先选好菜，请服务员开台后再下单");
+  // Sending takes a member: the button asks to sign in, and after signing up the same cart is back.
+  await expect(page.locator("#cartSheet .cart-hint", { hasText: "下单前请先登录或注册" })).toBeVisible();
+  await page.locator("#placeOrder").click();
+  const sheet = page.locator("#accountSheet");
+  await sheet.getByRole("tab", { name: "注册" }).click();
+  await sheet.locator("input[name=email]").fill("tisch@example.com");
+  await sheet.locator("input[name=password]").fill("dumplings-7");
+  await sheet.locator("input[name=password-repeat]").fill("dumplings-7");
+  await sheet.locator("button[type=submit]").click();
+  await expect(page.locator("#cartSheet .cart-channel label.on")).toContainText("G5");
+  await expect(page.locator("#cartSheet .cart-line")).toHaveCount(1);
   await page.locator("#placeOrder").click();
   await expect(page.locator("#cartSheet .cart-error")).toContainText("还没开台");
 

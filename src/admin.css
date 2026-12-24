@@ -985,6 +985,36 @@ h2 {
   padding: 7px 10px;
 }
 
+.discovered-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.discovered-actions select {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.discovered-actions .discovered-join {
+  background: var(--a-accent);
+  border-color: var(--a-accent);
+  color: var(--a-card);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .discovered-row {
+    grid-template-columns: 38px 1fr;
+  }
+  .discovered-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
 .test-printer {
   margin: 8px 0 14px;
 }
@@ -1474,7 +1504,21 @@ em.voided {
 }
 
 .table-generator .field-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
   max-width: 420px;
+}
+
+.table-generator .field-grid label {
+  display: grid;
+  gap: 4px;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+
+.table-generator .field-grid input {
+  width: 100%;
+  min-width: 0;
 }
 
 /* The two mode buttons (按字母 / 按号码): compact pills sized to their label,
@@ -6771,6 +6815,15 @@ button.report-tile-link:hover {
   }
 }
 
+/* The kitchen's emergency brake: guest ordering on or off, always in view at the top of the settings. */
+.ordering-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+
 /* ───────────────────────── Navigation ─────────────────────────
    A fixed menu replaces the sideways-scrolling strip (PR 192): on a screen
    900px or wider it is a column on the left, always on screen, one tap per
@@ -6893,7 +6946,8 @@ button.report-tile-link:hover {
   }
 
   .admin-tabs.compact button {
-    flex: 1 1 0;
+    /* Width follows the label: "Reservierungen" takes what "Mehr" leaves. */
+    flex: 1 1 auto;
     min-width: 0;
     height: 50px;
     padding: 0 2px;
@@ -6901,7 +6955,7 @@ button.report-tile-link:hover {
     border-radius: var(--r-sm);
     background: var(--fill, var(--a-head-2));
     color: var(--a-head-ink);
-    font-size: 16px;
+    font-size: clamp(14px, 4.1vw, 18px);
     font-weight: 600;
   }
 
@@ -6953,7 +7007,7 @@ button.report-tile-link:hover {
 
   .nav-more-group {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
     gap: 8px;
   }
 

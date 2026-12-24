@@ -22,6 +22,7 @@ interface Props {
   native: boolean;
   onEdit: (printer: PrinterProfile | null) => void;
   onDiscover: () => Promise<void>;
+  onDiscoverNetwork?: () => Promise<void>;
   onSave: (printer: Omit<PrinterProfile, "id">, id: string | null) => Promise<void>;
   onDelete: (printer: PrinterProfile) => Promise<void>;
   /** A test page from this device (Android). */
@@ -45,6 +46,9 @@ export function PrintersPanel(props: Props) {
   const { t } = useI18n();
   const [pairing, setPairing] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [scanningWifi, setScanningWifi] = useState(false);
+  const [joiningKey, setJoiningKey] = useState<string | null>(null);
+  const [stationByDevice, setStationByDevice] = useState<Record<string, PrintStation>>({});
   const [transport, setTransport] = useState<PrinterProfile["transport"]>(() => props.editing?.transport ?? "lan");
   const form = useRef<HTMLFormElement>(null);
   // On a phone the form is below the list: a printer picked (or + Add) is brought into view.
@@ -107,8 +111,18 @@ export function PrintersPanel(props: Props) {
   }
 
   const bridgeFile = new URL("print-bridge.mjs", window.location.href).href;
-  const apiBase = props.apiBase || window.location.origin;
-  const command = pairing ? `node print-bridge.mjs --url=${apiBase} --token=${pairing}` : "";
+  const rawBase = props.apiBase || window.location.origin;
+  const safeBase = (() => {
+    try {
+      const parsed = new URL(rawBase);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return window.location.origin;
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`.replace(/[&|<>^%!"'\r\n\s]/g, "");
+    } catch {
+      return window.location.origin;
+    }
+  })();
+  const safeToken = pairing ? pairing.replace(/[^A-Za-z0-9._-]/g, "") : "";
+  const command = safeToken ? `node print-bridge.mjs --url=${safeBase} --token=${safeToken}` : "";
   async function copy() {
     let ok = false;
     try {
@@ -160,8 +174,43 @@ export function PrintersPanel(props: Props) {
       : { label: `${t("printerOffline")} · ${detail || t("printerUnreachable")}`, kind: "offline" };
   }
 
-  const fresh_printer = (address: string, port: number | null, transport: PrinterProfile["transport"], name: string): PrinterProfile =>
-    ({ id: "", name, transport, address, port, role: "kitchen", enabled: true });
+  const fresh_printer = (address: string, port: number | null, transport: PrinterProfile["transport"], name: string, role: PrintStation = "kitchen"): PrinterProfile =>
+    ({ id: "", name, transport, address, port, role, enabled: true });
+
+  async function scanWifi() {
+    if (!props.onDiscoverNetwork || scanningWifi) return;
+    setScanningWifi(true);
+    try { await props.onDiscoverNetwork(); } finally { setScanningWifi(false); }
+  }
+
+  async function joinQueue(device: ApiDiscoveredPrinter) {
+    const key = `net-${device.address}-${device.port}`;
+    if (joiningKey) return;
+    const role = stationByDevice[key] ?? "kitchen";
+    const name = `${t("printerNewName")} ${device.address.split(".").pop()}`;
+    setJoiningKey(key);
+    try {
+      await props.onSave({
+        name,
+        transport: "lan",
+        role,
+        address: device.address,
+        port: device.port,
+        enabled: true,
+        capabilities: {
+          printLanguage: "zh",
+          secondLanguage: null,
+          paperWidth: 80,
+          encoding: "auto",
+          copies: 1,
+          backupPrinterId: null,
+          beep: false
+        }
+      }, null);
+    } finally {
+      setJoiningKey(null);
+    }
+  }
 
   const steps = <ol className="bridge-steps">
     <li><b>{t("bridgeStep1Title")}</b><span>{t("bridgeStep1")}</span></li>
@@ -185,6 +234,7 @@ export function PrintersPanel(props: Props) {
     <div className="printer-toolbar">
       <div><h1>{t("printersTitle")}</h1></div>
       <div className="printer-toolbar-actions">
+        {props.onDiscoverNetwork && <button type="button" className="ghost-action" disabled={!bridgeLive || scanningWifi} title={!bridgeLive ? t("printersScanNoBridge") : undefined} onClick={() => void scanWifi()}>⌕ {t("printersScanWifi")}</button>}
         {props.native && <button className="ghost-action" onClick={() => void props.onDiscover()}>⌕ {t("printersDiscover")}</button>}
         <button className="primary-action" onClick={() => { props.onEdit(null); window.setTimeout(scrollToForm, 20); }}>＋ {t("printerAdd")}</button>
       </div>
@@ -213,11 +263,21 @@ export function PrintersPanel(props: Props) {
     {(props.found.length > 0 || props.discovered.length > 0) && <section className="discovered">
       <h2>{t("printersFoundOnNetwork")}</h2>
       <div className="discovered-grid">
-        {props.found.map((device) => <div className="discovered-row" key={`net-${device.address}-${device.port}`}>
-          <span className="printer-icon">▣</span>
-          <span><b>{device.address}:{device.port}</b><small>{device.escpos ? t("foundReceiptPrinter") : t("foundOtherDevice")}</small></span>
-          <button onClick={() => props.onEdit(fresh_printer(device.address, device.port, "lan", `${t("printerNewName")} ${device.address.split(".").pop()}`))}>{t("printerAddFound")}</button>
-        </div>)}
+        {props.found.map((device) => {
+          const key = `net-${device.address}-${device.port}`;
+          const role = stationByDevice[key] ?? "kitchen";
+          return <div className="discovered-row" key={key}>
+            <span className="printer-icon">▣</span>
+            <span><b>{device.address}:{device.port}</b><small>{device.escpos ? t("foundReceiptPrinter") : t("foundOtherDevice")}</small></span>
+            <div className="discovered-actions">
+              <select aria-label={t("printerStation")} value={role} onChange={(event) => setStationByDevice((current) => ({ ...current, [key]: event.target.value as PrintStation }))}>
+                {STATIONS.map((station) => <option key={station} value={station}>{t(STATION_KEYS[station])}</option>)}
+              </select>
+              <button type="button" className="discovered-join" disabled={joiningKey === key} onClick={() => void joinQueue(device)}>{t("printerJoinQueue")}</button>
+              <button type="button" onClick={() => props.onEdit(fresh_printer(device.address, device.port, "lan", `${t("printerNewName")} ${device.address.split(".").pop()}`, role))}>{t("printerEdit")}</button>
+            </div>
+          </div>;
+        })}
         {props.discovered.map((device) => <div className="discovered-row" key={`${device.transport}-${device.address}`}>
           <span className="printer-icon">▣</span>
           <span><b>{device.name}</b><small>{device.transport.toUpperCase()} · {device.address}{device.port ? `:${device.port}` : ""}</small></span>

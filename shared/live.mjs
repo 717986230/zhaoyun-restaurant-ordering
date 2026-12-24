@@ -41,6 +41,7 @@ const SILENT = [
 
 /** Writes that only queue something to print. */
 const PRINT_QUEUED = [/^\/api\/admin\/receipts\/[^/]+\/print$/, /^\/api\/admin\/printers\/[^/]+\/test$/];
+const PRINT_DISCOVER = /^\/api\/admin\/printers\/discover$/;
 
 const CATALOG = /^\/api\/(admin\/(products|categories|settings)|pos\/products)(\/|$)/;
 const TABLE_IN_PATH = /\/tables\/([^/]+)(\/|$)/;
@@ -52,6 +53,7 @@ const TABLE_IN_PATH = /\/tables\/([^/]+)(\/|$)/;
 export function liveEvent(method, pathname, status, tableHint) {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return null;
   if (status < 200 || status >= 300 || !pathname.startsWith("/api/")) return null;
+  if (PRINT_DISCOVER.test(pathname)) return { type: "print.discover" };
   if (PRINT_QUEUED.some((pattern) => pattern.test(pathname))) return { type: "print.queued" };
   if (SILENT.some((pattern) => pattern.test(pathname))) return null;
   if (CATALOG.test(pathname)) return { type: "catalog.changed" };
