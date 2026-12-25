@@ -1569,7 +1569,10 @@ for (const [locale, [reportsTab, membersTab]] of Object.entries(PERIOD_TABS)) fo
       await openTab(page, membersTab);
       const stats = page.locator(".member-stats .report-presets button");
       await expect(stats).toHaveCount(3);
-      const tops = new Set((await stats.evaluateAll(rowsOf)).map((box) => box.top));
+      const statBoxes = await stats.evaluateAll(rowsOf);
+      // The labels stay inside their buttons, in every language.
+      for (const box of statBoxes) expect(box.spill).toBeLessThanOrEqual(0);
+      const tops = new Set(statBoxes.map((box) => box.top));
       console.log(`members ${locale} ${width}: rows=${tops.size}`);
       if (locale === "zh-CN") expect(tops.size).toBe(1);
     });

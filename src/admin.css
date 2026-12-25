@@ -7224,6 +7224,26 @@ button.report-tile-link:hover {
   text-decoration: none;
 }
 
+/* The member overview's period buttons take their own width and wrap: in equal
+   60px tracks the German and English labels ran into each other. */
+.member-stats .report-presets {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.member-stats .report-presets button {
+  flex: 1 1 auto;
+}
+
+/* On a narrow phone the day's date takes its own line instead of being cut. */
+.res-day-nav {
+  flex-wrap: wrap;
+}
+
+.res-day-nav input[type="date"] {
+  flex: 1 1 9.5rem;
+}
+
 /* 共用选项: ticking a shared group on a dish, and the settings card that edits them. */
 .editor-form .modifier-shared-pick {
   display: grid;
