@@ -9,6 +9,7 @@ import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME, defaultCategoryLabel, drink
 import { translate, useI18n } from "../../app/i18n";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
 import { SharedModifiersPanel, productToInput, sharedLibrary } from "../catalog/CatalogPanel";
+import { targetFields, targetOf, usualTarget } from "../catalog/printTarget";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
 import { AppIcons } from "./AppIcons";
@@ -297,27 +298,34 @@ function VatRates({ products, onSet }: { products: Product[]; onSet: (category: 
 
 /**
  * 出单打印机 per category: which station or printer a category's dishes print on,
- * set for the whole category in one go. A dish that needs another one is still
- * set on the dish (and shows here as a second badge, so it is never hidden).
+ * set for the whole category in one go. The dishes that print elsewhere than
+ * the rest are its exceptions: they are named before saving and stay where
+ * they are unless ticked, so a category change never undoes one unseen.
  */
 export function PrintTargets({ products, printers, onSave }: { products: Product[]; printers: PrinterProfile[]; onSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void> }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const [draft, setDraft] = useState<{ category: string; target: string; ticked: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
   const stations = [["kitchen", t("stationKitchen")], ["bar", t("stationBar")], ["sushi", t("stationSushi")], ["front", t("stationFront")]] as const;
   const stationName = new Map<string, string>(stations);
-  const pinned = (product: Product) => (product.printPrinterId && printers.some((printer) => printer.id === product.printPrinterId)) ? product.printPrinterId : null;
-  const targetOf = (product: Product) => pinned(product) ? `printer:${pinned(product)}` : `station:${product.printStation}`;
   const targetName = (target: string) => target.startsWith("printer:") ? (printers.find((printer) => printer.id === target.slice(8))?.name ?? target) : (stationName.get(target.slice(8)) ?? target);
+  const dishName = (product: Product) => product.names[language] || product.names.zh || product.names.de || product.names.en || product.sku;
   const rows = new Map<string, Product[]>();
   for (const product of products) rows.set(product.category, [...(rows.get(product.category) ?? []), product]);
-  async function apply(category: string, dishes: Product[], target: string) {
-    const changing = dishes.filter((product) => targetOf(product) !== target);
-    if (!changing.length || !await askConfirm({ message: t("printTargetsConfirm", { category, count: changing.length, target: targetName(target) }) })) return;
-    const printer = target.startsWith("printer:") ? printers.find((entry) => entry.id === target.slice(8)) : undefined;
-    await onSave(changing.map((product) => ({ id: product.id, input: { ...productToInput(product), printStation: printer ? printer.role : target.slice(8) as Product["printStation"], printPrinterId: printer ? printer.id : null } })));
+  async function save(changing: Product[], target: string) {
+    setBusy(true);
+    const ok = await onSave(changing.map((product) => ({ id: product.id, input: { ...productToInput(product), ...targetFields(target, printers) } })));
+    setBusy(false);
+    if (ok !== false) setDraft(null);
   }
   return <ul className="vat-rates">{[...rows].map(([category, dishes]) => {
     const counts = new Map<string, number>();
-    for (const product of dishes) counts.set(targetOf(product), (counts.get(targetOf(product)) ?? 0) + 1);
+    for (const product of dishes) counts.set(targetOf(product, printers), (counts.get(targetOf(product, printers)) ?? 0) + 1);
+    const open = draft?.category === category ? draft : null;
+    const usual = usualTarget(dishes, printers);
+    const moving = open ? dishes.filter((product) => targetOf(product, printers) !== open.target) : [];
+    const exceptions = moving.filter((product) => targetOf(product, printers) !== usual);
+    const changing = moving.filter((product) => !exceptions.includes(product) || open?.ticked.includes(product.id));
     return <li key={category} data-category={category}>
       <div className="vat-rates-head">
         <strong>{category}</strong>
@@ -326,11 +334,25 @@ export function PrintTargets({ products, printers, onSave }: { products: Product
         </span>
       </div>
       <label className="print-target-set"><span>{t("printTargetsSetAll")}</span>
-        <select value="" onChange={(event) => { if (event.target.value) void apply(category, dishes, event.target.value); }}>
+        <select value={open?.target ?? ""} disabled={busy} onChange={(event) => setDraft(event.target.value ? { category, target: event.target.value, ticked: [] } : null)}>
           <option value="">{t("printTargetsPick")}</option>
           <optgroup label={t("printTargetByStation")}>{stations.map(([value, label]) => <option key={value} value={`station:${value}`}>{label}</option>)}</optgroup>
           {printers.length > 0 && <optgroup label={t("printTargetPrinter")}>{printers.map((printer) => <option key={printer.id} value={`printer:${printer.id}`}>{printer.name}</option>)}</optgroup>}
         </select></label>
+      {open && <div className="print-target-review">
+        {!moving.length && <p>{t("printTargetsSame", { target: targetName(open.target) })}</p>}
+        {exceptions.length > 0 && <fieldset>
+          <legend>{t(usual ? "printTargetsExceptions" : "printTargetsNoUsual")}</legend>
+          {exceptions.map((product) => <label key={product.id}>
+            <input type="checkbox" checked={open.ticked.includes(product.id)} onChange={(event) => setDraft({ ...open, ticked: event.target.checked ? [...open.ticked, product.id] : open.ticked.filter((id) => id !== product.id) })} />
+            <span>{dishName(product)} <small>{targetName(targetOf(product, printers))}</small></span>
+          </label>)}
+        </fieldset>}
+        <div className="print-target-actions">
+          <button type="button" className="ghost-action" disabled={busy} onClick={() => setDraft(null)}>{t("cancel")}</button>
+          {moving.length > 0 && <button type="button" className="primary-action" disabled={busy || !changing.length} onClick={() => void save(changing, open.target)}>{t("printTargetsApply", { count: changing.length, target: targetName(open.target) })}</button>}
+        </div>
+      </div>}
     </li>;
   })}</ul>;
 }
