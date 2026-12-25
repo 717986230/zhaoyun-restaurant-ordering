@@ -4,10 +4,13 @@ import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import { useState } from "react";
 import type { AdminApi, AdminStorage, AuditEntry, StaffRole } from "@zhaoyun/api-client";
 import type { AccountUpdateCommand, ApiAccount, ApiSettings, ColorScheme, MenuLanguage, NavLabels, VatPercent } from "@zhaoyun/contracts";
-import type { Product } from "@zhaoyun/domain";
+import type { PrinterProfile, Product } from "@zhaoyun/domain";
 import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME, defaultCategoryLabel, drinkTabs, FEATURED_TEMPLATES, festiveThemeInSeason, LANGUAGE_INFO, MENU_LANGUAGES, MENU_THEMES, NAV_ALL, NAV_DRINKS, NAV_FEATURED, NAV_SETS, orderNavTabs, themeGarland, themeOutOfSeason, themePattern } from "@zhaoyun/domain";
 import { translate, useI18n } from "../../app/i18n";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
+import { SharedModifiersPanel, productToInput, sharedLibrary } from "../catalog/CatalogPanel";
+import { targetFields, targetOf, usualTarget } from "../catalog/printTarget";
+import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
 import { AppIcons } from "./AppIcons";
 import { describeSchedule, ScheduleEditor } from "./ScheduleEditor";
@@ -40,8 +43,12 @@ interface Props {
   settings: ApiSettings | null;
   /** For the promotions card, which lists the chosen dishes by name. */
   products: Product[];
+  /** The configured printers, for 出单打印机 per category. */
+  printers: PrinterProfile[];
   auditEntries: AuditEntry[];
   onSaveSettings: (change: Partial<ApiSettings>, done: CopyKey) => Promise<void>;
+  /** Several dishes saved at once (共用选项 rewrites the groups on each dish that uses them). */
+  onBulkSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void>;
   /** Moves a category's dishes to a new or existing one; true when it did. */
   onRenameCategory: (from: string, to: string) => Promise<boolean>;
   /** Puts every dish of a category (set menus aside) at one VAT rate. */
@@ -284,6 +291,67 @@ function VatRates({ products, onSet }: { products: Product[]; onSet: (category: 
       </div>
       {dishes > 0 && <div className="vat-rates-actions" role="group" aria-label={t("vatSetAll", { category })}>
         {VAT_RATES.map((rate) => <button key={rate} type="button" className={only === rate ? "on" : ""} aria-pressed={only === rate} disabled={only === rate} onClick={() => put(category, rate, dishes)}>{t("vatAllAt", { rate })}</button>)}
+      </div>}
+    </li>;
+  })}</ul>;
+}
+
+/**
+ * 出单打印机 per category: which station or printer a category's dishes print on,
+ * set for the whole category in one go. The dishes that print elsewhere than
+ * the rest are its exceptions: they are named before saving and stay where
+ * they are unless ticked, so a category change never undoes one unseen.
+ */
+export function PrintTargets({ products, printers, onSave }: { products: Product[]; printers: PrinterProfile[]; onSave: (updates: Array<{ id: string; input: AdminProductInput }>) => Promise<boolean | void> }) {
+  const { t, language } = useI18n();
+  const [draft, setDraft] = useState<{ category: string; target: string; ticked: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const stations = [["kitchen", t("stationKitchen")], ["bar", t("stationBar")], ["sushi", t("stationSushi")], ["front", t("stationFront")]] as const;
+  const stationName = new Map<string, string>(stations);
+  const targetName = (target: string) => target.startsWith("printer:") ? (printers.find((printer) => printer.id === target.slice(8))?.name ?? target) : (stationName.get(target.slice(8)) ?? target);
+  const dishName = (product: Product) => product.names[language] || product.names.zh || product.names.de || product.names.en || product.sku;
+  const rows = new Map<string, Product[]>();
+  for (const product of products) rows.set(product.category, [...(rows.get(product.category) ?? []), product]);
+  async function save(changing: Product[], target: string) {
+    setBusy(true);
+    const ok = await onSave(changing.map((product) => ({ id: product.id, input: { ...productToInput(product), ...targetFields(target, printers) } })));
+    setBusy(false);
+    if (ok !== false) setDraft(null);
+  }
+  return <ul className="vat-rates">{[...rows].map(([category, dishes]) => {
+    const counts = new Map<string, number>();
+    for (const product of dishes) counts.set(targetOf(product, printers), (counts.get(targetOf(product, printers)) ?? 0) + 1);
+    const open = draft?.category === category ? draft : null;
+    const usual = usualTarget(dishes, printers);
+    const moving = open ? dishes.filter((product) => targetOf(product, printers) !== open.target) : [];
+    const exceptions = moving.filter((product) => targetOf(product, printers) !== usual);
+    const changing = moving.filter((product) => !exceptions.includes(product) || open?.ticked.includes(product.id));
+    return <li key={category} data-category={category}>
+      <div className="vat-rates-head">
+        <strong>{category}</strong>
+        <span className="vat-rates-counts">
+          {[...counts].map(([target, count]) => <span key={target} className="vat-badge">{targetName(target)} × {count}</span>)}
+        </span>
+      </div>
+      <label className="print-target-set"><span>{t("printTargetsSetAll")}</span>
+        <select value={open?.target ?? ""} disabled={busy} onChange={(event) => setDraft(event.target.value ? { category, target: event.target.value, ticked: [] } : null)}>
+          <option value="">{t("printTargetsPick")}</option>
+          <optgroup label={t("printTargetByStation")}>{stations.map(([value, label]) => <option key={value} value={`station:${value}`}>{label}</option>)}</optgroup>
+          {printers.length > 0 && <optgroup label={t("printTargetPrinter")}>{printers.map((printer) => <option key={printer.id} value={`printer:${printer.id}`}>{printer.name}</option>)}</optgroup>}
+        </select></label>
+      {open && <div className="print-target-review">
+        {!moving.length && <p>{t("printTargetsSame", { target: targetName(open.target) })}</p>}
+        {exceptions.length > 0 && <fieldset>
+          <legend>{t(usual ? "printTargetsExceptions" : "printTargetsNoUsual")}</legend>
+          {exceptions.map((product) => <label key={product.id}>
+            <input type="checkbox" checked={open.ticked.includes(product.id)} onChange={(event) => setDraft({ ...open, ticked: event.target.checked ? [...open.ticked, product.id] : open.ticked.filter((id) => id !== product.id) })} />
+            <span>{dishName(product)} <small>{targetName(targetOf(product, printers))}</small></span>
+          </label>)}
+        </fieldset>}
+        <div className="print-target-actions">
+          <button type="button" className="ghost-action" disabled={busy} onClick={() => setDraft(null)}>{t("cancel")}</button>
+          {moving.length > 0 && <button type="button" className="primary-action" disabled={busy || !changing.length} onClick={() => void save(changing, open.target)}>{t("printTargetsApply", { count: changing.length, target: targetName(open.target) })}</button>}
+        </div>
       </div>}
     </li>;
   })}</ul>;
@@ -540,6 +608,9 @@ export function SettingsPanel(props: Props) {
           <button className="primary-action" type="submit">{t("save")}</button>
         </form>
       </Section>
+      <Section id="sharedOptions" title={t("sharedTitle")} summary={t("sharedSummary", { n: sharedLibrary(props.products).length })} wide>
+        <SharedModifiersPanel products={props.products} onSave={props.onBulkSave} />
+      </Section>
       <Section id="appearance" title={t("sectionAppearance")} summary={`${themeName(MENU_THEMES[settings.menuTheme] ?? MENU_THEMES.jade)} · ${t(settings.menuDefaultScheme === "dark" ? "schemeDark" : "schemeLight")}`}>
         <p className="settings-label">{t("menuStyle")}</p>
         <div className="theme-picker">{Object.values(MENU_THEMES).filter((theme) => !theme.festive).map(themeButton)}</div>
@@ -661,6 +732,10 @@ export function SettingsPanel(props: Props) {
       </Section>
       <Section id="vat" title={t("sectionVat")} wide summary={VAT_RATES.map((rate) => `${rate}% × ${props.products.filter((product) => !product.bundleItems?.length && product.vatPercent === rate).length}`).join(" · ")}>
         <VatRates products={props.products} onSet={props.onSetCategoryVat} />
+      </Section>
+      <Section id="printTargets" title={t("sectionPrintTargets")} wide summary={t("printTargetsSummary", { n: new Set(props.products.map((product) => product.category)).size })}>
+        <p className="settings-hint">{t("printTargetsHint")}</p>
+        <PrintTargets products={props.products} printers={props.printers} onSave={props.onBulkSave} />
       </Section>
       <Section id="printCourses" title={t("sectionPrintCourses")} wide summary={Object.entries(settings.printCourses ?? {}).length ? t("printCoursesSummary", { count: Object.keys(settings.printCourses ?? {}).length }) : t("foldOff")}>
         <PrintCourses products={props.products} courses={settings.printCourses ?? {}} onSave={(printCourses) => void props.onSaveSettings({ printCourses }, "printCoursesSaved")} />

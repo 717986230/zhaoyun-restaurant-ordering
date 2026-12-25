@@ -895,8 +895,10 @@ export function App() {
         storage={storage}
         settings={state.settings}
         products={state.products}
+        printers={state.printers}
         auditEntries={state.auditEntries}
         onSaveSettings={saveSettings}
+        onBulkSave={bulkSaveProducts}
         onRenameCategory={renameCategory}
         onSetCategoryVat={setCategoryVat}
         onSaveConnection={saveConnection}

@@ -7243,3 +7243,126 @@ button.report-tile-link:hover {
 .res-day-nav input[type="date"] {
   flex: 1 1 9.5rem;
 }
+
+/* 共用选项: ticking a shared group on a dish, and the settings card that edits them. */
+.editor-form .modifier-shared-pick {
+  display: grid;
+  gap: 6px;
+}
+
+.editor-form .modifier-shared-pick label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.editor-form .modifier-shared-pick small:not(.settings-hint) {
+  color: var(--a-ink-2);
+}
+
+.shared-fold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--a-accent-line);
+  border-radius: var(--r-md);
+}
+
+.shared-dishes ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-dishes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shared-dish-tools {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* A narrow phone: the three-language names stack (中文 full width) so none is cut off. */
+@media (max-width: 640px) {
+  .editor-form .modifier-names,
+  .editor-form .modifier-options li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .editor-form .modifier-names input:first-child,
+  .editor-form .modifier-options li > input:first-child {
+    grid-column: 1 / -1;
+  }
+  /* The extra price and its remove button share the last line of the option. */
+  .editor-form .modifier-price {
+    grid-column: auto;
+  }
+  .editor-form .modifier-options .modifier-remove {
+    justify-self: end;
+  }
+}
+
+.print-target-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.print-target-set select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* What a category's change will touch, exceptions named, before it is saved. */
+.print-target-review {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  min-width: 0;
+}
+
+.print-target-review p {
+  margin: 0;
+}
+
+.print-target-review fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--r-xs);
+}
+
+.print-target-review legend {
+  color: var(--a-ink-2);
+  font-size: 13px;
+}
+
+.print-target-review label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.print-target-review small {
+  color: var(--a-ink-2);
+}
+
+.print-target-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
