@@ -668,6 +668,17 @@ export function createStore(driver, options = {}) {
       error.status = 409;
       throw error;
     }
+    // The guests' table was paid off and closed while this waited: placing it now would
+    // open a bill on an empty table. The waiter turns it down (or opens the table again).
+    if (row.channel === "dine-in" && (await getSettings()).guestOrdering?.requireOpenTable) {
+      const session = await first(TABLE_SESSION_SQL, tenantId, String(row.table_no).toUpperCase());
+      if (!(session && session.expires_at > new Date().toISOString())) {
+        const error = new Error("This table is closed for ordering: open it again, or turn the order down");
+        error.code = "TABLE_NOT_OPEN";
+        error.status = 409;
+        throw error;
+      }
+    }
     const by = pos?.staff?.name ?? pos?.deviceName ?? "staff";
     const order = await createOrder(JSON.parse(row.input_json), null, { channel: row.channel, payment: "in-store", customer: member, approved: true, approvedBy: by });
     await run("UPDATE guest_order_approvals SET status = 'approved', decided_at = COALESCE(decided_at, ?), decided_by = COALESCE(decided_by, ?), order_id = ? WHERE tenant_id = ? AND id = ? AND status = 'pending'", now(), by, order.id, tenantId, row.id);
@@ -1487,8 +1498,17 @@ export function createStore(driver, options = {}) {
         }
       }
       const at = now();
+      // Guests' orders still waiting for a waiter go with the bill: approved later, they would
+      // otherwise land on the table the guests have left.
+      const waiting = await all("SELECT id, input_json FROM guest_order_approvals WHERE tenant_id = ? AND table_no = ? AND channel = 'dine-in' AND status = 'pending'", tenantId, from);
+      const followWaiting = waiting.map((row) => {
+        let input = {};
+        try { input = JSON.parse(row.input_json ?? "{}"); } catch { /* moved without it */ }
+        return sql("UPDATE guest_order_approvals SET table_no = ?, input_json = ? WHERE tenant_id = ? AND id = ? AND status = 'pending'", to, JSON.stringify({ ...input, table: to }), tenantId, row.id);
+      });
       await batch([
         sql("UPDATE orders SET table_no = ?, updated_at = ? WHERE tenant_id = ? AND table_no = ? AND billed_at IS NULL AND status <> 'cancelled'", to, at, tenantId, from),
+        ...followWaiting,
         sql("DELETE FROM table_claims WHERE tenant_id = ? AND table_no = ? AND device_id = ?", tenantId, from, pos.deviceId),
         // The table the bill left behind lets go of its collaborative flag too.
         sql("DELETE FROM table_claim_meta WHERE tenant_id = ? AND table_no = ?", tenantId, from),

@@ -3389,5 +3389,46 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       assert.equal(pickup.status, 202);
       assert.equal(pickup.json.approval.table, "");
     }],
+
+    ["a guest's waiting order follows its bill to another table, and is not placed on a table that was paid off and closed", async () => {
+      await call("PUT", "/api/admin/settings", { admin: true, body: { customerAccounts: true, guestOrdering: { ...OPEN_ORDERING, dineIn: true, pickup: true, hours: [], requireOpenTable: true } } });
+      const tableToken = (await call("POST", "/api/admin/tables", { admin: true, body: { table: "WM1" } })).json.table.token;
+      const member = (await call("POST", "/api/customer/register", { body: { email: "waitmove@example.com", password: "approval-pass-1" } })).json;
+      const till = (await call("POST", "/api/admin/pos-devices", { admin: true, body: { name: "Tablet WM" } })).json.token;
+      const waiter = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Waiter WM", pin: "2470" } })).json.staff;
+      const asWaiter = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: till, body: { staffId: waiter.id, pin: "2470" } })).json.token, deviceToken: till };
+      const send = (id, items) => call("POST", "/api/guest/orders", { ip: "198.51.100.231", tableToken, customerToken: member.token, body: { clientRequestId: id, channel: "dine-in", table: "WM1", note: "", items } });
+      const overview = async (table) => (await call("GET", "/api/admin/tables/overview", { role: "staff" })).json.tables.find((entry) => entry.table === table);
+
+      assert.equal((await call("POST", "/api/admin/tables/WM1/ordering", { role: "staff", body: { open: true } })).status, 200);
+      assert.equal((await send("waitmove-req-1", [{ id: "photo-r1", qty: 1 }])).status, 201);
+      const first = await send("waitmove-req-2", [{ id: "photo-r1", qty: 5 }]);
+      assert.equal(first.status, 202);
+
+      // The bill moves to WM2: the waiting order goes with it, so it lands where the guests are.
+      const claimed = await Promise.all(["WM1", "WM2"].map((table) => call("POST", `/api/pos/tables/${table}/claim`, asWaiter)));
+      assert.deepEqual(claimed.map((entry) => entry.status), [200, 200], JSON.stringify(claimed.map((entry) => entry.json)));
+      const moved = await call("POST", "/api/pos/tables/WM1/move", { ...asWaiter, body: { to: "WM2" } });
+      assert.equal(moved.status, 200, JSON.stringify(moved.json));
+      const floor = (await call("GET", "/api/pos/floor", asWaiter)).json.approvals;
+      assert.equal(floor.find((entry) => entry.id === first.json.approval.id)?.table, "WM2");
+      const approved = await call("POST", `/api/pos/approvals/${first.json.approval.id}/approve`, asWaiter);
+      assert.equal(approved.status, 200, JSON.stringify(approved.json));
+      assert.equal(approved.json.order.table, "WM2");
+      assert.equal((await overview("WM1"))?.orders?.length ?? 0, 0, "nothing is left on the table the guests left");
+
+      // Paid off and closed while a second one waited: it is not placed on the empty table.
+      assert.equal((await send("waitmove-req-3", [{ id: "photo-r1", qty: 1 }])).status, 409, "WM1 is closed for ordering now");
+      const stale = await call("POST", "/api/guest/orders", { ip: "198.51.100.231", tableToken: (await call("POST", "/api/admin/tables", { admin: true, body: { table: "WM2" } })).json.table.token, customerToken: member.token, body: { clientRequestId: "waitmove-req-4", channel: "dine-in", table: "WM2", note: "", items: [{ id: "photo-r1", qty: 5 }] } });
+      assert.equal(stale.status, 202, JSON.stringify(stale.json));
+      const bill = (await call("GET", "/api/admin/tables/WM2/bill", { role: "staff" })).json;
+      const paid = await call("POST", "/api/admin/checkout", { ...asWaiter, body: { table: "WM2", items: bill.bill.items.map((item) => ({ orderItemId: item.orderItemId, quantity: item.qty })), payments: [{ type: "cash", amount: bill.bill.total }] } });
+      assert.equal(paid.status, 201, JSON.stringify(paid.json));
+      const late = await call("POST", `/api/pos/approvals/${stale.json.approval.id}/approve`, asWaiter);
+      assert.equal(late.status, 409, "the table was paid off and closed");
+      assert.equal(late.json.code, "TABLE_NOT_OPEN");
+      assert.equal((await overview("WM2"))?.orders?.length ?? 0, 0, "no bill opened on the empty table");
+      assert.equal((await call("POST", `/api/pos/approvals/${stale.json.approval.id}/reject`, asWaiter)).status, 200, "the waiter can still turn it down");
+    }],
   ];
 }
