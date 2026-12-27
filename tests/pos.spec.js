@@ -604,7 +604,7 @@ test("the manager cancels a receipt with a reason, closes the day, and exports a
 
 test("a sent dish is voided with a reason, a dish sold out and back, and a receipt printed again", async ({ page, request }, testInfo) => {
   test.skip(testInfo.project.name !== PROJECT, "one server, one project");
-  const [dish, other] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
+  const [dish] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
   await pairAndSignIn(page, "Tablet void", "Li", "1234");
   await page.getByLabel("打开桌号").fill("12");
   await page.getByRole("button", { name: "打开", exact: true }).click();
