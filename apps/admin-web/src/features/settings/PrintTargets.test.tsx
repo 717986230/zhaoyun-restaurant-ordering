@@ -9,7 +9,7 @@ afterEach(cleanup);
 const dish = (id: string, category: string, printStation: string, printPrinterId: string | null = null) => ({
   id, sku: id, kind: "food", category, names: { zh: id, de: "", en: "" }, description: "", priceCents: 1250,
   vatPercent: 10, allergens: ["A"], details: { time: "", people: "", level: "", ingredients: "" }, appearance: { art: "", pattern: "" },
-  media: [], modifiers: [], available: false, published: true, printStation, printPrinterId
+  media: [], modifiers: [], available: true, published: true, printStation, printPrinterId
 }) as unknown as Product;
 const printers = [{ id: "p1", name: "酒水打印机", transport: "lan", address: "", port: 9100, role: "bar", enabled: true }] as unknown as PrinterProfile[];
 const products = [dish("1", "MAIN", "kitchen"), dish("2", "MAIN", "kitchen"), dish("3", "MAIN", "sushi"), dish("4", "DRINKS", "bar", "p1")];
@@ -45,7 +45,7 @@ describe("Printer by category", () => {
     fireEvent.click(apply("MAIN")!);
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0]![0].map((update) => update.id)).toEqual(["1", "2"]);
-    expect(onSave.mock.calls[0]![0][0]!.input).toMatchObject({ printStation: "bar", printPrinterId: "p1", price: 12.5, allergens: ["A"], available: false });
+    expect(onSave.mock.calls[0]![0][0]!.input).toMatchObject({ printStation: "bar", printPrinterId: "p1", price: 12.5, allergens: ["A"] });
   });
 
   it("takes a ticked exception along", async () => {

@@ -3,7 +3,6 @@ import type { AdminApi } from "@zhaoyun/api-client";
 import { matchesTextOrPinyin } from "@zhaoyun/domain";
 import type { Product } from "@zhaoyun/domain";
 import { useI18n } from "../../app/i18n";
-import { productToInput } from "../catalog/CatalogPanel";
 import { categoryName } from "../catalog/categoryName";
 import type { NavLabels } from "@zhaoyun/contracts";
 
@@ -24,7 +23,7 @@ function readThreshold(): number {
   try { const v = Number(localStorage.getItem(STORE_KEY)); return THRESHOLDS.includes(v) ? v : 5; } catch { return 5; }
 }
 
-type Status = "soldOut" | "outToday" | "low" | "ok";
+type Status = "outToday" | "low" | "ok";
 
 /** The name a guest with this console's language sees. */
 function nameOf(product: Product, language: "zh" | "de" | "en") {
@@ -41,35 +40,33 @@ export function StockPanel({ api, products, onRefresh, notify, failed, navLabels
   const [edits, setEdits] = useState<Record<string, { limit: string; left: string }>>({});
 
   const statusOf = (product: Product): Status => {
-    if (product.available === false) return "soldOut";
     if (product.leftToday === 0) return "outToday";
     if (product.leftToday != null && product.leftToday <= threshold) return "low";
     return "ok";
   };
 
-  // Every dish that has a daily limit or is 沽清 right now — plus any dish matching search or "show all".
+  // Every dish that has a daily limit  — plus any dish matching search or "show all".
   const needle = query.trim().toLowerCase();
   const rows = useMemo(() => {
     const tracked = products.filter((product) => {
       if (needle) return matchesTextOrPinyin(needle, [product.sku, product.category, product.names.zh, product.names.de, product.names.en]);
       if (showAll) return true;
-      return product.dailyLimit != null || product.available === false;
+      return product.dailyLimit != null;
     });
-    const rank: Record<Status, number> = { soldOut: 0, outToday: 1, low: 2, ok: 3 };
+    const rank: Record<Status, number> = { outToday: 1, low: 2, ok: 3 };
     return tracked.map((product) => ({ product, status: statusOf(product) }))
       .sort((a, b) => rank[a.status] - rank[b.status] || (a.product.leftToday ?? Infinity) - (b.product.leftToday ?? Infinity) || nameOf(a.product, language).localeCompare(nameOf(b.product, language)));
   }, [products, threshold, language, needle, showAll]);
 
   const counts = useMemo(() => {
-    let soldOut = 0, outToday = 0, low = 0, limited = 0;
+    let outToday = 0, low = 0, limited = 0;
     for (const product of products) {
       if (product.dailyLimit != null) limited += 1;
       const status = statusOf(product);
-      if (status === "soldOut") soldOut += 1;
-      else if (status === "outToday") outToday += 1;
+      if (status === "outToday") outToday += 1;
       else if (status === "low") low += 1;
     }
-    return { soldOut, outToday, low, limited };
+    return { outToday, low, limited };
   }, [products, threshold]);
 
   const editOf = (product: Product) => edits[product.id] ?? { limit: product.dailyLimit != null ? String(product.dailyLimit) : "", left: product.leftToday != null ? String(product.leftToday) : "" };
@@ -95,11 +92,7 @@ export function StockPanel({ api, products, onRefresh, notify, failed, navLabels
     void run(product.id, () => api.setProductStock(product.id, { leftToday: product.dailyLimit ?? null }), t("invSaved", { name: nameOf(product, language) }));
   }
 
-  function setAvailable(product: Product, available: boolean) {
-    void run(product.id, () => api.updateProduct(product.id, { ...productToInput(product), available }), t("invAvailChanged", { name: nameOf(product, language), state: t(available ? "invStateRestored" : "invStateSoldOut") }));
-  }
-
-  const statusLabel: Record<Status, string> = { soldOut: t("invStatusSoldOut"), outToday: t("invStatusOutToday"), low: t("invStatusLow"), ok: t("invStatusOk") };
+  const statusLabel: Record<Status, string> = { outToday: t("invStatusOutToday"), low: t("invStatusLow"), ok: t("invStatusOk") };
 
   return <section id="stockPanel" className="admin-panel active"><div className="settings-page">
     <div className="list-head">
@@ -107,7 +100,6 @@ export function StockPanel({ api, products, onRefresh, notify, failed, navLabels
     </div>
 
     <div className="report-tiles">
-      <div className="report-tile" data-tone={counts.soldOut ? "warn" : undefined}><small>{t("invTileSoldOut")}</small><b>{counts.soldOut}</b></div>
       <div className="report-tile" data-tone={counts.outToday ? "warn" : undefined}><small>{t("invTileOutToday")}</small><b>{counts.outToday}</b></div>
       <div className="report-tile" data-tone={counts.low ? "low" : undefined}><small>{t("invTileLow")}</small><b>{counts.low}</b></div>
       <div className="report-tile"><small>{t("invTileLimited")}</small><b>{counts.limited}</b></div>
@@ -136,9 +128,6 @@ export function StockPanel({ api, products, onRefresh, notify, failed, navLabels
           <td className="inv-actions">
             <button type="button" className="ghost-action" disabled={busy === product.id || !changed} onClick={() => saveStock(product)}>{t("invSave")}</button>
             {product.dailyLimit != null && <button type="button" className="ghost-action" disabled={busy === product.id} onClick={() => refill(product)}>{t("invRefill")}</button>}
-            {product.available === false
-              ? <button type="button" className="ghost-action inv-restore" disabled={busy === product.id} onClick={() => setAvailable(product, true)}>{t("invRestore")}</button>
-              : <button type="button" className="ghost-action inv-soldout" disabled={busy === product.id} onClick={() => setAvailable(product, false)}>{t("invMarkSoldOut")}</button>}
           </td>
         </tr>;
       })}</tbody>
