@@ -547,6 +547,26 @@ export interface ApiServiceRequest {
   updatedAt: string;
 }
 
+/** A guest's large order waiting for a waiter (shared/guest-approval.mjs): not an order until it is let through. */
+export interface ApiGuestApproval {
+  id: string;
+  clientRequestId: string;
+  /** Empty for a pickup. */
+  table: string;
+  channel: GuestChannel;
+  /** `dish`: the same dish more than the limit; `table`: the table's self-service orders over its limit. */
+  reason: "dish" | "table";
+  detail: { dish?: string; dishId?: string; quantity?: number; limit?: number; tableTotalCents?: number; limitCents?: number };
+  totalCents: number;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+  decidedAt: string | null;
+  orderId: string | null;
+  guestName: string;
+  items: Array<{ id?: string; name: string; quantity: number }>;
+  note: string;
+}
+
 export type MenuThemeId =
   | "jade" | "teal" | "terracotta"
   | "spring-festival" | "valentine" | "easter" | "back-to-school"
@@ -611,6 +631,8 @@ export interface ApiSettings {
   /** The owner's own names for the tabs ("ALLE", "__sets__", a category), per
    *  menu language; a missing name keeps the menu's own wording. */
   navLabels: NavLabels;
+  /** 出单顺序: a category's course (1 to 4) on a kitchen ticket; 1 prints first, unset after all. */
+  printCourses?: Record<string, number>;
   /** Who issues the receipts (§ 132a BAO); an empty name is the restaurant's. */
   /** The review page (Google) guests are asked to rate the restaurant on once paid; empty: never asked. */
   reviewUrl: string;
@@ -786,7 +808,8 @@ export interface HeldTable {
   status: ReservationStatus;
 }
 
-export interface ApiBookableTable { table: string; seats: number }
+/** `dining`: ids of the dining types the table suits; none listed: any. */
+export interface ApiBookableTable { table: string; seats: number; dining?: string[] }
 
 export type ReservationStatus = "pending" | "confirmed" | "seated" | "completed" | "cancelled" | "declined" | "no_show";
 
@@ -999,7 +1022,7 @@ export interface ApiDiscoveredPrinter { address: string; port: number; escpos: b
 export interface ApiPrintQueue { waiting: number; failed: number }
 
 export interface RealtimeEnvelope {
-  type: "connected" | "catalog.changed" | "floor.changed" | "print.queued";
+  type: "connected" | "catalog.changed" | "floor.changed" | "print.queued" | "print.discover" | "print.discovered";
   table?: string;
   at: string;
 }

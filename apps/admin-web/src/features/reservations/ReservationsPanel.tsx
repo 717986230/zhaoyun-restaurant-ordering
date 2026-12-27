@@ -6,6 +6,7 @@ import type { ApiMailStatus, ApiReservation, ApiReservationSettings, ApiSettings
 import { useI18n } from "../../app/i18n";
 import { downloadCsv } from "../../app/csv";
 import type { AdminLanguage, CopyKey } from "../../app/i18n";
+import { Drawer } from "../../components/Drawer";
 import { askConfirm } from "../../components/Confirm";
 
 interface Props {
@@ -116,6 +117,14 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     } catch (error) { failed(error); } finally { setBusy(false); }
   }
 
+  async function slotIsFull(date: string, time: string, party: number) {
+    try {
+      const { slots } = await api.reservationSlots(date, party);
+      const slot = slots.find((entry) => entry.time === time);
+      return slot ? !slot.available : false;
+    } catch { return false; }
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -123,6 +132,9 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     const text = (name: string) => String(data.get(name) ?? "").trim();
     // The counter may take a walk-in without a contact, but a booking made ahead needs a way to reach the guest.
     if (!text("phone") && !text("email")) { notify(t("resContactNeeded"), "error"); return; }
+    // A full slot may still be filled by the counter (a regular, a walk-in), but never by accident.
+    if (await slotIsFull(text("date"), text("time"), Number(text("party")))
+      && !await askConfirm({ message: t("resSlotFullConfirm", { time: text("time") }) })) return;
     setBusy(true);
     try {
       const { reservation } = await api.createReservation({
@@ -292,7 +304,7 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
     <p className="res-summary">{t("resRecordsCount", { count: records.length })}</p>
     {!records.length ? <div className="admin-empty">{t("resEmpty")}</div> : <div className="res-table-wrap"><table className="report-table res-records-table">
       <thead><tr><th>{t("resReference")}</th><th>{t("reportDate")}</th><th>{t("resTime")}</th><th>{t("resParty")}</th><th>{t("resTable")}</th><th>{t("resName")}</th><th>{t("resPhone")}</th><th>{t("resSource")}</th><th>{t("resStatusCol")}</th><th /></tr></thead>
-      <tbody>{records.map((record) => <tr key={record.id} data-reference={record.reference}>
+      <tbody>{records.map((record) => <tr key={record.id} data-reference={record.reference} className={open?.id === record.id ? "picked" : ""} onClick={() => setOpen(record)}>
         <td className="res-ref">{record.reference}</td><td>{record.date}</td><td>{record.time}</td><td>{record.party}</td><td>{record.table ?? "—"}</td>
         <td>{record.name || "—"}{(record.guestNoShows ?? 0) > 0 ? <em className="res-warn"> ⚠{record.guestNoShows}</em> : null}</td>
         <td>{record.phone || "—"}</td><td>{t(record.source === "online" ? "resOnline" : "resByStaff")}</td>
@@ -301,7 +313,9 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
       </tr>)}</tbody>
     </table></div>}
 
-    {open && <div className="res-dialog" role="dialog" aria-modal="true" aria-label={t("resDetail")} onClick={(event) => { if (event.target === event.currentTarget) setOpen(null); }}>
+    {open && <Drawer label={t("resDetail")} onClose={() => setOpen(null)}
+      title={<><b>{open.name || open.reference}</b><span className={`res-pill res-pill-${open.status}`}>{t(statusKey(open.status))}</span></>}
+      footer={<div className="board-actions"><button type="button" className="primary-action" onClick={print}>{t("resPrint")}</button></div>}>
       <article className="res-print" id="resRecord">
         <h2>{t("resDetail")} · {open.reference}</h2>
         <dl>
@@ -319,12 +333,8 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
           <dt>{t("resCreatedAt")}</dt><dd>{stamp(open.createdAt)}</dd>
           <dt>{t("resUpdatedAt")}</dt><dd>{stamp(open.updatedAt)}</dd>
         </dl>
-        <div className="res-actions res-no-print">
-          <button type="button" className="primary-action" onClick={print}>{t("resPrint")}</button>
-          <button type="button" className="ghost-action" onClick={() => setOpen(null)}>{t("resClose")}</button>
-        </div>
       </article>
-    </div>}
+    </Drawer>}
   </div>;
 }
 
@@ -464,6 +474,18 @@ function ReservationRules({ rules, onSave, notify, onImportTables }: { rules: Ap
         <label><span>{t("resTable")}</span><input maxLength={8} value={entry.table} onChange={(event) => set("tables", draft.tables.map((item, at) => (at === index ? { ...item, table: event.target.value.toUpperCase() } : item)))} /></label>
         <label><span>{t("resSeats")}</span><input type="number" min={1} max={50} value={entry.seats} onChange={(event) => set("tables", draft.tables.map((item, at) => (at === index ? { ...item, seats: Number(event.target.value) } : item)))} /></label>
         <button type="button" className="ghost-action danger" onClick={() => set("tables", draft.tables.filter((_, at) => at !== index))}>{t("resRemove")}</button>
+        {draft.diningTypes.length > 0 && <span className="res-meals" role="group" aria-label={t("resDining")}>
+          {draft.diningTypes.map((type) => {
+            const on = entry.dining?.includes(type.id) ?? false;
+            return <button key={type.id} type="button" aria-pressed={on} data-meal={type.id} className={`res-meal ${on ? "active" : ""}`}
+              onClick={() => set("tables", draft.tables.map((item, at) => {
+                if (at !== index) return item;
+                const next = on ? (item.dining ?? []).filter((id) => id !== type.id) : [...(item.dining ?? []), type.id];
+                const { dining: _old, ...rest } = item;
+                return next.length ? { ...rest, dining: next } : rest;
+              }))}>{type.names[language] || type.names.zh || type.id}</button>;
+          })}
+        </span>}
       </div>)}
     </div>
     <div className="res-closed">

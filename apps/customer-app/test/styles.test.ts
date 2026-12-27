@@ -85,7 +85,8 @@ describe.each(Object.entries(sheets))("%s stylesheet", (_name, css) => {
     const referenced = new Set([...body(css).matchAll(/var\((--[a-z0-9-]+)/g)].map((match) => match[1]));
     // `--art` and `--swatch` are the exceptions: each product, and each menu
     // style swatch, sets its own colour inline rather than through a token.
-    const inlineExceptions = new Set(["--art", "--swatch", "--tag"]);
+    // `--fill` is set per menu group, from the --a-nav-* tokens.
+    const inlineExceptions = new Set(["--art", "--swatch", "--tag", "--fill"]);
     const missing = [...referenced].filter((token) => !inlineExceptions.has(token) && !defined.has(token));
     expect(missing).toEqual([]);
   });

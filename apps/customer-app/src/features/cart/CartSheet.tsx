@@ -8,6 +8,7 @@ import { orderItems, summarize } from "../../app/cart";
 import { g, refusal } from "../../app/guest-i18n";
 import { formatPrice, productName, t } from "../../app/i18n";
 import type { CustomerDispatch, CustomerState } from "../../app/model";
+import { markReturnToCart } from "../../app/returnToCart";
 import { newRequestId } from "../../app/ordering";
 import type { OrderingState } from "../../app/ordering";
 import { clearTableIdentity } from "../../app/table";
@@ -66,6 +67,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   const canSuggest = (p: Product | undefined): p is Product => Boolean(p && (p.leftToday === null || p.leftToday === undefined || p.leftToday > 0));
   const offered = ordering.open && !hasDrink ? suggestions.flatMap((id) => { const p = productById.get(id); return canSuggest(p) ? [p] : []; }).slice(0, 3) : [];
   const [note, setNote] = useState(() => readCartMeta().note);
+  const [noteOpen, setNoteOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // One id per cart as sent: a retry after a lost answer is the same order, never a second one.
@@ -75,13 +77,14 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
   const tooDear = summary.totalCents > ordering.maxOrderCents;
   // Only evaluate point shortage once signed in, otherwise guests tapping Sign in with a reward item get deadlocked.
   const shortOfPoints = account.signedIn && summary.points > (account.customer?.points ?? 0);
-  const needsAccount = (channel === "pickup" || summary.rewards > 0) && !account.signedIn;
+  const needsAccount = !account.signedIn;
   const blocked = !ordering.open || !channel || !summary.lines.length || tooMany || tooDear || shortOfPoints;
 
   async function submit() {
     if (blocked || busy || !channel) return;
     if (needsAccount) {
       saveCartMeta(note, channel);
+      markReturnToCart();
       dispatch({ type: "sheet", sheet: "account" });
       return;
     }
@@ -99,19 +102,25 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
     setBusy(true);
     setError("");
     try {
-      const { order } = await restaurantApi.placeOrder(command);
+      const { order, approval } = await restaurantApi.placeOrder(command);
       attempt.current = null;
       setNote("");
       saveCartMeta("", null);
-      dispatch({ type: "order-placed", order, channel });
-      dispatch({ type: "toast", message: g(language, "orderPlaced") });
+      if (approval) {
+        // A large order: a waiter lets it through first. It is not in the kitchen yet, and the phone says so.
+        dispatch({ type: "order-awaiting", approval });
+        dispatch({ type: "toast", message: g(language, "awaitingToast") });
+      } else if (order) {
+        dispatch({ type: "order-placed", order, channel });
+        dispatch({ type: "toast", message: g(language, "orderPlaced") });
+      }
       void queryClient.invalidateQueries({ queryKey: ["catalog"] });
       account.refresh();
     } catch (failure) {
       if (!(failure instanceof ApiError)) {
         setError(g(language, "offline"));
       } else {
-        if (failure.code === "SIGN_IN_REQUIRED") { saveCartMeta(note, channel); dispatch({ type: "sheet", sheet: "account" }); }
+        if (failure.code === "SIGN_IN_REQUIRED") { saveCartMeta(note, channel); markReturnToCart(); dispatch({ type: "sheet", sheet: "account" }); }
         if (failure.code === "TABLE_NOT_OPEN" || failure.code === "TABLE_RESERVED") void tableOrdering.refetch();
         if (failure.code === "SOLD_OUT") void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         // A dish counted out for today (每日限量) is named, with how many there still are.
@@ -151,6 +160,11 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
           {entry.modifiers.length > 0 && <small>{entry.modifiers.map((modifier) => modifier.name).join(" · ")}</small>}
           {/* Two or more: what one costs, so the line's total explains itself. */}
           {entry.quantity > 1 && !entry.reward && <small className="cart-unit">{entry.quantity} × {formatPrice(unitCents, language)}</small>}
+          {noteOpen === key
+            ? <input className="cart-line-note-input" autoFocus value={entry.note ?? ""} maxLength={120} aria-label={g(language, "lineNote")} placeholder={g(language, "lineNotePlaceholder")}
+                onChange={(event) => dispatch({ type: "cart-note", key, note: event.target.value })}
+                onBlur={() => setNoteOpen(null)} onKeyDown={(event) => { if (event.key === "Enter") setNoteOpen(null); }} />
+            : <button type="button" className="cart-line-note" onClick={() => setNoteOpen(key)}>{entry.note ? `✎ ${entry.note}` : `＋ ${g(language, "lineNote")}`}</button>}
           {entry.reward && <small className="cart-reward">★ {g(language, "reward")} · {g(language, "rewardCost", { points: (rewardPoints.get(product.id) ?? 0) * entry.quantity })}</small>}
         </div>
         <div className="qty" role="group">
@@ -197,7 +211,7 @@ export function CartSheet({ state, dispatch, products, ordering, loyalty, accoun
 
       <p className="cart-hint">{g(language, "payInStore")} · {g(language, "limits", { items: ordering.maxItems, amount: formatPrice(ordering.maxOrderCents, language) })}</p>
       {summary.points > 0 && <p className={`cart-hint ${shortOfPoints ? "warn" : ""}`}>{g(language, "pointsNeeded", { points: summary.points })}{account.customer ? ` · ${g(language, "points")}: ${account.customer.points}` : ""}</p>}
-      {needsAccount && <p className="cart-hint">{g(language, "pickupNeedsAccount")}</p>}
+      {needsAccount && <p className="cart-hint">{g(language, "orderNeedsAccount")}</p>}
     </>}
   </Sheet>;
 }

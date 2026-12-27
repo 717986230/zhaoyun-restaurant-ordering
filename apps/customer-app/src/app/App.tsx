@@ -1,3 +1,4 @@
+import { takeReturnToCart } from "./returnToCart";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -136,6 +137,10 @@ export function App() {
   const serviceTable = assignedTableNo();
   const accountsOn = Boolean(catalog.menu?.accounts);
   const account = useCustomer(accountsOn);
+  // Signing in began in the cart: back to the cart, with the table, dishes and note as they were.
+  useEffect(() => {
+    if (account.signedIn && state.sheet === "account" && takeReturnToCart()) dispatch({ type: "sheet", sheet: "cart" });
+  }, [account.signedIn, state.sheet]);
   const loyalty = catalog.menu?.loyalty ?? null;
   const birthdayPerk = catalog.menu?.birthdayPerk ?? null;
   const rewardPoints = useMemo(() => new Map((loyalty?.rewards ?? []).map((reward) => [reward.productId, reward.points])), [loyalty]);
@@ -160,7 +165,7 @@ export function App() {
     const clear = () => splash.remove();
     const onEnd = (event: AnimationEvent) => { if (event.animationName === "zy-out") clear(); };
     splash.addEventListener("animationend", onEnd);
-    const timer = window.setTimeout(clear, 2900);
+    const timer = window.setTimeout(clear, 2200);
     return () => { splash.removeEventListener("animationend", onEnd); window.clearTimeout(timer); };
   }, []);
 

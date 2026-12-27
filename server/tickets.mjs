@@ -29,7 +29,7 @@ export const labels = {
     kitchen: "后厨单 · 不是收据",
     unsigned: "测试小票 · 未签名（RKSV）", receipt: "小票", register: "收银机", storno: "冲销", stornoOf: "冲销小票 {no}",
     sum: "合计", cash: "现金", card: "银行卡", voucher: "代金券", balance: "储值", balanceLeft: "储值余额", topUpBonus: "赠送", tendered: "收", change: "找零", gross: "含税",
-    voucherCode: "代金券码", closing: "日结", sales: "销售", stornos: "冲销", receipts: "小票", vouchersSold: "售出代金券", uid: "UID",
+    voucherCode: "代金券码", closing: "日结", sales: "销售", stornos: "冲销", receipts: "小票", vouchersSold: "售出代金券", topUpsSold: "会员充值", uid: "UID",
     waiter: "服务员", pickup: "外带 取餐号", settlement: "跑堂结算", discount: "折扣", tip: "小费", tips: "小费（不计营业额）", handIn: "应交现金",
     drawer: "点钞 · 交班", float: "备用金", cashSales: "现金收入", payIn: "存入", payOut: "取出", cardTips: "卡付小费（付给员工）", expected: "应有现金", counted: "实点现金", difference: "差额", opened: "开班", countedBy: "点钞",
     voidTicket: "*** 退菜 · 停止制作 ***", urgeTicket: "*** 催菜 · 加急出餐 ***", reason: "原因", voids: "退菜", receiptCopy: "*** 小票副本 ***",
@@ -46,7 +46,7 @@ export const labels = {
     kitchen: "KÜCHENBON – KEIN BELEG",
     unsigned: "TESTBELEG – NICHT SIGNIERT", receipt: "Beleg", register: "Kasse", storno: "STORNO", stornoOf: "Storno zu Beleg {no}",
     sum: "SUMME", cash: "Bar", card: "Karte", voucher: "Gutschein", balance: "Guthaben", balanceLeft: "Guthaben neu", topUpBonus: "Bonus", tendered: "gegeben", change: "Rückgeld", gross: "Brutto",
-    voucherCode: "Gutschein-Code", closing: "TAGESABSCHLUSS", sales: "Verkäufe", stornos: "Stornos", receipts: "Belege", vouchersSold: "Gutscheine verkauft", uid: "UID",
+    voucherCode: "Gutschein-Code", closing: "TAGESABSCHLUSS", sales: "Verkäufe", stornos: "Stornos", receipts: "Belege", vouchersSold: "Gutscheine verkauft", topUpsSold: "Guthaben-Aufladungen", uid: "UID",
     waiter: "Kellner", pickup: "ABHOLUNG Nr.", settlement: "KELLNERABRECHNUNG", discount: "Rabatt", tip: "Trinkgeld", tips: "Trinkgeld (kein Umsatz)", handIn: "Abzugeben bar",
     drawer: "KASSENSTURZ", float: "Wechselgeld Anfang", cashSales: "Bareinnahmen", payIn: "Einlage", payOut: "Entnahme", cardTips: "Kartentrinkgeld ausbezahlt", expected: "Soll", counted: "Ist (gezählt)", difference: "Differenz", opened: "Geöffnet", countedBy: "Gezählt",
     voidTicket: "*** STORNO – NICHT ZUBEREITEN ***", urgeTicket: "*** BITTE BEEILEN – NACHSCHUB ***", reason: "Grund", voids: "Stornos", receiptCopy: "*** BELEGKOPIE ***",
@@ -63,7 +63,7 @@ export const labels = {
     kitchen: "Kitchen ticket – not a receipt",
     unsigned: "TEST RECEIPT – NOT SIGNED", receipt: "Receipt", register: "Register", storno: "CANCELLATION", stornoOf: "Cancels receipt {no}",
     sum: "TOTAL", cash: "Cash", card: "Card", voucher: "Voucher", balance: "Balance", balanceLeft: "Balance now", topUpBonus: "Bonus", tendered: "given", change: "change", gross: "Gross",
-    voucherCode: "Voucher code", closing: "DAY CLOSING", sales: "sales", stornos: "cancellations", receipts: "Receipts", vouchersSold: "Vouchers sold", uid: "UID",
+    voucherCode: "Voucher code", closing: "DAY CLOSING", sales: "sales", stornos: "cancellations", receipts: "Receipts", vouchersSold: "Vouchers sold", topUpsSold: "Member top-ups", uid: "UID",
     waiter: "Waiter", pickup: "TAKEAWAY No.", settlement: "WAITER SETTLEMENT", discount: "Discount", tip: "Tip", tips: "Tips (not takings)", handIn: "Cash to hand in",
     drawer: "CASH COUNT", float: "Float", cashSales: "Cash sales", payIn: "Paid in", payOut: "Paid out", cardTips: "Card tips paid out", expected: "Expected", counted: "Counted", difference: "Difference", opened: "Opened", countedBy: "Counted",
     voidTicket: "*** VOID – STOP COOKING ***", urgeTicket: "*** RUSH – PLEASE HURRY ***", reason: "Reason", voids: "Voids", receiptCopy: "*** RECEIPT COPY ***",
@@ -349,6 +349,7 @@ function closingLines(payload, context) {
   lines.push(rule);
   for (const [type, amount] of Object.entries(totals.payments)) lines.push({ left: copy[type] ?? type, right: euros(amount) });
   if (totals.vouchersSoldCents) lines.push({ left: copy.vouchersSold, right: euros(totals.vouchersSoldCents) });
+  if (totals.topUpsSoldCents) lines.push({ left: copy.topUpsSold, right: euros(totals.topUpsSoldCents) });
   lines.push(...tipLines(totals, copy, rule), rule, "\n");
   return lines;
 }

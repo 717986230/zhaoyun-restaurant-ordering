@@ -305,11 +305,11 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-line-note { color: var(--p-accent); }
 .pos-line-notebtn { width: 44px; min-height: 44px; padding: 0; font-size: 18px; border-color: var(--p-accent); color: var(--p-accent); background: transparent; }
 .pos-line-notebtn[aria-pressed="true"] { background: var(--p-accent-wash); }
-.pos-line-noteedit { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.pos-line-noteedit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
 .pos-line-noteedit .pos-line-noteinput { margin-top: 0; flex: 1; }
 .pos-sheet-close { display: none; }
 /* 等叫/叫起: a held line's toggle, badge and the 叫起 button on a sent line. */
-.pos-line-holdbtn { min-height: 44px; padding: 0 10px; font-size: 14px; border-color: var(--p-warn); color: var(--p-warn); background: transparent; }
+.pos-line-holdbtn { min-height: 44px; padding: 0 10px; white-space: nowrap; font-size: 14px; border-color: var(--p-warn); color: var(--p-warn); background: transparent; }
 .pos-line-holdbtn[aria-pressed="true"] { color: var(--p-bg); background: var(--p-warn); }
 .pos-line-hold { color: var(--p-warn); font-weight: 700; }
 .pos-fire { min-height: 36px; padding: 4px 10px; border-color: var(--p-warn); color: var(--p-bg); background: var(--p-warn); font-size: 14px; }
@@ -528,7 +528,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-receipt-actions { display: flex; gap: 6px; }
 .pos-voids { color: var(--p-warn); }
 .pos-receipts li { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--p-line); }
-.pos-receipts li > span { display: grid; min-width: 0; color: var(--p-muted); font-size: 14px; }
+.pos-receipts li > span:not(.pos-receipt-actions) { display: grid; min-width: 0; color: var(--p-muted); font-size: 14px; }
 .pos-receipts em { color: var(--p-warn); font-style: normal; }
 .pos-receipts li.cancelled strong { text-decoration: line-through; color: var(--p-muted); }
 .pos-receipts strong { font-variant-numeric: tabular-nums; }
@@ -644,7 +644,8 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
   .pos-head-actions { flex-wrap: wrap; justify-content: flex-end; }
   .pos-table-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pos-receipts li { grid-template-columns: minmax(0, 1fr) auto; }
-  .pos-receipts li > span { grid-column: 1 / -1; grid-row: 2; }
+  .pos-receipts li > span:not(.pos-receipt-actions) { grid-column: 1 / -1; grid-row: 2; }
+  .pos-receipt-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; }
 }
 
 /* Guests ordering from their phones (开台): the table says so, and so does a pickup ordered online. */
@@ -741,6 +742,19 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 
 .pos-calls small {
   color: var(--p-muted);
+}
+
+.pos-approvals .pos-approval-why { color: var(--p-ink); font-weight: 600; }
+.pos-approvals .pos-approval-items { overflow-wrap: anywhere; }
+.pos-approvals li { align-items: flex-start; }
+.pos-pending-approvals {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--p-warn);
+  border-radius: var(--r-md);
+  background: var(--p-accent-wash);
+  color: var(--p-ink);
+  font-weight: 600;
 }
 
 .pos-number {
@@ -1127,7 +1141,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-topup { display: grid; gap: 14px; width: min(520px, 100%); margin: 0 auto; }
 .pos-topup-find { display: flex; gap: 8px; align-items: end; }
 .pos-topup-find label { flex: 1 1 auto; }
-.pos-topup-find button { min-height: 44px; padding: 0 16px; }
+.pos-topup-find button { flex: none; min-height: 44px; padding: 0 16px; white-space: nowrap; }
 .pos-topup-member {
   display: flex;
   justify-content: space-between;
@@ -1139,6 +1153,11 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 }
 .pos-topup-member b { font-size: 18px; }
 .pos-topup-member span { color: var(--p-accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 代客开会员: stacked, so a long German hint never widens the card. */
+.pos-topup-new { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--p-bg); }
+.pos-topup-new b { font-size: 18px; }
+.pos-topup-new p { margin: 0; }
+.pos-topup-new label { display: grid; gap: 4px; min-width: 0; }
 .pos-topup .pos-primary { min-height: 56px; font-size: 18px; }
 
 .pos-scan {
@@ -1466,3 +1485,23 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-tasks .pos-bookings ul, .pos-tasks .pos-calls ul { grid-template-columns: minmax(0, 1fr); }
 .pos-tasks .pos-bookings .pos-nowrap { display: inline; white-space: nowrap; }
 .pos-tasks .pos-calls .pos-call-line { display: block; }
+
+/* 配料弹窗: 必选/最多 flags, the unmet-group hint, and 数量 over 取消|加入. */
+.pos-mod-flag { margin-left: 8px; font-size: 12px; font-style: normal; font-weight: 600; color: var(--p-muted); }
+.pos-mod-flag.required { color: var(--p-warn); }
+.pos-mod-hint { margin: 0; font-size: 14px; color: var(--p-warn); }
+.pos-picker-actions .pos-qty-stepper { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 820px) {
+  /* 购物车一行: the name gets the full width, the buttons sit on their own row below it. */
+  .pos-line-main { grid-template-columns: 1fr; gap: 6px; }
+  .pos-line-main > .pos-stepper { justify-self: end; }
+}
+
+/* 备注常用语: one-tap phrases under the per-dish note field. */
+.pos-note-phrases { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.pos-note-phrases button { min-height: 40px; padding: 0 12px; font-size: 14px; }
+.pos-note-phrases button.on { border-color: var(--p-accent); color: var(--p-accent); background: var(--p-accent-wash); }
+
+/* 改配料: the cart line's name is a button that reopens its options. */
+.pos-line-name { display: grid; justify-items: start; min-height: 44px; padding: 0; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; }
+.pos-line-name small.pos-line-edit { color: var(--p-accent); }

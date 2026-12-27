@@ -29,3 +29,16 @@ describe("the guest's cart", () => {
     expect(orderItems({ a: { productId: "n1", quantity: 1, modifiers: [extra], reward: true } })).toEqual([{ id: "n1", qty: 1, modifiers: [{ id: "extra" }], reward: true }]);
   });
 });
+
+describe("a dish's own note", () => {
+  it("goes out with its line, trimmed, and an empty one stays out", () => {
+    const cart = {
+      a: { productId: "r1", quantity: 1, modifiers: [], note: "  少盐 " },
+      b: { productId: "n1", quantity: 1, modifiers: [], note: "   " }
+    };
+    expect(orderItems(cart)).toEqual([
+      { id: "r1", qty: 1, modifiers: [], note: "少盐" },
+      { id: "n1", qty: 1, modifiers: [] }
+    ]);
+  });
+});

@@ -39,6 +39,14 @@ applyColorScheme(storedColorScheme() ?? cachedMenuSettings()?.defaultScheme ?? "
 const cachedName = cachedMenuSettings()?.restaurantName;
 if (cachedName) { const w = document.getElementById("zy-word"); if (w) w.textContent = cachedName; }
 
+// The brand mark plays in full once per visit; a guest who has already seen it
+// in this tab (reload, coming back from the QR scanner) goes straight to the menu.
+try {
+  const splash = document.getElementById("zy-splash");
+  if (sessionStorage.getItem("zy_splash_seen")) splash?.classList.add("zy-quick");
+  else sessionStorage.setItem("zy_splash_seen", "1");
+} catch { /* storage blocked: the mark just plays every time */ }
+
 const root = document.getElementById("app");
 if (!root) throw new Error("Customer app root was not found");
 

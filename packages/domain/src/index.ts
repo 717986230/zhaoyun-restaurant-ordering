@@ -78,6 +78,8 @@ export interface CartLine {
   productId: string;
   quantity: number;
   modifiers?: SelectedModifier[];
+  /** 逐菜备注: a free note for this line, e.g. "少盐". */
+  note?: string;
 }
 
 export interface OrderLine extends CartLine {

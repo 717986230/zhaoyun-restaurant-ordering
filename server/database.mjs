@@ -757,6 +757,28 @@ export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, 
       snapshot TEXT NOT NULL
     );
 
+    -- A guest's large order waiting for a waiter to confirm it (see
+    -- migrations/0124_guest_order_approvals.sql): not an order until then.
+    CREATE TABLE IF NOT EXISTS guest_order_approvals (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL DEFAULT 't_default',
+      client_request_id TEXT NOT NULL,
+      table_no TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      customer_id TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      detail_json TEXT NOT NULL,
+      input_json TEXT NOT NULL,
+      total_cents INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      decided_at TEXT,
+      decided_by TEXT,
+      order_id TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_guest_order_approvals_request ON guest_order_approvals(tenant_id, client_request_id);
+    CREATE INDEX IF NOT EXISTS idx_guest_order_approvals_table ON guest_order_approvals(tenant_id, table_no, status);
+
     -- Walk-in waitlist (shared/waitlist.mjs, shared/waitlist-store.mjs): parties
     -- taken at the door when full, in arrival order; notified, then seated or
     -- gone. See migrations/0070_waitlist.sql.
@@ -1133,7 +1155,7 @@ function migrateToMultiTenant(db, schemaSql) {
       "order_item_voids", "staff_settlements", "journal", "service_requests",
       "audit_log", "restaurant_tables", "printer_profiles", "print_jobs",
       "print_bridges", "printer_status", "discovered_printers", "reservations",
-      "reservation_reminders", "reservation_dining", "waitlist", "delivery_orders", "product_stock",
+      "reservation_reminders", "reservation_dining", "guest_order_approvals", "waitlist", "delivery_orders", "product_stock",
       "vouchers", "email_codes", "customer_verified_emails", "mail_outbox",
       "drawer_sessions", "drawer_movements", "customers", "customer_sessions",
       "customer_favorites", "points_ledger", "guest_orders", "table_sessions",

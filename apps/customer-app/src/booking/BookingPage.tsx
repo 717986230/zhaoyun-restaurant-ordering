@@ -210,8 +210,10 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
     if (standalone && languages.length && !languages.includes(ownLanguage)) setLanguage(languages[0]!);
   }, [standalone, languages.join(","), ownLanguage]);
 
-  const others = mine.filter((entry) => !(booking && held && entry.id === booking.id));
-  // The name and number of the guest's latest booking, to start the next one from.
+  // The guest's list shows only bookings still ahead (pending / confirmed): history (cancelled, declined, finished, missed) stays on the server for the restaurant, but never piles up here.
+  const others = mine.filter((entry) => entry.status === "pending" || entry.status === "confirmed");
+  // The name and number of the guest's latest booking, to start the next one from (any status).
+  const upcoming = others.length;
   const latest = mine.find((entry) => entry.phone);
   const recent = useMemo(() => (latest ? { name: latest.name, phone: latest.phone } : null), [latest?.name, latest?.phone]);
 
@@ -245,7 +247,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
         and they would sit over its password field and the sign-in button. */}
     {customer && <nav className="bk-dock" aria-label={b(language, "account")}>
       <button type="button" id="bookingDockBookings" aria-haspopup="dialog" aria-label={b(language, "myBookings")} title={b(language, "myBookings")} onClick={() => setSheet("bookings")}>
-        <CalendarIcon />{others.length ? <b className="bk-dock-count">{others.length}</b> : null}
+        <CalendarIcon />{upcoming ? <b className="bk-dock-count">{upcoming}</b> : null}
       </button>
       <button type="button" id="bookingDockAccount" aria-haspopup="dialog" aria-label={b(language, "account")} title={b(language, "account")} onClick={() => setSheet("account")}>
         <PersonIcon />
@@ -256,7 +258,7 @@ export function BookingPage({ language: menuLanguage, onClose }: { language?: Bo
   {createPortal(<AnimatePresence>
     {sheet ? <Sheet key={sheet} id="bookingPanel" title={b(language, sheet === "bookings" ? "myBookings" : "account")} closeLabel={b(language, "close")} onClose={() => setSheet(null)}>
       {sheet === "bookings"
-        // The guest's own list (the booking open on the page is not listed a second time). Booking needs an account, so signed out there is nothing to find.
+        // The guest's own list. Booking needs an account, so signed out there is nothing to find.
         ? !customer
           ? <p className="bk-muted" id="bookingSignInToSee">{b(language, "signInToSee")}</p>
           : others.length ? <MyBookings language={language} bookings={others} info={info} onChange={() => { void loadMine(); refreshCustomer(); }} /> : <p className="bk-muted">{b(language, "noBookings")}</p>
@@ -310,11 +312,31 @@ function MemberCode({ language, customer, id }: { language: BookingLanguage; cus
   </>;
 }
 
+/**
+ * Two taps instead of window.confirm, which some in-app browsers and WebViews
+ * silence (the answer is then always "no" and the button seems dead). The first
+ * tap arms the button — its label turns to the question — and it disarms itself
+ * after a few seconds; the second tap goes through.
+ */
+function useTwoTap(): { armed: boolean; tap: (go: () => void) => void } {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = window.setTimeout(() => setArmed(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [armed]);
+  return { armed, tap: (go) => { if (armed) { setArmed(false); go(); } else setArmed(true); } };
+}
+
+function CancelTap({ language, onCancel, id, disabled }: { language: BookingLanguage; onCancel: () => void; id?: string; disabled?: boolean }) {
+  const { armed, tap } = useTwoTap();
+  return <button type="button" className="bk-danger" id={id} disabled={disabled} aria-live="polite" onClick={() => tap(onCancel)}>{b(language, armed ? "cancelSure" : "cancel")}</button>;
+}
+
 /** The signed-in guest's own bookings, each cancellable while it still may be. */
 function MyBookings({ language, bookings, info, onChange }: { language: BookingLanguage; bookings: ApiGuestReservation[]; info: ApiBookingInfo | null; onChange: () => void }) {
   const [error, setError] = useState("");
   async function cancel(booking: ApiGuestReservation) {
-    if (!window.confirm(b(language, "cancelConfirm"))) return;
     setError("");
     try {
       await api.cancelReservation(booking.id, "");
@@ -331,7 +353,7 @@ function MyBookings({ language, bookings, info, onChange }: { language: BookingL
         <strong>{formatDay(language, booking.date)} · {booking.time}</strong>
         <small>{[b(language, "partyOf", { n: booking.party }), booking.diningType?.names[language] ?? "", booking.table ? b(language, "tableName", { table: booking.table }) : "", booking.reference, booking.status === "cancelled" ? b(language, "cancelled") : b(language, booking.status)].filter(Boolean).join(" · ")}</small>
       </span>
-      {booking.cancellable ? <button type="button" className="bk-danger" onClick={() => void cancel(booking)}>{b(language, "cancel")}</button> : null}
+      {booking.cancellable ? <CancelTap language={language} onCancel={() => void cancel(booking)} /> : null}
     </li>)}</ul>
   </section>;
 }
@@ -664,7 +686,9 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   const [time, setTime] = useState("");
   // The guest's own table, where the restaurant lets them pick one.
   // A party larger than every table books seats; the floor puts tables together (shared/reservations.mjs, picksTable).
-  const seatSelection = Boolean(info.seatSelection) && (info.tables ?? []).some((choice) => choice.seats >= party);
+  // Where a meal kind has its own tables, the server says whether this party picks one (answer.seatPick).
+  const [seatPick, setSeatPick] = useState<boolean | null>(null);
+  const seatSelection = seatPick ?? (Boolean(info.seatSelection) && (info.tables ?? []).some((choice) => choice.seats >= party));
   const [tables, setTables] = useState<ApiTableChoice[] | null>(null);
   const [table, setTable] = useState("");
   const [name, setName] = useState("");
@@ -705,14 +729,15 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
   const loadSlots = useCallback(async () => {
     setSlots(null);
     try {
-      const answer = await api.availability(date, party);
+      const answer = await api.availability(date, party, "", dining);
+      setSeatPick(typeof answer.seatPick === "boolean" ? answer.seatPick : null);
       setSlots(answer.slots);
       setTime((current) => (answer.slots.some((slot) => slot.time === current && slot.available) ? current : ""));
     } catch (failure) {
       setSlots([]);
       setError(refusal(language, failure));
     }
-  }, [date, party, language]);
+  }, [date, party, dining, language]);
   useEffect(() => {
     setError("");
     void loadSlots();
@@ -726,7 +751,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
     }
     setTables(null);
     try {
-      const answer = await api.availability(date, party, time);
+      const answer = await api.availability(date, party, time, dining);
       const choices = answer.tables ?? [];
       setTables(choices);
       setTable((current) => (choices.some((choice) => choice.table === current && choice.available) ? current : ""));
@@ -734,7 +759,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       setTables([]);
       setError(refusal(language, failure));
     }
-  }, [seatSelection, date, party, time, language]);
+  }, [seatSelection, date, party, time, dining, language]);
   useEffect(() => { void loadTables(); }, [loadTables]);
 
   async function submit(event: FormEvent) {
@@ -777,7 +802,7 @@ function BookingForm({ language, info, customer, recent, onSignedIn, onVerified,
       setError(refusal(language, failure, info));
       // The time or the table may have just gone: show what is left.
       if (failure instanceof ApiError && failure.code === "SLOT_FULL") void loadSlots();
-      if (failure instanceof ApiError && failure.code === "TABLE_TAKEN") void loadTables();
+      if (failure instanceof ApiError && failure.code === "TABLE_TAKEN") { setTable(""); void loadTables(); }
       // The owner switched the pick off meanwhile: drop it from the row and ask again.
       if (failure instanceof ApiError && failure.code === "DINING_UNAVAILABLE") { setGoneDining((gone) => [...gone, dining]); setDining(""); }
     } finally {
@@ -1019,7 +1044,6 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
   }
 
   async function cancel() {
-    if (!window.confirm(b(language, "cancelConfirm"))) return;
     setBusy(true);
     setError("");
     try {
@@ -1084,7 +1108,7 @@ function BookingDetails({ language, booking, held, info, customer, onChange, onA
     <div className="bk-actions">
       {active ? <button type="button" className="bk-secondary bk-add-cal" id="bookingAddCalendar" onClick={addToCalendar}><CalendarIcon />{b(language, "addToCalendar")}</button> : null}
       {active ? <button type="button" className="bk-secondary" id="bookingCopyLink" onClick={() => void copy()}>{copied ? b(language, "copied") : b(language, "copy")}</button> : null}
-      {active && booking.cancellable !== false ? <button type="button" className="bk-danger" id="bookingCancel" disabled={busy} onClick={() => void cancel()}>{b(language, "cancel")}</button> : null}
+      {active && booking.cancellable !== false ? <CancelTap language={language} id="bookingCancel" disabled={busy} onCancel={() => void cancel()} /> : null}
       {active && booking.cancellable === false ? <p className="bk-muted">{b(language, "cannotCancel")}</p> : null}
       {info?.enabled ? <button type="button" className="bk-secondary" id="bookingAnother" onClick={onAnother}>{b(language, "another")}</button> : null}
     </div>

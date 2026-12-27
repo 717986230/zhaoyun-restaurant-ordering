@@ -3,7 +3,7 @@ import { askConfirm } from "./Confirm";
 import type { FormEvent } from "react";
 import { ApiError } from "@zhaoyun/api-client";
 import type { TableOverview } from "@zhaoyun/api-client";
-import type { ApiDeliveryOrder, ApiPrintJob, ApiReservation, ApiServiceRequest, HeldTable, PosClaim, ReservationUpdateCommand } from "@zhaoyun/contracts";
+import type { ApiDeliveryOrder, ApiGuestApproval, ApiPrintJob, ApiReservation, ApiServiceRequest, HeldTable, PosClaim, ReservationUpdateCommand } from "@zhaoyun/contracts";
 import { api, useLiveReload } from "./App";
 import type { Pos, Screen } from "./App";
 import type { PosKey } from "./i18n";
@@ -154,6 +154,56 @@ function ServiceCalls({ pos, requests, onDone, onOpen }: { pos: Pos; requests: A
   </section>;
 }
 
+/**
+ * Guests' large orders waiting for a waiter (shared/guest-approval.mjs): not
+ * in the kitchen yet. Confirming places the order as the guest sent it;
+ * turning it down means it never becomes one. Needs the network: a tablet
+ * that is offline says so and the order stays waiting for the next try.
+ */
+function GuestApprovals({ pos, approvals, onDone, onOpen }: { pos: Pos; approvals: ApiGuestApproval[]; onDone: () => void; onOpen: (table: string) => void }) {
+  const { t, money } = pos;
+  const [busy, setBusy] = useState("");
+  if (!approvals.length) return null;
+  async function approve(approval: ApiGuestApproval) {
+    if (busy) return;
+    setBusy(approval.id);
+    try {
+      await api.approveGuestOrder(approval.id);
+      pos.notify(t("approvalSent"));
+      onDone();
+    } catch (error) { pos.failed(error); onDone(); } finally { setBusy(""); }
+  }
+  async function reject(approval: ApiGuestApproval) {
+    if (busy || !(await askConfirm({ message: t("approvalRejectAsk", { table: approval.table || t("approvalPickup") }), danger: true }))) return;
+    setBusy(approval.id);
+    try {
+      await api.rejectGuestOrder(approval.id);
+      pos.notify(t("approvalRejected"));
+      onDone();
+    } catch (error) { pos.failed(error); onDone(); } finally { setBusy(""); }
+  }
+  const minutes = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  return <section className="pos-calls pos-approvals" role="alert" aria-label={t("approvals")}>
+    <h2>{t("approvals")}</h2>
+    <ul>{approvals.map((approval) => <li key={approval.id} data-approval={approval.id} className={minutes(approval.createdAt) >= 2 ? "urgent" : ""}>
+      <span>
+        <span className="pos-call-line"><b>{approval.table
+          ? <button type="button" className="pos-task-table" onClick={() => onOpen(approval.table)}>{t("table", { table: approval.table })}</button>
+          : t("approvalPickup")}</b>{approval.guestName ? ` · ${approval.guestName}` : ""} · {money(approval.totalCents)}</span>
+        <small className="pos-approval-why">{approval.reason === "dish"
+          ? t("approvalWhyDish", { dish: approval.detail.dish ?? "", qty: approval.detail.quantity ?? 0, limit: approval.detail.limit ?? 0 })
+          : t("approvalWhyTable", { total: money(approval.detail.tableTotalCents ?? approval.totalCents), max: money(approval.detail.limitCents ?? 0) })}</small>
+        <small className="pos-approval-items">{approval.items.map((item) => `${item.quantity}× ${item.name}`).join("、")}{approval.note ? ` · ${approval.note}` : ""}</small>
+        <small>{t("minutesAgo", { n: minutes(approval.createdAt) })}</small>
+      </span>
+      <div className="pos-calls-actions">
+        <button type="button" className="secondary" disabled={busy === approval.id} onClick={() => void reject(approval)}>{t("approvalReject")}</button>
+        <button type="button" disabled={busy === approval.id} onClick={() => void approve(approval)}>{t("approvalApprove")}</button>
+      </div>
+    </li>)}</ul>
+  </section>;
+}
+
 /** A booking changed by the floor; false when it could not be (said already). */
 async function changeBooking(pos: Pos, booking: ApiReservation, command: ReservationUpdateCommand, onDone: () => void): Promise<boolean> {
   try {
@@ -279,6 +329,7 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
   const [tables, setTables] = useState<TableOverview[]>([]);
   const [claims, setClaims] = useState<PosClaim[]>([]);
   const [requests, setRequests] = useState<ApiServiceRequest[]>([]);
+  const [approvals, setApprovals] = useState<ApiGuestApproval[]>([]);
   const [bookings, setBookings] = useState<ApiReservation[]>([]);
   const [delivery, setDelivery] = useState<ApiDeliveryOrder[]>([]);
   // Tables a booking is holding right now (reserved, waiting for the guest).
@@ -301,6 +352,7 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
       setClaims(floor.claims);
       setDeviceId(floor.deviceId ?? "");
       setRequests(floor.requests ?? []);
+      setApprovals(floor.approvals ?? []);
       setBookings(floor.reservations ?? []);
       setHeld(floor.held ?? []);
       setDelivery(floor.delivery ?? []);
@@ -330,12 +382,27 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
     seenBookings.current = new Set(todo.map((booking) => booking.id));
   }, [bookings, loaded]);
 
+  // A guest's large order waiting: a chime and a line, once each, from the second load on.
+  const seenApprovals = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    if (seenApprovals.current) {
+      const fresh = approvals.filter((approval) => !seenApprovals.current!.has(approval.id));
+      if (fresh.length) {
+        playAlertChime(true);
+        if (view === "tables") pos.notify(t("approvalNew", { table: fresh[0]!.table || t("approvalPickup") }));
+      }
+    }
+    seenApprovals.current = new Set(approvals.map((approval) => approval.id));
+  }, [approvals, loaded]);
+
   const claimOf = (table: string) => claims.find((claim) => claim.table === table.toUpperCase());
   // Open work for the 任务 tab: unclaimed-or-claimed call groups (one per table) and bookings still to seat.
   const taskCount = new Set(requests.map((request) => request.table.toUpperCase())).size
-    + bookings.filter((booking) => booking.status === "confirmed" || booking.status === "pending").length;
+    + bookings.filter((booking) => booking.status === "confirmed" || booking.status === "pending").length
+    + approvals.length;
   const callGroups = new Set(requests.map((request) => request.table.toUpperCase())).size;
-  const bookingsToSeat = taskCount - callGroups;
+  const bookingsToSeat = taskCount - callGroups - approvals.length;
   // The tab strip sticks under the (variable-height) header: tell the CSS how tall it is.
   useEffect(() => {
     const head = document.querySelector<HTMLElement>(".pos-head");
@@ -428,11 +495,13 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
       {tabs}
       <div className="pos-tasks-stats">
         <span>{t("statCalls")} <b>{callGroups > 99 ? "99+" : callGroups}</b></span>
+        <span>{t("statApprovals")} <b>{approvals.length > 99 ? "99+" : approvals.length}</b></span>
         <span>{t("statBookings")} <b>{bookingsToSeat > 99 ? "99+" : bookingsToSeat}</b></span>
         <button type="button" className="pos-scan-open" id="posScanBooking" onClick={() => setScanning(true)}>{t("scanBooking")}</button>
       </div>
     </div>
-    {requests.length === 0 && bookings.length === 0 && <p className="pos-muted pos-tasks-empty">{t("tasksEmpty")}</p>}
+    {requests.length === 0 && bookings.length === 0 && approvals.length === 0 && <p className="pos-muted pos-tasks-empty">{t("tasksEmpty")}</p>}
+    <GuestApprovals pos={pos} approvals={approvals} onDone={() => void load()} onOpen={(table) => void openTable(pos, table, go, claims)} />
     <ServiceCalls pos={pos} requests={requests} onDone={() => void load()} onOpen={(table) => void openTable(pos, table, go, claims)} />
     <TodayBookings pos={pos} bookings={bookings} onDone={() => void load()} onSeat={setSeating} />
     {scanning && <BookingScanner pos={pos} bookings={bookings} onFound={(code) => { setScanning(false); void scanned(pos, code, bookings, () => void load(), setSeating); }} onClose={() => setScanning(false)} />}

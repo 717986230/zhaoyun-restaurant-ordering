@@ -5,7 +5,7 @@
  * what it did across a reload, as the owner would.
  */
 export const SETTINGS_CARDS = [
-  "restaurant", "appearance", "app-icons", "languages", "nav", "tabNames", "featured", "suggest", "sets", "vat", "company", "staff", "password",
+  "restaurant", "appearance", "app-icons", "languages", "nav", "tabNames", "featured", "suggest", "sets", "vat", "printCourses", "company", "staff", "password",
   "guest-ordering", "guest-accounts", "guest-loyalty", "guest-list"
 ];
 
@@ -27,4 +27,23 @@ export async function answerConfirm(page, { accept = true } = {}) {
   const buttons = dialog.getByRole("button");
   await (accept ? buttons.last() : buttons.first()).click();
   return message;
+}
+
+/**
+ * Open a console module by its name. On a wide screen every module is in the
+ * left menu; on a phone only the four in the bottom bar are, and the rest
+ * sit behind 「更多」, so this opens that sheet first when the tab is not in
+ * the bar.
+ */
+export async function openTab(page, name) {
+  const nav = page.getByRole("navigation", { name: /管理模块|Sections|Bereiche/ });
+  await nav.getByRole("button").first().waitFor();
+  const tab = nav.getByRole("button", { name, exact: true });
+  if (await tab.count()) {
+    await tab.click();
+    return;
+  }
+  const more = /^(更多|More|Mehr)$/;
+  await nav.getByRole("button", { name: more }).click();
+  await page.getByRole("dialog", { name: more }).getByRole("button", { name, exact: true }).click();
 }

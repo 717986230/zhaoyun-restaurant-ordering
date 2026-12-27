@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "./support/test.js";
+import { openTab } from "./support/admin.js";
 
 /**
  * The POS against the real Node server, not stubs: pairing, a waiter's PIN,
@@ -479,7 +480,7 @@ test("an order sent on one tablet shows at once on the other and on the admin bo
   const { token } = await (await request.post(`${API}/api/account/sign-in`, { data: { login: LOGIN, password: PASSWORD } })).json();
   await office.addInitScript((session) => sessionStorage.setItem("zy_admin_token", session), token);
   await office.goto("/admin.html");
-  await office.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "订单", exact: true }).click();
+  await openTab(office, "订单");
   await expect(phone.locator(".pos-live.on")).toBeVisible();
   await expect(office.locator(".admin-status.live")).toBeVisible();
 
@@ -498,7 +499,7 @@ test("an order sent on one tablet shows at once on the other and on the admin bo
   await expect(office.locator(".board-card", { hasText: "桌 9" })).toContainText("· Li");
 
   // The room, as the manager sees it: who has table 9 open, and each waiter now.
-  await office.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "桌位", exact: true }).click();
+  await openTab(office, "桌位");
   await expect(office.locator(".table-tile", { hasText: "桌 9" }).locator(".table-open-on")).toHaveText("🔒 Li 正在 POS 上操作");
   const li = office.locator('.staff-live-card[data-staff="Li"]');
   await expect(li).toHaveClass(/online/);

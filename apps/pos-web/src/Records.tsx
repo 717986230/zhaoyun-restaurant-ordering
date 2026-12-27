@@ -89,7 +89,9 @@ export function Records({ pos, go }: { pos: Pos; go: (screen: Screen) => void })
   async function closeDay() {
     if (busy) return;
     setBusy(true);
-    if (!(await askConfirm({ message: t("closeConfirm"), danger: true }))) { setBusy(false); return; }
+    // Tables still open are the usual mistake in closing early: say so before it is done.
+    const unpaid = await api.floor().then((floor) => floor.tables.filter((table) => table.state !== "free").length, () => 0);
+    if (!(await askConfirm({ message: unpaid > 0 ? t("closeConfirmOpen", { count: unpaid }) : t("closeConfirm"), danger: true }))) { setBusy(false); return; }
     try {
       const { closing: done } = await api.closeDay();
       pos.notify(t("closed", { no: done.closingNo }));

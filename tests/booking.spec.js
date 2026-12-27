@@ -169,8 +169,8 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   await page.locator("#bookingParty").fill("3");
   const day = await pickDay(page, 2);
   await page.locator("#bookingTime").selectOption("19:00");
-  await expect(page.locator('[data-table="2"]')).toBeDisabled();
-  await expect(page.locator('[data-table="2"]')).toContainText("座位不够");
+  // Only tables big enough are offered, the smallest size that fits first.
+  await expect(page.locator('[data-table="2"]')).toHaveCount(0);
   await page.locator('[data-table="4"]').click();
   // A number that could be no one's, then a landline: said at once, nothing sent.
   // Any party size, typed by the guest: no "call us above eight" any more.
@@ -205,8 +205,6 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
   const ics = readFileSync(await calendarFile.path(), "utf8");
   expect(ics).toContain("BEGIN:VCALENDAR");
   expect(ics).toContain(`UID:${reference}@zhaoyun`);
-  // Shown above, it is not listed a second time under it.
-  await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveCount(0);
   // A tap turns the ticket over to the number, to show at the door; another turns it back.
   await page.locator("#bookingPass").click();
   await expect(page.locator("#bookingPass")).toHaveAttribute("aria-pressed", "true");
@@ -225,6 +223,8 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
 
   // The same day again: one a day, said in words.
   await page.locator("#bookingAnother").click();
+  // The dock's badge counts the booking still holding seats.
+  await expect(page.locator("#bookingDockBookings .bk-dock-count")).toHaveText("1");
   await page.locator("#bookingDockBookings").click();
   await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -239,16 +239,21 @@ test("a guest signs up, picks day, time and table, sees the booking and cancels 
 
   // The table taken at 19:00 is taken for the whole stay.
   await page.locator("#bookingTime").selectOption("20:00");
-  await expect(page.locator('[data-table="4"]')).toBeDisabled();
-  await expect(page.locator('[data-table="4"]')).toContainText("已订");
+  await expect(page.locator('[data-table="4"]')).toHaveCount(0);
+  await expect(page.locator('[data-table="2"]')).toBeEnabled();
 
   // Cancelled from the guest's own list, in the dock.
   await page.locator("#bookingDockBookings").click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.locator(`#myBookings [data-reference="${reference}"] .bk-danger`).click();
-  await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveAttribute("data-status", "cancelled");
-  // The 5 points it cost come back with the cancel.
+  // Two taps (no browser dialog): the first arms the button, the second cancels.
+  const cancelButton = page.locator(`#myBookings [data-reference="${reference}"] .bk-danger`);
+  await cancelButton.click();
+  await cancelButton.click();
+  // Cancelled leaves the list (only bookings still ahead are shown) and the badge.
+  await expect(page.locator(`#myBookings [data-reference="${reference}"]`)).toHaveCount(0);
+  await expect(page.locator("#bookingPanel")).toContainText("没有进行中的预约");
   await page.keyboard.press("Escape");
+  await expect(page.locator("#bookingDockBookings .bk-dock-count")).toHaveCount(0);
+  // The 5 points it cost come back with the cancel.
   await page.locator("#bookingDockAccount").click();
   await expect(page.locator("#bookingPoints")).toHaveText("10 积分");
 });
@@ -312,4 +317,10 @@ test("the console's records find a booking by phone and show its record", async 
   await row.getByRole("button", { name: "预约单据" }).click();
   await expect(page.locator("#resRecord")).toContainText("电话/到店");
   await expect(page.locator("#resRecord")).toContainText("6");
+  // Printed, the record is all there is on the paper.
+  await page.evaluate(() => document.documentElement.classList.add("res-printing"));
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#resRecord")).toBeVisible();
+  await expect(row).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
 });

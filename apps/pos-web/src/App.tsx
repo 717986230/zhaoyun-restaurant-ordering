@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { PosApi, toProduct } from "@zhaoyun/api-client";
+import { ApiError, PosApi, toProduct } from "@zhaoyun/api-client";
 import type { CreateOrderCommand, PosStaff, RealtimeEnvelope } from "@zhaoyun/contracts";
 import type { Product } from "@zhaoyun/domain";
 import { LANGUAGE_INFO, serverErrorText } from "@zhaoyun/domain";
@@ -135,6 +135,11 @@ export function App() {
       setStaff(null);
       setScreen({ name: "floor" });
     }
+    // No answer at all (the line is down): say so, and what still works, instead of the browser's own "Failed to fetch".
+    if (!(error instanceof ApiError) && (error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(message))) {
+      notify(translator(language)("offlineNow"), "error");
+      return;
+    }
     notify(message ? serverErrorText(message, language) : translator(language)("failed"), "error");
   }, [notify, language]);
 
@@ -164,21 +169,30 @@ export function App() {
   const queueOffline = useCallback((command: CreateOrderCommand, count: number) => {
     setPending(enqueue(localStorage, { ...command, count, queuedAt: Date.now(), ...(staff?.id ? { staffId: staff.id } : {}) }).length);
   }, [staff?.id]);
+  // Sign-in, the live channel, the timer and "online" can all call flush at once: one run at a time,
+  // or the same queued order is sent (and announced) twice.
+  const flushing = useRef(false);
   const flush = useCallback(async () => {
-    const translate = translator(language);
-    await flushOutbox(
-      localStorage,
-      (command) => api.order(command),
-      (outcome) => {
-        if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
-        else if (outcome.kind === "dropped") {
-          setDropped(recordDropped(localStorage, outcome.order, outcome.reason));
-          notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
-        }
-      },
-      (order) => !order.staffId || order.staffId === staff?.id
-    );
-    setPending(readOutbox(localStorage).length);
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      const translate = translator(language);
+      await flushOutbox(
+        localStorage,
+        (command) => api.order(command),
+        (outcome) => {
+          if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
+          else if (outcome.kind === "dropped") {
+            setDropped(recordDropped(localStorage, outcome.order, outcome.reason));
+            notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
+          }
+        },
+        (order) => !order.staffId || order.staffId === staff?.id
+      );
+      setPending(readOutbox(localStorage).length);
+    } finally {
+      flushing.current = false;
+    }
   }, [notify, language, staff?.id]);
 
   // Try the outbox on sign-in, the moment the device comes back online, when

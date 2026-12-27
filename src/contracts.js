@@ -282,6 +282,12 @@ export const SettingsBody = Type.Object({
     }),
     { maxProperties: 80 }
   )),
+  // 出单顺序: a category's dishes print "first" or "last" on a kitchen ticket.
+  printCourses: Type.Optional(Type.Record(
+    Type.String({ minLength: 1, maxLength: 64 }),
+    Type.Integer({ minimum: 1, maximum: 4 }),
+    { maxProperties: 80 }
+  )),
   // 公告弹窗: on/off, title and body per language, and when it shows (null:
   // always). The text is trimmed and bounded by shared/settings.mjs; the wire
   // only caps the length so an oversized value is a 400 at the edge.
@@ -618,11 +624,6 @@ export const ReservationBody = Type.Object({
   // One of the owner's dining types (required of a guest while any is on offer; shared/reservations.mjs).
   diningType: Type.Optional(Type.String({ maxLength: 24 }))
 }, { additionalProperties: false });
-/** A guest looking a booking up again by its number and the way they can be reached. */
-export const ReservationLookupBody = Type.Object({
-  reference: Type.String({ minLength: 4, maxLength: 14 }),
-  contact: Type.String({ minLength: 3, maxLength: 254 })
-}, { additionalProperties: false });
 /** Taken by the staff, over the phone or at the door. */
 export const StaffReservationBody = Type.Object({
   ...ReservationFields,
@@ -693,6 +694,8 @@ const OptionalEmail = Type.Optional(Type.String({ maxLength: 254 }));
 const OptionalPhone = Type.Optional(Type.String({ maxLength: 40 }));
 // `table`: the table whose code the guest scanned before signing up (with its token in x-table-token): the sign-up bonus.
 export const CustomerRegisterBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, name: Type.Optional(Type.String({ maxLength: 40 })), password: Password, table: Type.Optional(Type.String({ maxLength: 8 })) }, { additionalProperties: false });
+// 代客开会员: the till opens a member for a guest who has no smartphone: a name and a mobile number or an email, nothing else.
+export const StaffMemberBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, name: Type.Optional(Type.String({ maxLength: 40 })) }, { additionalProperties: false });
 export const CustomerSignInBody = Type.Object({ email: OptionalEmail, phone: OptionalPhone, password: Type.String({ maxLength: 200 }) }, { additionalProperties: false });
 // A code to the guest's email, and the code back (shared/email-verify.mjs).
 export const EmailCodeBody = Type.Object({ language: Type.Optional(Type.String({ maxLength: 8 })) }, { additionalProperties: false });

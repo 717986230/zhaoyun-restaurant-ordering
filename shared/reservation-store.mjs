@@ -42,6 +42,8 @@ import {
   newReference,
   NO_SHOW_WINDOW_DAYS,
   picksTable,
+  seatingMode,
+  tablesFor,
   normalizeReservationInput,
   normalizeReservationUpdate,
   outsideWindow,
@@ -49,7 +51,6 @@ import {
   phoneKey,
   RESERVATION_RETENTION_DAYS,
   RESERVATION_STATUSES,
-  reservationContactMatches,
   reservationError,
   reservationTable,
   reservationView,
@@ -313,7 +314,7 @@ export function createReservationStore(
      * The times on `date` and whether each still has room for `party`; with
      * `time`, and the guest picking a table, the tables at that time too.
      */
-    async availability(date, partyInput, timeInput = null) {
+    async availability(date, partyInput, timeInput = null, diningInput = null) {
       const {
         rules,
         timeZone,
@@ -335,7 +336,8 @@ export function createReservationStore(
       if (party > 500)
         throw reservationError("The party is 1 to 500 guests", "INVALID");
       const bookings = await seatedOn(date);
-      const slots = availability(rules, date, party, bookings, clock);
+      const dining = String(diningInput ?? "").trim() || null;
+      const slots = availability(rules, date, party, bookings, clock, dining);
       const time =
         timeInput && slots.some((slot) => slot.time === timeInput)
           ? timeInput
@@ -345,10 +347,12 @@ export function createReservationStore(
         date,
         party,
         slots,
-        ...(time && picksTable(rules, party)
+        // Whether this party picks a table (for this meal), or is counted in seats.
+        seatPick: picksTable(rules, party, dining),
+        ...(time && picksTable(rules, party, dining)
           ? {
               time,
-              tables: tablesAt(rules, bookings, toMinutes(time), party).map(
+              tables: tablesAt(rules, bookings, toMinutes(time), party, dining).map(
                 (table) => ({
                   ...table,
                   available:
@@ -450,10 +454,16 @@ export function createReservationStore(
             { reason },
           );
         const bookings = await seatedOn(booking.date);
-        if (picksTable(rules, booking.party)) {
-          // The guest's own pick: one of the bookable tables, big enough, and free for the whole stay.
+        const mealId = booking.dining?.id ?? null;
+        const mode = seatingMode(rules, booking.party, mealId);
+        if (mode === "none")
+          // Some table is big enough, but none that suits this meal: never taken as seats without a table.
+          throw reservationError("That time is fully booked", "SLOT_FULL", 409);
+        if (mode === "table") {
+          // The guest's own pick: one of the tables offered (suits the meal, the smallest size with room), big enough, and free for the whole stay.
           booking.table = reservationTable(input.table);
-          const chosen = rules.tables.find(
+          const offered = tablesAt(rules, bookings, booking.minute, booking.party, mealId);
+          const chosen = tablesFor(rules, mealId).find(
             (entry) => entry.table === booking.table,
           );
           if (!chosen)
@@ -468,6 +478,9 @@ export function createReservationStore(
               "TABLE_TOO_SMALL",
               400,
             );
+          // Not the size on offer now (a smaller one still has room, or this one went full): the guest looks again.
+          if (!offered.some((entry) => entry.table === chosen.table))
+            throw reservationError("That table has just been booked", "TABLE_TAKEN", 409);
           if (
             !tableFree(
               bookings,
@@ -499,7 +512,7 @@ export function createReservationStore(
       // Checked again once written: two guests taking the last seats, or the same table, at once cannot both have them.
       if (!staff) {
         const others = await seatedOn(booking.date, id);
-        const lost = picksTable(rules, booking.party)
+        const lost = booking.table
           ? // Both written at once: the one with the lower id keeps the table, whichever checks first.
             !tableFree(
               others.filter((other) => other.id < id),
@@ -518,7 +531,7 @@ export function createReservationStore(
             tenantId,
             id,
           );
-          throw picksTable(rules, booking.party)
+          throw booking.table
             ? reservationError(
                 "That table has just been booked",
                 "TABLE_TAKEN",
@@ -584,46 +597,6 @@ export function createReservationStore(
       return {
         ...guestReservationView(row),
         cancellable: guestMayCancel(row, clock),
-      };
-    },
-
-    /**
-     * A guest finding their own booking again by its reference and the phone
-     * number or email they booked with — no account, no saved link. A fresh
-     * management token is drawn and returned, so the booking page shows and
-     * cancels it the same way it does a booking just made (an older emailed
-     * link stops working, as the newest link is the one that holds). Only a
-     * booking still within the records (recent or to come) is found; null where
-     * the reference or the contact does not match.
-     */
-    async lookup(referenceInput, contact) {
-      const reference = String(referenceInput ?? "")
-        .trim()
-        .toUpperCase();
-      if (!/^[A-Z0-9]{4,12}$/.test(reference)) return null;
-      const { now: clock, rules } = await context();
-      await expireMissed(rules, clock);
-      const row = await driver.first(
-        `SELECT reservations.*, ${DINING_SQL} FROM reservations WHERE tenant_id = ? AND reference = ? AND date >= ?`,
-        tenantId,
-        reference,
-        addDays(clock.date, -RESERVATION_RETENTION_DAYS),
-      );
-      if (!row || !reservationContactMatches(row, contact)) return null;
-      const token = newSessionToken();
-      await driver.run(
-        "UPDATE reservations SET token_hash = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",
-        await hashSessionToken(token),
-        now(),
-        tenantId,
-        row.id,
-      );
-      return {
-        reservation: {
-          ...guestReservationView(row),
-          cancellable: guestMayCancel(row, clock),
-        },
-        token,
       };
     },
 

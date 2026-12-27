@@ -40,6 +40,7 @@ test("Node server satisfies the API contract", async (context) => {
     const response = await app.inject({
       method,
       url,
+      ...(options.ip ? { remoteAddress: options.ip } : {}),
       headers: {
         // `token` is a session token the suite signed in for; `admin`/`role`
         // are the configured shared tokens. Both travel in the same header.

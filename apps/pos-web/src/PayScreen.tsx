@@ -52,6 +52,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
   const { t, money, language } = pos;
   const takeaway = /^TA-/i.test(table);
   const [bill, setBill] = useState<ApiBill | null>(null);
+  // Guests' large orders at this table still waiting for a waiter: not on this bill yet.
+  const [pendingApprovals, setPendingApprovals] = useState(0);
   const [separate, setSeparate] = useState(false);
   const [picks, setPicks] = useState<Record<string, number>>({});
   const [discount, setDiscount] = useState(0);
@@ -97,8 +99,9 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
    */
   const load = useCallback(async (picking: "all" | "none" | "keep") => {
     try {
-      const { bill: loaded } = await api.bill(table);
+      const { bill: loaded, pendingApprovals: waiting } = await api.bill(table);
       setBill(loaded);
+      setPendingApprovals(waiting ?? 0);
       setPicks((current) => Object.fromEntries(loaded.items.flatMap((item) => {
         const count = picking === "all" ? item.qty : picking === "keep" ? Math.min(current[item.orderItemId] ?? 0, item.qty) : 0;
         return count ? [[item.orderItemId, count]] : [];
@@ -453,6 +456,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <h1>{t("payTitle", { table })}</h1>
         {pos.lastReceipt && <button type="button" disabled={busy} onClick={() => { void api.reprintReceipt(pos.lastReceipt!.id).then(() => pos.notify(t("reprinted", { no: pos.lastReceipt!.no }))).catch(pos.failed); }}>🖨 {t("reprintLast", { no: pos.lastReceipt.no })}</button>}
       </div>
+      {pendingApprovals > 0 && <p className="pos-pending-approvals" role="alert">{t("payPendingApprovals", { count: pendingApprovals })}</p>}
       <p className="pos-unsigned" role="note">{t("unsigned")}</p>
       <div className="pos-mode" role="group">
         <button type="button" className={separate ? "" : "on"} aria-pressed={!separate} onClick={() => setMode(false)}>{t("together")}</button>
@@ -495,7 +499,7 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
         <button type="button" className="pos-primary" onClick={() => setPayments((current) => [...current, { type: "card", amount: toAmount(remaining), tendered: "", voucherCode: "", balanceCents: null, tip: "", memberLogin: "", memberId: "", memberName: "", memberTierLevel: 0 }])}>{t("quickCard")}</button>
         <button type="button" onClick={() => setPayments((current) => [...current, { type: "cash", amount: toAmount(remaining), tendered: "", voucherCode: "", balanceCents: null, tip: "", memberLogin: "", memberId: "", memberName: "", memberTierLevel: 0 }])}>{t("quickCash")}</button>
       </div>}
-      <div className="pos-pay-types">{(["cash", "card", "voucher", "balance"] as PaymentType[]).map((type) => <button key={type} type="button" disabled={totalCents <= 0 || remaining <= 0} onClick={() => addPayment(type)}>+ {t(PAY_KEYS[type])}</button>)}</div>
+      <div className="pos-pay-types">{(["cash", "card", "voucher", "balance"] as PaymentType[]).map((type) => <button key={type} type="button" disabled={totalCents <= 0} onClick={() => addPayment(type)}>+ {t(PAY_KEYS[type])}</button>)}</div>
       <div className="pos-pay-extras">
         <button type="button" className={showDiscounts ? "on" : ""} aria-pressed={showDiscounts} onClick={() => setShowDiscounts((on) => !on)}>{language === "zh" ? "优惠 / 改价" : language === "de" ? "Rabatt / Preis" : "Discount"}</button>
         <button type="button" className={showSplit ? "on" : ""} aria-pressed={showSplit} onClick={() => setShowSplit((on) => !on)}>{t("splitEvenly")}</button>
@@ -526,8 +530,8 @@ export function PayScreen({ pos, table, go }: { pos: Pos; table: string; go: (sc
           <span className="pos-cash-presets">{[10, 20, 50, 100].map((bill) => <button key={bill} type="button" onClick={() => edit(index, { tendered: bill.toFixed(2) })}>€{bill}</button>)}</span>
         </label>}
         {payment.type !== "voucher" && payment.type !== "balance" && <label className="pos-tip"><span>{t("tip")}</span><input inputMode="decimal" placeholder="0.00" value={payment.tip} onChange={(event) => edit(index, { tip: event.target.value })} /><button type="button" data-action="round-up" onClick={() => roundUp(index)}>{t("roundUp")}</button></label>}
-        {payment.type === "voucher" && <label><span>{t("voucherCode")}</span><input value={payment.voucherCode} autoCapitalize="characters" onChange={(event) => edit(index, { voucherCode: event.target.value.toUpperCase(), balanceCents: null })} onBlur={() => void checkVoucher(index)} /></label>}
-        {payment.type === "balance" && <label><span>{t("memberLogin")}</span><input value={payment.memberLogin} inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("memberLoginHint")} onChange={(event) => edit(index, { memberLogin: event.target.value, memberId: "", memberName: "", balanceCents: null, memberTierLevel: 0 })} onBlur={() => void checkMember(index)} /></label>}
+        {payment.type === "voucher" && <label><span>{t("voucherCode")}</span><input value={payment.voucherCode} autoCapitalize="characters" onChange={(event) => edit(index, { voucherCode: event.target.value.toUpperCase(), balanceCents: null })} onBlur={() => void checkVoucher(index)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void checkVoucher(index); } }} /></label>}
+        {payment.type === "balance" && <label><span>{t("memberLogin")}</span><input value={payment.memberLogin} inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("memberLoginHint")} onChange={(event) => edit(index, { memberLogin: event.target.value, memberId: "", memberName: "", balanceCents: null, memberTierLevel: 0 })} onBlur={() => void checkMember(index)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void checkMember(index); } }} /></label>}
         {payment.type === "balance" && payment.memberName && <small>{payment.memberTierLevel > 0 && <TierChip level={payment.memberTierLevel} t={t} />} {payment.memberName}</small>}
         {payment.balanceCents !== null && <small>{t("balance", { amount: money(payment.balanceCents) })}</small>}
         {payment.type === "balance" && payment.balanceCents !== null && toCents(payment.amount) > payment.balanceCents && <small className="pos-error">{t("balanceShort")}</small>}

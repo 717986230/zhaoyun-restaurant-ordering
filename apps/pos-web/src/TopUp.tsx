@@ -38,6 +38,10 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const [reasonKey, setReasonKey] = useState<"topUpReasonNormal" | "topUpReasonPromo" | "topUpReasonRefund" | "topUpReasonOther" | "">("");
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
+  // 代客开会员: a number or email nobody has an account for yet can be opened right here, then topped up.
+  const [missing, setMissing] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [enabled, setEnabled] = useState(true);
   const [tiers, setTiers] = useState<Array<{ thresholdCents: number; bonusCents: number }>>([]);
   const requestId = useRef(crypto.randomUUID());
   const inFlight = useRef(false);
@@ -50,8 +54,30 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     try {
       const { member: found, topUp } = await api.member(value);
       setMember(found);
+      setMissing(false);
       setTiers(topUp?.enabled ? topUp.tiers : []);
-    } catch (error) { setMember(null); pos.failed(error); }
+      setEnabled(topUp?.enabled !== false);
+    } catch (error) {
+      setMember(null);
+      // Unknown: the "open a membership" card says it, so no error toast as well.
+      if (error instanceof ApiError && error.status === 404) setMissing(true);
+      else pos.failed(error);
+    }
+  }
+
+  async function openMember() {
+    const value = login.trim();
+    if (!value || busy) return;
+    setBusy(true);
+    try {
+      const { member: opened, existed, topUp } = await api.openMember({ ...(newName.trim() ? { name: newName.trim() } : {}), ...(value.includes("@") ? { email: value } : { phone: value }) });
+      setMember(opened);
+      setMissing(false);
+      setNewName("");
+      setTiers(topUp?.enabled ? topUp.tiers : []);
+      setEnabled(topUp?.enabled !== false);
+      pos.notify(t(existed ? "memberAddExists" : "memberAddDone", { who: opened.name || opened.phone || opened.email }));
+    } catch (error) { pos.failed(error); } finally { setBusy(false); }
   }
 
   async function scanMemberCode(code: Scanned) {
@@ -131,7 +157,7 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
   const cents = toCents(amount);
   const tenderedCents = method === "cash" ? toCents(tendered) : 0;
   const changeCents = method === "cash" && tenderedCents > cents && cents > 0 ? tenderedCents - cents : 0;
-  const canConfirm = Boolean(member) && cents > 0 && reasonText.length > 0 && !busy;
+  const canConfirm = Boolean(member) && enabled && cents > 0 && reasonText.length > 0 && !busy;
   const REASONS = ["topUpReasonNormal", "topUpReasonPromo", "topUpReasonRefund", "topUpReasonOther"] as const;
 
   return <section className="pos-card pos-topup">
@@ -144,15 +170,23 @@ export function TopUp({ pos, go }: { pos: Pos; go: (screen: Screen) => void }) {
     <p className="pos-unsigned" role="note">{t("unsigned")}</p>
 
     <form className="pos-topup-find" onSubmit={(event) => { event.preventDefault(); void find(); }}>
-      <label><span>{t("memberLogin")}</span><input value={login} inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("memberLoginHint")} onChange={(event) => { setLogin(event.target.value); setMember(null); }} /></label>
+      <label><span>{t("memberLogin")}</span><input value={login} inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t("memberLoginHint")} onChange={(event) => { setLogin(event.target.value); setMember(null); setMissing(false); }} /></label>
       <button type="submit">{t("memberFind")}</button>
     </form>
+
+    {missing && !member && <div className="pos-topup-new">
+      <b>{t("memberAdd")}</b>
+      <p className="pos-muted">{t("memberAddHint")}</p>
+      <label><span>{t("memberAddName")}</span><input value={newName} maxLength={40} onChange={(event) => setNewName(event.target.value)} /></label>
+      <button type="button" className="pos-primary" disabled={busy} onClick={() => void openMember()}>{busy ? t("memberAddBusy") : `${t("memberAddSubmit")} ${login.trim()}`}</button>
+    </div>}
 
     {member && <>
       <div className="pos-topup-member">
         <b>{(member.membership?.tierLevel ?? 0) > 0 && <TierChip level={member.membership?.tierLevel ?? 0} t={t} />} {member.name || member.phone || member.email}</b>
         <span>{t("balance", { amount: money(member.balanceCents ?? 0) })} · {t("memberPoints", { points: member.points })}</span>
       </div>
+      {!enabled && <p className="pos-unsigned" role="alert">{t("topUpOff")}</p>}
       <div className="pos-pay-presets" role="group" aria-label={t("topUpAmount")}>
         {PRESETS_EURO.map((preset) => <button key={preset} type="button" className={cents === preset * 100 ? "on" : ""} onClick={() => setAmount(String(preset))}>€{preset}</button>)}
       </div>

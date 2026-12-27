@@ -9,8 +9,13 @@
  *    once fetched;
  *  - the dishes' photos: shown from here at once, refreshed behind.
  *
- * Nothing else is touched — the API, the console, the POS and the booking
- * page go straight to the network as if this file did not exist.
+ * The till (pos.html) opens the same way: a tablet that restarts or reloads
+ * while the wifi is down still gets its page, and the orders it takes are kept
+ * by the till itself and sent when the line is back. Only a till that has been
+ * opened once here keeps a copy; the network is always asked first.
+ *
+ * Nothing else is touched — the API, the console and the booking page go
+ * straight to the network as if this file did not exist.
  */
 const SHELL = "zy-shell-v1";
 const ASSETS = "zy-assets-v1";
@@ -18,6 +23,7 @@ const MEDIA = "zy-media-v1";
 const KEEP = [SHELL, ASSETS, MEDIA];
 const scope = new URL(self.registration.scope);
 const menuPage = new URL("index.html", scope).href;
+const posPage = new URL("pos.html", scope).href;
 // The member card's watermark: small, fixed name (bump the -v1 when the picture changes).
 const crest = new URL("icons/member-crest-v1.webp", scope).href;
 
@@ -42,6 +48,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     // The menu only: "/", "/index.html", with or without ?table=…
     if (sameOrigin && (url.pathname === scope.pathname || url.href.split(/[?#]/)[0] === menuPage)) event.respondWith(menu(request));
+    if (sameOrigin && url.href.split(/[?#]/)[0] === posPage) event.respondWith(menu(request, posPage));
     return;
   }
   if (sameOrigin && (url.pathname.startsWith(`${scope.pathname}assets/`) || url.href === crest)) {
@@ -51,18 +58,20 @@ self.addEventListener("fetch", (event) => {
   if (request.destination === "image" && /\/media\//.test(url.pathname)) event.respondWith(photo(request, event));
 });
 
-async function menu(request) {
-  const controller = typeof AbortController === "function" ? new AbortController() : null;
+async function menu(request, page = menuPage) {
+  // Only give up on a slow line where there is a copy to fall back on.
+  const copy = await caches.match(page);
+  const controller = copy && typeof AbortController === "function" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
   try {
     const response = await fetch(request, controller ? { signal: controller.signal } : undefined);
     if (response.ok) {
       const cache = await caches.open(SHELL);
-      await cache.put(menuPage, response.clone());
+      await cache.put(page, response.clone());
     }
     return response;
   } catch (error) {
-    const cached = await caches.match(menuPage);
+    const cached = await caches.match(page);
     if (cached) return cached;
     throw error;
   } finally {

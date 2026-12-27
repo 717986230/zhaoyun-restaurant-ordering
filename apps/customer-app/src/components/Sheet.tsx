@@ -25,13 +25,36 @@ export function Sheet({ id, title, closeLabel, onClose, children, footer, classN
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // Focus goes into the sheet when it opens, stays inside it (Tab / Shift+Tab wrap),
+  // and returns to what opened it when it closes.
+  useEffect(() => {
+    const back = document.activeElement;
+    const box = pane.current;
+    if (box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    const onTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !box || box !== [...document.querySelectorAll<HTMLElement>(".sheet")].pop()) return;
+      const items = [...box.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+      if (!items.length) { event.preventDefault(); return; }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const here = document.activeElement;
+      if (event.shiftKey && (here === first || here === box)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && here === last) { event.preventDefault(); first.focus(); }
+      else if (!box.contains(here)) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onTab);
+    return () => {
+      document.removeEventListener("keydown", onTab);
+      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+    };
+  }, []);
   const blur = (px: number) => ({ backdropFilter: `blur(${px}px)`, WebkitBackdropFilter: `blur(${px}px)` });
   return <m.div className="sheet-scrim"
     initial={reduceMotion ? { opacity: 0, ...blur(26) } : { opacity: 0, ...blur(0) }}
     animate={{ opacity: 1, ...blur(26), transition: { duration: reduceMotion ? 0 : 0.6, ease: EASE } }}
     exit={{ opacity: 0, ...blur(reduceMotion ? 26 : 0), transition: { duration: reduceMotion ? 0 : 0.24, ease: "easeIn" } }}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <m.section ref={pane} id={id} className={`sheet ${className}`} role="dialog" aria-modal="true" aria-label={title}
+    <m.section ref={pane} id={id} className={`sheet ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
       initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 28 }}
       animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: reduceMotion ? 0 : 0.6, ease: EASE } }}
       exit={reduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.97, y: 18, transition: { duration: 0.22, ease: "easeIn" } }}

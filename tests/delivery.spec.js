@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "./support/test.js";
+import { openTab } from "./support/admin.js";
 
 /**
  * A delivery platform's order against the real Node server: the platform
@@ -100,7 +101,7 @@ test("a Lieferando order reaches the POS; the waiter accepts it for 30 minutes, 
 test("the console's delivery tab finds the order, shows the connection and sends a test order", async ({ page }) => {
   await page.addInitScript((token) => sessionStorage.setItem("zy_admin_token", token), ADMIN);
   await page.goto("/admin.html");
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "外卖" }).click();
+  await openTab(page, "外卖");
   await expect(page.locator("#deliveryPanel")).toBeVisible();
 
   const row = page.locator('#dlOrders tr[data-delivery="E2E101"]');
@@ -168,7 +169,7 @@ test("每日限量 on the POS: two left today, sold out at the count; the kitche
   expect((await admin(request, "post", `/api/admin/delivery/orders/${(await sent.json()).id}/accept`, { prepMinutes: 25 })).ok()).toBe(true);
   await page.addInitScript((token) => sessionStorage.setItem("zy_admin_token", token), ADMIN);
   await page.goto("/admin.html");
-  await page.getByRole("navigation", { name: "管理模块" }).getByRole("button", { name: "订单" }).click();
+  await openTab(page, "订单");
   const card = page.locator('#boardDelivery [data-delivery="E2E202"]');
   await expect(card).toContainText("3 × Gyoza");
   await expect(card).toContainText("前出餐");

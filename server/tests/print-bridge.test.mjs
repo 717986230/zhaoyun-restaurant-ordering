@@ -8,7 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import iconv from "iconv-lite";
-import { buildServer } from "../index.mjs";
+import { buildServer as buildRaw } from "../index.mjs";
+import { withHouseMember } from "./house-member.mjs";
+
+const buildServer = async (options) => withHouseMember(await buildRaw(options), options.adminToken);
 import { apiSource, bridgeSettings, createBridge, createLanTransport, discoverPrinters, printersFor, readPrinterStatus, run, STATUS_QUERY } from "../print-agent.mjs";
 import { displayWidth, renderTickets, wrap } from "../tickets.mjs";
 
@@ -89,7 +92,14 @@ test("each station's ticket reaches its own printer, in that printer's language,
   const catalog = (await (await fetch(`${base}/api/catalog`)).json()).products;
   const ramen = catalog.find((product) => product.printStation === "kitchen" && !product.bundleItems?.length);
   const drink = catalog.find((product) => product.printStation === "bar" && product.names.de !== product.names.en);
-  const ordered = await admin("POST", "/api/orders", { clientRequestId: "bridge-order-1", table: "12", note: "", items: [{ id: ramen.id, qty: 2 }, { id: drink.id, qty: 1 }] });
+  const till = (await admin("POST", "/api/admin/pos-devices", { name: "Tablet" })).json.token;
+  const waiter = (await admin("POST", "/api/admin/staff", { name: "Waiter", pin: "6543" })).json.staff;
+  const signedIn = await (await fetch(`${base}/api/pos/sign-in`, { method: "POST", headers: { "x-device-token": till, "content-type": "application/json" }, body: JSON.stringify({ staffId: waiter.id, pin: "6543" }) })).json();
+  const posOrder = async (body) => {
+    const response = await fetch(`${base}/api/pos/orders`, { method: "POST", headers: { "x-admin-token": signedIn.token, "x-device-token": till, "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, json: await response.json().catch(() => ({})) };
+  };
+  const ordered = await posOrder({ clientRequestId: "bridge-order-1", table: "12", note: "", items: [{ id: ramen.id, qty: 2 }, { id: drink.id, qty: 1 }] });
   assert.equal(ordered.status, 201, JSON.stringify(ordered.json));
 
   assert.ok(await until(() => kitchen.received.length === 1 && bar.received.length === 1), "both stations print, woken by the order");
@@ -110,7 +120,7 @@ test("each station's ticket reaches its own printer, in that printer's language,
 
   // The bar printer is gone: its ticket goes to the backup, marked as standing in.
   await bar.close();
-  await admin("POST", "/api/orders", { clientRequestId: "bridge-order-2", table: "12", note: "", items: [{ id: drink.id, qty: 3 }] });
+  await posOrder({ clientRequestId: "bridge-order-2", table: "12", note: "", items: [{ id: drink.id, qty: 3 }] });
   assert.ok(await until(() => spare.received.length === 1, 10_000), "the backup prints");
   assert.match(text(spare.received[0]), /ERSATZ FÜR Bar/);
   assert.match(text(spare.received[0]), new RegExp(`3 x ${drink.names.de}`));
@@ -373,4 +383,39 @@ test("逐菜备注: a dish's note prints under it on the kitchen ticket", () => 
     items: [{ quantity: 1, name: "蔬菜拉面", names: { zh: "蔬菜拉面", de: "Gemüse-Ramen", en: "Veggie ramen" }, modifiers: [], note: "少盐 不要香菜" }] };
   const printed = plain(renderTickets(withNote, { capabilities: { printLanguage: "zh", encoding: "utf8" } }, { station: "kitchen" }));
   assert.match(printed, /备注: 少盐 不要香菜/, "the cook sees the note under the dish");
+});
+
+test("POST /api/admin/printers/discover tells the bridge to scan now and report found Wi-Fi printers", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zy-discover-now-"));
+  const app = await buildServer({ databasePath: path.join(directory, "db.sqlite"), uploadDir: path.join(directory, "media"), adminToken: ADMIN, logger: false });
+  await app.listen({ port: 0, host: "127.0.0.1" });
+  const thermal = await fakePrinter({ status: READY });
+  context.after(async () => {
+    await app.close();
+    await thermal.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const admin = async (method, url, body) => (await fetch(`${base}${url}`, { method, headers: { "x-admin-token": ADMIN, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
+  const { token } = await admin("POST", "/api/admin/pos-devices", { name: "Shop PC" });
+
+  const source = apiSource({ baseUrl: base, token });
+  const bridge = createBridge({
+    source,
+    bridgeId: "b-scan",
+    name: "Shop PC",
+    discover: () => discoverPrinters({ port: thermal.port, timeoutMs: 250, interfaces: { eth0: [{ family: "IPv4", internal: false, address: "127.0.0.9" }] } })
+  });
+  const runner = run(bridge, { pollMs: 50, checkMs: 50, scanMs: 0 });
+  context.after(() => runner.stop());
+
+  // Wait for first status check, then trigger on-demand Wi-Fi discovery from Admin.
+  assert.ok(await until(async () => (await admin("GET", "/api/admin/printers")).bridges.length === 1), "bridge checked in");
+  assert.deepEqual(await admin("POST", "/api/admin/printers/discover"), { ok: true });
+  assert.ok(await until(async () => (await admin("GET", "/api/admin/printers")).discovered.length === 1), "discovered printer reported");
+
+  const { discovered } = await admin("GET", "/api/admin/printers");
+  assert.equal(discovered[0].address, "127.0.0.1");
+  assert.equal(discovered[0].port, thermal.port);
+  assert.equal(discovered[0].escpos, true);
 });
