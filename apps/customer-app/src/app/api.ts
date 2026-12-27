@@ -1,4 +1,5 @@
 import { RestaurantApi, toProduct } from "@zhaoyun/api-client";
+import { restaurantHeaders, restaurantSlug } from "./restaurant";
 import { tableNo, tableToken } from "./table";
 
 export function apiBaseUrl(): string {
@@ -28,10 +29,13 @@ export function setCustomerToken(token: string | null): void {
   } catch { /* Private browsing: signed in for this visit only. */ }
 }
 
+// Settle which restaurant this phone is ordering from before anything reads the table or the guest's session.
+restaurantSlug();
+
 export const restaurantApi = new RestaurantApi({
   baseUrl: apiBaseUrl,
-  headers: () => ({ "x-table-token": tableToken(), "x-customer-token": customerToken() }),
-  socketParams: () => ({ table: tableNo() })
+  headers: () => ({ ...restaurantHeaders(), "x-table-token": tableToken(), "x-customer-token": customerToken() }),
+  socketParams: () => ({ table: tableNo(), ...(restaurantSlug() ? { restaurant: restaurantSlug() } : {}) })
 });
 
 /** Kept as a name for the callers here; the mapping itself is shared with the admin console. */
