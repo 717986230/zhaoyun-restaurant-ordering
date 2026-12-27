@@ -91,7 +91,7 @@ WHERE order_items.order_id = ?`;
 export const CHECKOUT_ITEMS_SQL = `SELECT order_items.*, orders.table_no, orders.status, orders.billed_at, orders.order_no,
   order_item_vat_splits.split_json AS vat_split_json, order_item_notes.note AS item_note, order_item_holds.held_at AS held_at,
   ${PAID_QUANTITY} AS paid_quantity, ${VOIDED_QUANTITY} AS voided_quantity,
-  products.name_zh AS name_zh, products.name_de AS name_de, products.name_en AS name_en
+  products.name_zh AS name_zh, products.name_de AS name_de, products.name_en AS name_en, products.category AS product_category
 FROM order_items JOIN orders ON orders.id = order_items.order_id
 LEFT JOIN order_item_vat_splits ON order_item_vat_splits.order_item_id = order_items.id
 LEFT JOIN order_item_notes ON order_item_notes.order_item_id = order_items.id
