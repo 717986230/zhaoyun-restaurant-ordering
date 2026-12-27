@@ -13,7 +13,7 @@ import { expect, test } from "./support/test.js";
  * Runs on its own server port, beside pos.spec.js's.
  */
 const PROJECT = "android-tablet-landscape";
-const PORT = 8788;
+const PORT = 8789;
 const API = `http://127.0.0.1:${PORT}`;
 const ADMIN = "pos-offline-admin-token";
 const LOGIN = "zhaoyun";
