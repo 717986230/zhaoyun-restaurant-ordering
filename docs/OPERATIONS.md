@@ -63,6 +63,8 @@ Worker 自己的密钥用 `npx wrangler secret put ADMIN_TOKEN` 设置，至少 
    - 然后压缩并用 `BACKUP_PASSPHRASE` 加密（AES-256），作为 GitHub Actions 产物保存 90 天。
    - 不在 Cloudflare 上，所以 Cloudflare 账户出问题时也还在。
    - 想立刻备份一次：Actions → D1 backup → Run workflow。
+   - **每次部署迁移之前**（`ci.yml`）也会先导出一份并检查能否装载；装不进去就不部署。设了 `BACKUP_PASSPHRASE` 时加密保存 14 天。
+   - 恢复演练：`server/tests/tenant-guard.test.mjs` 每次 CI 都会做一遍——备份一个有两家店的库、当作新库打开、核对每家的数据和哈希链。
 3. **法定保存（奥地利 BAO，7 年）**：
    - 每个月由店长在 POS →「记录与结算」→「交易日志（DEP 131）」按日期导出 JSON 和 CSV，存到公司自己的存储（NAS、云盘）。
    - 上面两层都不够 7 年，这一步不能省。
