@@ -1413,7 +1413,7 @@ test("the manager reads the takings for a period: totals, hours, dishes and wait
     const days = from === to ? [from] : ["2026-09-01", "2026-09-02"];
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ report: {
       from, to, timeZone: "Europe/Vienna",
-      totals: { sales: 3, stornos: 1, receipts, averageCents: 2450, firstReceiptNo: 1, lastReceiptNo: 4, grossCents: gross, vat: [{ percent: 10, grossCents: gross, netCents: 4455, vatCents: 445 }], payments: { ...empty, cash: 1500, card: 3400 }, vouchersSoldCents: 0, discountCents: 0, cashCents: 1500 },
+      totals: { sales: 3, stornos: 1, receipts, averageCents: 2450, firstReceiptNo: 1, lastReceiptNo: 4, grossCents: gross, salesCents: gross, vat: [{ percent: 10, grossCents: gross, netCents: 4455, vatCents: 445 }], payments: { ...empty, cash: 1500, card: 3400 }, vouchersSoldCents: 0, discountCents: 0, cashCents: 1500 },
       days: days.map((date, index) => ({ date, receipts: 1 + index, grossCents: 2000 + index * 900 })),
       hours: Array.from({ length: 24 }, (_, hour) => ({ hour, receipts: hour === 12 ? 2 : 0, grossCents: hour === 12 ? 4900 : 0 })),
       items: [

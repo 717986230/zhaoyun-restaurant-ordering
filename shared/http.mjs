@@ -1912,7 +1912,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           today: {
             date,
             receipts: report.totals.receipts,
-            grossCents: report.totals.grossCents,
+            grossCents: report.totals.salesCents,
             averageCents: report.totals.averageCents,
             top: [...report.items].sort((left, right) => right.quantity - left.quantity || right.grossCents - left.grossCents).slice(0, 5)
               .map((item) => ({ name: item.name, names: item.names, quantity: item.quantity, grossCents: item.grossCents })),

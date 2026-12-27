@@ -2348,12 +2348,19 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       assert.equal(day.totals.grossCents, gross, "to the cent");
       assert.equal(day.totals.sales, todays.filter((receipt) => receipt.type === "sale").length);
       assert.equal(day.totals.stornos, todays.filter((receipt) => receipt.type === "storno").length);
-      assert.equal(day.totals.receipts, day.totals.sales - day.totals.stornos);
-      assert.equal(week.days.at(-1).grossCents, gross);
+      // Takings split from consumption: a top-up or a sold voucher is money in, not a meal sold
+      // (the meal paid on that balance later is), so it is not in 营业额, the meal count or the average.
+      const moneyOnly = (line) => line.kind === "topup" || line.kind === "voucher";
+      const consumed = gross - todays.flatMap((receipt) => receipt.lines).filter(moneyOnly).reduce((total, line) => total + line.totalCents, 0);
+      const meals = todays.filter((receipt) => receipt.lines.some((line) => !moneyOnly(line))).reduce((total, receipt) => total + (receipt.type === "storno" ? -1 : 1), 0);
+      assert.equal(day.totals.salesCents, consumed, "营业额 is what was consumed");
+      assert.equal(day.totals.receipts, meals, "a top-up alone is not a receipt of a meal");
+      assert.equal(day.totals.averageCents, meals > 0 ? Math.round(consumed / meals) : 0);
+      assert.equal(week.days.at(-1).grossCents, consumed);
       const sum = (list) => list.reduce((total, entry) => total + entry.grossCents, 0);
-      assert.equal(sum(day.days), gross);
-      assert.equal(sum(day.hours), gross);
-      assert.equal(sum(day.staff), gross);
+      assert.equal(sum(day.days), consumed);
+      assert.equal(sum(day.hours), consumed);
+      assert.equal(sum(day.staff), consumed);
       const itemGross = todays.flatMap((receipt) => receipt.lines).filter((line) => line.kind === "item").reduce((total, line) => total + line.totalCents, 0);
       assert.equal(sum(day.items), itemGross, "the dishes add up to what they were sold for");
       assert.ok(day.items.every((item, index) => index === 0 || day.items[index - 1].grossCents >= item.grossCents), "best-selling first");

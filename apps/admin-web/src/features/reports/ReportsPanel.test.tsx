@@ -11,7 +11,7 @@ const totals = { grossCents: 5000, sales: 3, stornos: 0, firstReceiptNo: 1, last
 function setup(preview: () => Promise<unknown>) {
   const closeDay = vi.fn().mockResolvedValue({ closing: { closingNo: 9 } });
   const api = {
-    salesReport: vi.fn().mockResolvedValue({ report: { from: "2026-12-01", to: "2026-12-01", timeZone: "Europe/Vienna", totals: { ...totals, receipts: 3, averageCents: 1666 }, days: [], hours: [], items: [], staff: [] } }),
+    salesReport: vi.fn().mockResolvedValue({ report: { from: "2026-12-01", to: "2026-12-01", timeZone: "Europe/Vienna", totals: { ...totals, salesCents: 5000, receipts: 3, averageCents: 1666 }, days: [], hours: [], items: [], staff: [] } }),
     closingPreview: vi.fn(preview),
     closeDay
   } as unknown as AdminApi;
