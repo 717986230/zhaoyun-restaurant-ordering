@@ -169,21 +169,30 @@ export function App() {
   const queueOffline = useCallback((command: CreateOrderCommand, count: number) => {
     setPending(enqueue(localStorage, { ...command, count, queuedAt: Date.now(), ...(staff?.id ? { staffId: staff.id } : {}) }).length);
   }, [staff?.id]);
+  // Sign-in, the live channel, the timer and "online" can all call flush at once: one run at a time,
+  // or the same queued order is sent (and announced) twice.
+  const flushing = useRef(false);
   const flush = useCallback(async () => {
-    const translate = translator(language);
-    await flushOutbox(
-      localStorage,
-      (command) => api.order(command),
-      (outcome) => {
-        if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
-        else if (outcome.kind === "dropped") {
-          setDropped(recordDropped(localStorage, outcome.order, outcome.reason));
-          notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
-        }
-      },
-      (order) => !order.staffId || order.staffId === staff?.id
-    );
-    setPending(readOutbox(localStorage).length);
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      const translate = translator(language);
+      await flushOutbox(
+        localStorage,
+        (command) => api.order(command),
+        (outcome) => {
+          if (outcome.kind === "sent") notify(translate("queueResent", { table: outcome.order.table, count: outcome.order.count }));
+          else if (outcome.kind === "dropped") {
+            setDropped(recordDropped(localStorage, outcome.order, outcome.reason));
+            notify(translate("queueDropped", { table: outcome.order.table, count: outcome.order.count, reason: outcome.reason }), "error");
+          }
+        },
+        (order) => !order.staffId || order.staffId === staff?.id
+      );
+      setPending(readOutbox(localStorage).length);
+    } finally {
+      flushing.current = false;
+    }
   }, [notify, language, staff?.id]);
 
   // Try the outbox on sign-in, the moment the device comes back online, when
