@@ -177,6 +177,7 @@ test("a tenant's export holds only its rows, and its delete leaves the others al
   assert.equal(created.tenant.id, "t_gone");
   assert.ok(created.provisioned.products > 0);
 
+  await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone", headers: ownerHeaders, payload: { status: "disabled" } });
   const exported = (await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone/export", headers: ownerHeaders })).json();
   assert.equal(exported.tenant.id, "t_gone");
   assert.ok(exported.tables.products.length > 0);
@@ -241,4 +242,39 @@ test("a guest is only ever a guest of the restaurant they name, and delivery web
   const order = { externalId: "x-1", type: "delivery", items: [] };
   const other = await app.inject({ method: "POST", url: "/api/delivery/lieferando/orders?restaurant=second", headers: { authorization: `Bearer ${secret}` }, payload: order });
   assert.equal(other.statusCode, 404, other.body);
+});
+
+test("the owner turns a restaurant off and on, sees only its numbers, and exports it only once it has left", async (context) => {
+  const { app } = await openServer(context);
+  const owner = (await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } })).json();
+  const ownerHeaders = { "x-admin-token": owner.token };
+  await app.inject({ method: "POST", url: "/api/admin/tenants", headers: ownerHeaders, payload: { slug: "gone-soon", name: "Gone Soon" } });
+  const invited = (await app.inject({ method: "POST", url: "/api/account/invite", headers: ownerHeaders, payload: { tenantId: "t_gone-soon", login: "gone-admin" } })).json();
+  await app.inject({ method: "POST", url: "/api/account/set-password", payload: { token: invited.token, password: "gone-pass-12" } });
+  const adminHeaders = { "x-admin-token": (await signIn(app, "gone-admin", "gone-pass-12")).json().token };
+
+  const listed = (await app.inject({ method: "GET", url: "/api/admin/tenants", headers: ownerHeaders })).json().tenants;
+  const row = listed.find((tenant) => tenant.id === "t_gone-soon");
+  assert.ok(row.stats.products > 0 && row.stats.accounts === 1, JSON.stringify(row.stats));
+  assert.deepEqual(Object.keys(row.stats).sort(), ["accounts", "guests", "lastOrderAt", "orders24h", "ordersTotal", "products", "salesCents24h"]);
+
+  assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: adminHeaders, payload: { status: "disabled" } })).statusCode, 403, "a restaurant's admin cannot turn restaurants off");
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone-soon/export", headers: ownerHeaders })).statusCode, 409, "an active restaurant's data is not exported");
+  assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_default", headers: ownerHeaders, payload: { status: "disabled" } })).statusCode, 400, "the deployment's own restaurant stays on");
+
+  const off = await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: ownerHeaders, payload: { status: "disabled" } });
+  assert.equal(off.statusCode, 200, off.body);
+  for (const request of [
+    { method: "GET", url: "/api/catalog", headers: { "x-restaurant": "gone-soon" } },
+    { method: "GET", url: "/api/orders", headers: adminHeaders },
+  ]) {
+    const refused = await app.inject(request);
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.json().code, "TENANT_DISABLED");
+  }
+  assert.equal((await app.inject({ method: "GET", url: "/api/catalog" })).statusCode, 200, "the default restaurant is unaffected");
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone-soon/export", headers: ownerHeaders })).statusCode, 200, "a restaurant that left can be exported");
+
+  assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: ownerHeaders, payload: { status: "active" } })).statusCode, 200);
+  assert.equal((await app.inject({ method: "GET", url: "/api/orders", headers: adminHeaders })).statusCode, 200, "turned back on, its admin is back in");
 });

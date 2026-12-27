@@ -19,7 +19,7 @@ import {
   GuestOrderBody, CustomerRegisterBody, StaffMemberBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
   ReservationBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
-  InviteBody, SetPasswordBody, ForgotPasswordBody, OwnerPasswordBody, TenantBody, PromotionBody, BroadcastBody, SegmentBody, MarketingBody, ShiftBody
+  TenantUpdateBody, InviteBody, SetPasswordBody, ForgotPasswordBody, OwnerPasswordBody, TenantBody, PromotionBody, BroadcastBody, SegmentBody, MarketingBody, ShiftBody
 } from "../src/contracts.js";
 import {
   SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent,
@@ -1402,7 +1402,22 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 3 && path[2] === "tenants" && method === "GET") {
         const { denied } = await gateOwner();
         if (denied) return denied;
-        return json({ tenants: await store.listTenants() });
+        // Each restaurant with its numbers: aggregates only, never its orders or guests.
+        const [tenants, stats] = await Promise.all([store.listTenants(), store.tenantStats()]);
+        return json({ tenants: tenants.map((tenant) => ({ ...tenant, stats: stats[tenant.id] ?? { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 0, accounts: 0, guests: 0 } })) });
+      }
+      if (path.length === 4 && path[2] === "tenants" && method === "PATCH") {
+        const { denied } = await gateOwner();
+        if (denied) return denied;
+        const { value, invalid } = await body(request, TenantUpdateBody);
+        if (invalid) return invalid;
+        try {
+          const tenant = await store.updateTenant(path[3], value);
+          await store.recordAudit({ role: "owner", ip: ctx.ip ?? "", method: "PATCH", route: `/api/admin/tenants/${path[3]}`, status: 200, detail: { tenantId: path[3], ...value } });
+          return json({ tenant });
+        } catch (error) {
+          return fail(error.message, error.message === "No such tenant" ? 404 : 400);
+        }
       }
       if (path.length === 3 && path[2] === "tenants" && method === "POST") {
         const { denied } = await gateOwner();
@@ -1422,6 +1437,11 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 5 && path[2] === "tenants" && path[4] === "export" && method === "GET") {
         const { denied } = await gateOwner();
         if (denied) return denied;
+        // The restaurant's guests and sales are theirs: the owner takes this
+        // export only once the restaurant has left (turned off), for them. The
+        // deployment's own restaurant is the owner's own.
+        const target = (await store.listTenants()).find((row) => row.id === path[3]);
+        if (target && target.status === "active" && target.id !== DEFAULT_TENANT_ID) return fail("Turn the restaurant off before exporting its data", 409);
         try {
           return json(await store.exportTenantData(path[3]));
         } catch (error) {
@@ -2432,6 +2452,13 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     // methods (a test double) is the single default tenant.
     const scoped = url.pathname.startsWith("/api/") && typeof store.withTenant === "function" ? store.withTenant(await resolveRequestTenant(request)) : store;
     ctx.tenantId = scoped.tenantId ?? DEFAULT_TENANT_ID;
+    // A restaurant the owner turned off has no access at all: every call is
+    // refused, signed in or not, and nothing of its data is touched. The health
+    // check is the deployment's, not a restaurant's.
+    if (url.pathname.startsWith("/api/") && url.pathname !== "/api/health" && ctx.tenantId !== DEFAULT_TENANT_ID && typeof store.listTenants === "function") {
+      const tenant = (await store.listTenants()).find((row) => row.id === ctx.tenantId);
+      if (tenant && tenant.status !== "active") return json({ error: "This restaurant is not available", code: "TENANT_DISABLED" }, 403);
+    }
     let response;
     try {
       response = await handle(request, ctx, scoped);

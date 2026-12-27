@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>总控</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; max-width: 1000px; margin-inline: auto; line-height: 1.4; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  form { display: grid; gap: 8px; max-width: 360px; }
+  input, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #8886; }
+  button { cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #8884; vertical-align: top; }
+  .off { opacity: .55; }
+  .msg { margin: 8px 0; min-height: 1.4em; }
+  .err { color: #c0392b; }
+  code { word-break: break-all; }
+  .wrap { overflow-x: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>总控</h1>
+<form id="login" hidden>
+  <input id="login-name" placeholder="账号" autocomplete="username">
+  <input id="login-pass" type="password" placeholder="密码" autocomplete="current-password">
+  <button type="submit">登录</button>
+</form>
+<div id="msg" class="msg" role="status"></div>
+<div id="app" hidden>
+  <button id="logout" type="button">退出</button>
+  <h2>餐厅</h2>
+  <p>只显示数字，看不到任何店的订单、顾客和价格。</p>
+  <div class="wrap"><table>
+    <thead><tr><th>餐厅</th><th>状态</th><th>近 24 小时单数</th><th>近 24 小时营业额</th><th>最后下单</th><th>菜品</th><th>账号</th><th>顾客数</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <h2>开新店</h2>
+  <form id="create">
+    <input id="c-slug" placeholder="别名（3-64 位小写字母、数字、-）" required>
+    <input id="c-name" placeholder="餐厅名" required>
+    <input id="c-login" placeholder="店主登录名" required>
+    <input id="c-email" type="email" placeholder="店主邮箱（有邮件配置时会自动发邀请）">
+    <button type="submit">开店并生成邀请链接</button>
+  </form>
+  <div id="invite" class="msg"></div>
+</div>
+<script src="/owner.js"></script>
+</body>
+</html>

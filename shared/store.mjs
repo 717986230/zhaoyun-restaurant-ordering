@@ -1737,6 +1737,46 @@ export function createStore(driver, options = {}) {
   ];
 
   /**
+   * Turn a restaurant off or on (and rename it). A disabled restaurant keeps
+   * every row and loses all access: the HTTP layer answers 403 for it. The
+   * default restaurant is the deployment's own and cannot be turned off.
+   */
+  async function updateTenant(tenantIdArg, input = {}) {
+    const targetId = String(tenantIdArg ?? tenantId);
+    const row = await first(TENANT_BY_ID_SQL, targetId);
+    if (!row) throw new Error("No such tenant");
+    const status = input.status === undefined ? row.status : input.status;
+    if (!["active", "disabled"].includes(status)) throw new Error("Status is active or disabled");
+    if (targetId === DEFAULT_TENANT_ID && status !== "active") throw new Error("The default tenant cannot be disabled");
+    const name = input.name === undefined ? row.name : normalizeTenantName(input.name, row.name);
+    await run("UPDATE tenants SET status = ?, name = ?, updated_at = ? WHERE id = ?", status, name, now(), targetId);
+    cache.tenants = null;
+    return tenantView(await first(TENANT_BY_ID_SQL, targetId));
+  }
+
+  /**
+   * How each restaurant is doing, as numbers only — never an order, a guest or
+   * a price list: orders in the last 24 hours and in all, the sales of those
+   * 24 hours, the last order, how many dishes, accounts and guests it has.
+   * What the owner's dashboard shows; the restaurants' data stays theirs.
+   */
+  async function tenantStats() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const stats = new Map();
+    const row = (id) => {
+      if (!stats.has(id)) stats.set(id, { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 0, accounts: 0, guests: 0 });
+      return stats.get(id);
+    };
+    for (const r of await all("SELECT tenant_id, COUNT(*) AS n, MAX(created_at) AS last, SUM(CASE WHEN created_at >= ? AND status <> 'cancelled' THEN 1 ELSE 0 END) AS recent, SUM(CASE WHEN created_at >= ? AND status <> 'cancelled' THEN total_cents ELSE 0 END) AS sales FROM orders GROUP BY tenant_id", since, since)) {
+      Object.assign(row(r.tenant_id), { ordersTotal: r.n, lastOrderAt: r.last, orders24h: r.recent ?? 0, salesCents24h: r.sales ?? 0 });
+    }
+    for (const [table, key] of [["products", "products"], ["accounts", "accounts"], ["customers", "guests"]]) {
+      for (const r of await all(`SELECT tenant_id, COUNT(*) AS n FROM ${table} GROUP BY tenant_id`)) row(r.tenant_id)[key] = r.n;
+    }
+    return Object.fromEntries(stats);
+  }
+
+  /**
    * The tenant's whole database, as plain rows — the export a restaurant
    * takes with it when it moves, or the owner keeps before a delete. Raw
    * rows, not views: the shape is the schema's, for a restore, not the API's.
@@ -2770,6 +2810,8 @@ export function createStore(driver, options = {}) {
     createTenant,
     exportTenantData,
     deleteTenant,
+    updateTenant,
+    tenantStats,
     provisionTenant,
     createTenantToken,
     tenantTokenFor,
