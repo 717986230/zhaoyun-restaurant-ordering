@@ -7,6 +7,8 @@
 (function () {
   try {
     if (localStorage.getItem("zy_api_base") || location.port === "5173") return;
+    var slug = (new URLSearchParams(location.search).get("restaurant") || localStorage.getItem("zy_restaurant") || "").toLowerCase();
+    if (/^[a-z0-9][a-z0-9-]{2,63}$/.test(slug)) return; // another restaurant: the app asks for its menu itself
     window.__zyCatalog = fetch("/api/catalog").then(function (response) {
       if (!response.ok) throw new Error("catalog " + response.status);
       return response.json();
