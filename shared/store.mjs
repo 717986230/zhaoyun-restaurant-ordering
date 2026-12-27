@@ -1241,56 +1241,6 @@ export function createStore(driver, options = {}) {
     return null;
   }
 
-  /**
-   * The one tenant a guest email belongs to — for a returning guest signing
-   * in without a table or a slug to name the restaurant by. Null when the
-   * email is unknown, or when it belongs to members of more than one tenant
-   * (then only the table or the slug can tell them apart).
-   */
-  async function tenantForCustomerEmail(loginInput) {
-    const raw =
-      loginInput && typeof loginInput === "object"
-        ? loginInput
-        : { email: loginInput };
-    const keys = new Set();
-    const rawEmail = String(raw.email ?? "").trim();
-    const rawPhone = String(raw.phone ?? "").trim();
-    if (rawEmail) {
-      keys.add(rawEmail.toLowerCase());
-      try {
-        keys.add(
-          raw.phone !== undefined
-            ? normalizeCustomerEmail(rawEmail)
-            : normalizeCustomerLogin(rawEmail),
-        );
-      } catch {
-        /* Keep lowercase fallback above */
-      }
-    }
-    if (rawPhone) {
-      keys.add(rawPhone);
-      try {
-        keys.add(normalizeCustomerPhone(rawPhone));
-      } catch {
-        /* Keep raw fallback above */
-      }
-    }
-    const list = [...keys].filter(Boolean);
-    if (!list.length) return null;
-    const placeholders = list.map(() => "?").join(", ");
-    const rows = await all(
-      `SELECT DISTINCT tenant_id FROM (
-        SELECT tenant_id FROM customers WHERE email IN (${placeholders})
-        UNION
-        SELECT tenant_id FROM customer_contacts WHERE phone IN (${placeholders}) OR email IN (${placeholders})
-      )`,
-      ...list,
-      ...list,
-      ...list,
-    );
-    return rows.length === 1 ? rows[0].tenant_id : null;
-  }
-
   // ——— The POS (shared/pos.mjs): devices, waiters, open tables, takeaway, settlement.
 
   async function pairDevice(nameInput) {
@@ -2274,7 +2224,6 @@ export function createStore(driver, options = {}) {
     signOut,
     roleForSession,
     resolveTenant,
-    tenantForCustomerEmail,
     pairDevice,
     deviceForToken,
     listDevices: async () => (await all("SELECT * FROM pos_devices WHERE tenant_id = ? ORDER BY created_at", tenantId)).map(deviceView),
