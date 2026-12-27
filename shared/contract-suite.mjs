@@ -1167,6 +1167,25 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       assert.equal(mailed.status, 201);
       assert.equal(mailed.json.member.email, "oma@example.com");
     }],
+    ["a category discount on the checkout comes off that category's dishes only, on the real bill, to the cent", async () => {
+      const staff = { role: "staff" };
+      const dish = async (body) => (await call("POST", "/api/admin/products", { admin: true, body: { names: { zh: body.sku, de: body.sku, en: body.sku }, published: true, available: true, printStation: "kitchen", ...body } })).json.product;
+      const wine = await dish({ sku: "CAT-W", kind: "drink", category: "CATDRINK", price: 3.7 });
+      const stew = await dish({ sku: "CAT-S", kind: "food", category: "CATFOOD", price: 12.35 });
+      const token = (await call("POST", "/api/admin/tables", { admin: true, body: { table: "CD1" } })).json.table.token;
+      assert.equal((await call("POST", "/api/orders", { tableToken: token, body: { clientRequestId: "contract-category-1", table: "CD1", note: "", items: [{ id: wine.id, qty: 3 }, { id: stew.id, qty: 1 }] } })).status, 201);
+      const items = (await call("GET", "/api/admin/tables/CD1/bill", staff)).json.bill.items.map((item) => ({ orderItemId: item.orderItemId, quantity: item.qty }));
+      // 3 x 3.70 = 11.10 at 20%; 10% off is 1.11, so the bill is 9.99 + 12.35, not the full 23.45.
+      const refused = await call("POST", "/api/admin/checkout", { ...staff, body: { table: "CD1", items, categoryDiscounts: [{ category: "catdrink", percent: 10 }], payments: [{ type: "cash", amount: 23.45 }] } });
+      assert.equal(refused.status, 400, "paying the undiscounted total is refused: the discount is on the bill");
+      const paid = await call("POST", "/api/admin/checkout", { ...staff, body: { table: "CD1", items, categoryDiscounts: [{ category: "catdrink", percent: 10 }], payments: [{ type: "cash", amount: 22.34 }] } });
+      assert.equal(paid.status, 201, JSON.stringify(paid.json));
+      const receipt = paid.json.receipt;
+      assert.equal(receipt.totalCents, 2234);
+      assert.deepEqual(receipt.lines.filter((line) => line.kind === "discount").map((line) => [line.category, line.totalCents]), [["catdrink", -111]], "one discount line, for the drinks alone");
+      assert.deepEqual(receipt.vat, [{ percent: 10, grossCents: 1235, netCents: 1123, vatCents: 112 }, { percent: 20, grossCents: 999, netCents: 833, vatCents: 166 }]);
+    }],
+
     ["members' stored value: top-up with a bonus tier at 0%, balance payment on a bill, storno refunds and reversals, the manager's hand-change", async () => {
       const staff = { role: "staff" };
       const topUp = (body, auth = staff) => call("POST", "/api/admin/topup", { ...auth, body: { reason: "现金充值", ...body } });
