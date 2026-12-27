@@ -1451,14 +1451,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           return fail(error.message, error.message === "No such tenant" ? 404 : 400);
         }
       }
-      if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "GET") {
-        const { denied } = await gateOwner();
-        if (denied) return denied;
-        if (!(await store.getAccount(path[3]))) return fail("No such account", 404);
-        // Null when the password was set before any view key existed: a hash
-        // cannot be turned back into the password it came from.
-        return json({ password: await store.viewAccountPassword(path[3]) });
-      }
       if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "PUT") {
         const { denied } = await gateOwner();
         if (denied) return denied;
