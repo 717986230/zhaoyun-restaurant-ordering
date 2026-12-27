@@ -29,9 +29,7 @@ import {
 } from "./guest-approval.mjs";
 import {
   ACCOUNT_TOKEN_TTL_MS,
-  decryptPasswordForOwner,
   DEFAULT_TENANT_ID,
-  encryptPasswordForOwner,
   normalizeTenantConfig,
   normalizeTenantName,
   normalizeTenantSlug,
@@ -192,7 +190,6 @@ export function createStore(driver, options = {}) {
    */
   const tenantId = options.tenantId ?? DEFAULT_TENANT_ID;
   /** The key the owner's password view uses, when one is configured (base64 of 32 bytes, or a CryptoKey). */
-  const passwordViewKey = options.passwordViewKey ?? null;
   /**
    * The same store for another tenant: a cheap closure allocation, per request.
    * It must carry the same read cache, so a deployment's one cache is shared by
@@ -1154,11 +1151,8 @@ export function createStore(driver, options = {}) {
     const login = input.login === undefined ? row.login : normalizeLogin(input.login);
     const name = input.name === undefined ? row.name : normalizeAccountName(input.name, login);
     const stored = input.password === undefined ? storedPassword(row) : await hashPassword(assertPassword(input.password, ADMIN_PASSWORD_MIN));
-    // A new password replaces the owner's encrypted copy too (or clears it while no view key is configured);
-    // an unchanged password keeps the copy it already has.
-    const passwordEnc = input.password === undefined
-      ? (row.password_enc ?? null)
-      : (passwordViewKey ? await encryptPasswordForOwner(input.password, passwordViewKey) : null);
+    // No readable copy of a password is kept anywhere: password_enc stays NULL.
+    const passwordEnc = null;
     if (login !== row.login && (await first(ACCOUNT_BY_LOGIN_SQL, login))) throw new Error("That account name is taken");
     await run(UPDATE_ACCOUNT_SQL, login, name, row.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, now(), row.id);
     if (input.password !== undefined) await run(DELETE_ACCOUNT_SESSIONS_SQL, row.id);
@@ -1174,7 +1168,7 @@ export function createStore(driver, options = {}) {
     }
     const login = input?.login === undefined ? owner.login : normalizeLogin(input.login);
     const stored = await hashPassword(assertPassword(input?.password, ADMIN_PASSWORD_MIN));
-    const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(input.password, passwordViewKey) : null;
+    const passwordEnc = null;
     await run(UPDATE_ACCOUNT_SQL, login, normalizeAccountName(input?.name ?? owner.name, login), owner.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, now(), owner.id);
     await run(DELETE_ACCOUNT_SESSIONS_SQL, owner.id);
     return { account: accountView(await first(ACCOUNT_BY_ID_SQL, owner.id)) };
@@ -1943,31 +1937,21 @@ export function createStore(driver, options = {}) {
   }
 
   /**
-   * The owner's view of a user's password (shared/tenant.mjs): the AES-GCM
-   * copy beside the PBKDF2 hash, decrypted only while a view key is
-   * configured. The account lookup is by id across tenants — the owner
-   * manages every tenant's accounts, and the HTTP layer gates these methods
-   * to the owner role — so they never leak through a tenant store on their
-   * own. Every view and change is audit-logged, without the password itself.
+   * The owner sets a user's password (never views it: passwords exist only as
+   * PBKDF2 hashes). The account lookup is by id across tenants — the HTTP layer
+   * gates this method to the owner role — so it never leaks through a tenant
+   * store on its own. Every change is audit-logged, without the password.
    */
   async function setAccountPassword(accountId, { password }) {
     const row = await first(ACCOUNT_BY_ID_SQL, String(accountId));
     if (!row) return null;
     const stored = await hashPassword(assertPassword(password, ADMIN_PASSWORD_MIN));
-    const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(password, passwordViewKey) : null;
+    const passwordEnc = null;
     const at = now();
     await run(UPDATE_ACCOUNT_SQL, row.login, row.name, row.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, at, row.id);
     await run(DELETE_ACCOUNT_SESSIONS_SQL, row.id);
     await recordAudit({ role: "owner", ip: "", method: "SET_PASSWORD", route: `/api/admin/accounts/${row.id}/password`, status: 200, detail: { accountId: row.id, login: row.login } }, row.tenant_id ?? DEFAULT_TENANT_ID);
     return accountView(await first(ACCOUNT_BY_ID_SQL, row.id));
-  }
-
-  async function viewAccountPassword(accountId) {
-    const row = await first(ACCOUNT_BY_ID_SQL, String(accountId));
-    if (!row) return null;
-    await recordAudit({ role: "owner", ip: "", method: "VIEW_PASSWORD", route: `/api/admin/accounts/${row.id}/password`, status: 200, detail: { accountId: row.id, login: row.login } }, row.tenant_id ?? DEFAULT_TENANT_ID);
-    if (!row.password_enc || !passwordViewKey) return null;
-    return decryptPasswordForOwner(row.password_enc, passwordViewKey);
   }
 
   /**
@@ -2010,7 +1994,7 @@ export function createStore(driver, options = {}) {
     const account = await first(ACCOUNT_BY_ID_SQL, row.account_id);
     if (!account) return null;
     const stored = await hashPassword(assertPassword(password, ADMIN_PASSWORD_MIN));
-    const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(password, passwordViewKey) : null;
+    const passwordEnc = null;
     const at = now();
     // The token is marked used only while it still is unused and unexpired:
     // the loser of a race gets 0 changes and no password is set.
@@ -2845,7 +2829,6 @@ export function createStore(driver, options = {}) {
     useAccountToken,
     requestPasswordReset,
     setAccountPassword,
-    viewAccountPassword,
     purgeExpired
   };
 }

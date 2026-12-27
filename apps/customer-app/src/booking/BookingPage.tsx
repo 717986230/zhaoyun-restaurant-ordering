@@ -12,11 +12,12 @@ import { Sheet } from "../components/Sheet";
 import { CalendarIcon, PersonIcon, QrIcon, RefreshIcon } from "../components/LineIcons";
 import { b, bookingError, formatDay, formatMonth, initialLanguage, weekdayInitials } from "./booking-i18n";
 import type { BookingErrorKey, BookingLanguage } from "./booking-i18n";
+import { restaurantHeaders } from "../app/restaurant";
 import { COUNTRY_DIAL_CODES, validateEmailOrPhone } from "../app/contactInput";
 import { broadcastCustomerChange, CUSTOMER_SYNC_EVENT } from "../features/account/useCustomer";
 
 // The guest's session is the menu's own (the same account, the same phone); the table this phone scanned, if any, for the sign-up bonus.
-const api = new RestaurantApi({ baseUrl: apiBaseUrl, headers: () => ({ "x-customer-token": customerToken() }) });
+const api = new RestaurantApi({ baseUrl: apiBaseUrl, headers: () => ({ ...restaurantHeaders(), "x-customer-token": customerToken() }) });
 
 /** A booking this phone holds: its id and the token that opens it. */
 interface Held { id: string; token: string }

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,11 +25,10 @@ const productInput = (sku) => ({
 async function openServer(context) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-tenant-http-"));
   const databasePath = path.join(directory, "restaurant.sqlite");
-  const viewKey = randomBytes(32).toString("base64");
   const app = await buildServer({
     databasePath, uploadDir: path.join(directory, "media"),
     adminToken: "tenant-http-admin-token-tenant-http-admin-token",
-    passwordViewKey: viewKey, mail: { provider: "outbox" }, logger: false,
+    mail: { provider: "outbox" }, logger: false,
   });
   context.after(async () => {
     await app.close();
@@ -98,21 +96,18 @@ test("the owner opens a restaurant, invites its admin, and the admin sees only t
   const secondCatalog = (await app.inject({ method: "GET", url: "/api/catalog?restaurant=nope" })).json();
   assert.ok(secondCatalog.products.every((product) => product.id.startsWith("t_nope-")), "the slug names the restaurant for guests");
 
-  // The owner sees the password the admin set, and changes it; the admin
-  // may not see anyone's password, including their own.
+  // Nobody can read a password; the owner can only set a new one.
   const accountId = set.json().account.id;
   const seen = await app.inject({ method: "GET", url: `/api/admin/accounts/${accountId}/password`, headers: ownerHeaders });
-  assert.equal(seen.statusCode, 200, seen.body);
-  assert.equal(seen.json().password, "nope-pass-1");
-  const denied = await app.inject({ method: "GET", url: `/api/admin/accounts/${accountId}/password`, headers: adminHeaders });
-  assert.equal(denied.statusCode, 403, "a tenant admin is not the owner");
+  assert.notEqual(seen.statusCode, 200, "nobody, the owner included, can read a password");
+  assert.ok(!seen.body.includes("nope-pass-1"));
   const refusedTenant = await app.inject({ method: "POST", url: "/api/admin/tenants", headers: adminHeaders, payload: { slug: "other", name: "Other" } });
   assert.equal(refusedTenant.statusCode, 403, "a tenant admin may not open tenants either");
   const changed = await app.inject({ method: "PUT", url: `/api/admin/accounts/${accountId}/password`, headers: ownerHeaders, payload: { password: "nope-pass-2" } });
   assert.equal(changed.statusCode, 200, changed.body);
   assert.equal((await signIn(app, "nope-admin", "nope-pass-1")).statusCode, 401, "the old password dies at once");
   assert.equal((await signIn(app, "nope-admin", "nope-pass-2")).statusCode, 200, "the new one works");
-  assert.equal((await app.inject({ method: "GET", url: "/api/admin/accounts/no-such-id/password", headers: ownerHeaders })).statusCode, 404);
+  assert.equal((await app.inject({ method: "PUT", url: "/api/admin/accounts/no-such-id/password", headers: ownerHeaders, payload: { password: "nope-pass-3" } })).statusCode, 404);
 
   // Forgot-password leaks nothing: an unknown login gets the same answer,
   // and the token never rides in the response.
@@ -140,7 +135,7 @@ test("one tenant's order cannot be read or changed through the other's session",
   const app = await buildServer({
     databasePath, uploadDir: path.join(directory, "media"),
     adminToken: "tenant-http-admin-token-tenant-http-admin-token",
-    passwordViewKey: randomBytes(32).toString("base64"), mail: { provider: "outbox" }, logger: false,
+    mail: { provider: "outbox" }, logger: false,
   });
   context.after(async () => {
     await app.close();
