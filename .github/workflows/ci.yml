@@ -209,6 +209,35 @@ jobs:
       # Migrations are idempotent (`CREATE TABLE IF NOT EXISTS`, `ALTER ...
       # ADD COLUMN` swallowing "duplicate column"), so applying the same set
       # twice on an unchanged schema is a no-op rather than a failure.
+      # A copy of the live database taken and loaded before anything changes,
+      # so a migration that goes wrong (0112 once emptied child tables) has a
+      # known-good state to go back to. Kept encrypted for 14 days when
+      # BACKUP_PASSPHRASE is set (docs/OPERATIONS.md); the export itself is
+      # always checked, and a deploy does not go on without a loadable one.
+      - name: Back up the live database before migrating
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          npx wrangler d1 export zhaoyun-ordering --remote --output pre-migration.sql
+          node --no-warnings scripts/verify-d1-export.mjs pre-migration.sql
+          if [ -n "$BACKUP_PASSPHRASE" ]; then
+            name="zhaoyun-d1-premigration-$(date -u +%Y%m%dT%H%M%SZ).sql.gz.enc"
+            gzip -9 -c pre-migration.sql | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$name"
+            echo "PREMIGRATION_FILE=$name" >> "$GITHUB_ENV"
+          else
+            echo "::warning::The pre-migration export was checked but not kept: set the BACKUP_PASSPHRASE repository secret."
+          fi
+          rm pre-migration.sql
+
+      - uses: actions/upload-artifact@v7
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.PREMIGRATION_FILE != ''
+        with:
+          name: ${{ env.PREMIGRATION_FILE }}
+          path: ${{ env.PREMIGRATION_FILE }}
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Apply D1 migrations
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx wrangler d1 migrations apply zhaoyun-ordering --remote
