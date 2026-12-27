@@ -5,7 +5,6 @@ import path from "node:path";
 import test from "node:test";
 import { createDatabase } from "../database.mjs";
 import { buildServer } from "../index.mjs";
-import { createStore } from "../../shared/store.mjs";
 
 /**
  * Tenant isolation: two restaurants (t_default and t_second) over the one
