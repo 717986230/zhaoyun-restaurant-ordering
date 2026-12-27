@@ -63,8 +63,7 @@ import {
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
-  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
-  normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
+  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin,
   refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
   pointsShares, reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
 } from "./customer.mjs";
