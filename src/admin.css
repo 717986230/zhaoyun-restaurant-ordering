@@ -68,6 +68,22 @@
   --a-nav-links: #6a4bb0;
   --a-nav-w: 200px;
 
+  /* Spacing scale: every gap, margin and padding is a multiple of 4. Nested
+     boxes step down from the outside in; things that belong together sit
+     closer than things that do not.
+       4  label to its control, icon to text
+       8  items inside one group (chips, a button row)
+      12  rows inside a card, fields in a form
+      16  card padding, card to card, page edge on a phone
+      24  section to section, page edge on a tablet
+      32  page edge on a desktop */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
   /* The printed table card is paper, and paper is warm. */
   --paper: #f6f3ef;
   --paper-ink: #141110;
@@ -413,7 +429,7 @@ h2 {
 
 .editor-form label {
   display: grid;
-  gap: 7px;
+  gap: var(--sp-1);
 }
 
 .editor-form label > span {
@@ -431,8 +447,13 @@ h2 {
   border-radius: var(--r-xs);
   background: var(--a-card);
   color: var(--a-ink);
-  padding: 10px 11px;
+  padding: var(--sp-2) var(--sp-3);
   outline: none;
+}
+
+.editor-form input:not([type="checkbox"], [type="radio"]),
+.editor-form select {
+  min-height: 44px;
 }
 
 .editor-form input:focus,
@@ -891,7 +912,7 @@ h2 {
    colours, so a drink left at the food rate stands out. */
 .vat-badge {
   justify-self: start;
-  padding: 2px 6px;
+  padding: 4px 8px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-pill);
   color: var(--a-muted);
@@ -1118,7 +1139,7 @@ h2 {
 .board-list .admin-empty {
   border: 1px dashed var(--a-line);
   border-radius: var(--r-xs);
-  padding: 22px 12px;
+  padding: 24px 12px;
 }
 
 .board-card {
@@ -1200,8 +1221,8 @@ h2 {
 .staff-live {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .staff-live-card {
@@ -1210,7 +1231,7 @@ h2 {
   border: 1px solid var(--a-line);
   border-radius: var(--r-xs);
   background: var(--a-card);
-  padding: 10px 12px;
+  padding: 12px 12px;
 }
 
 .staff-live-card p {
@@ -1352,8 +1373,8 @@ em.voided {
 }
 .res-member-badge {
   display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
+  margin-left: 8px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--a-accent-wash);
   color: var(--a-accent-ink);
@@ -2066,15 +2087,15 @@ em.voided {
 .theme-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 10px 0 16px;
+  gap: 12px;
+  margin: 12px 0 16px;
 }
 
 .theme-swatch {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px 8px 8px;
+  padding: 8px 16px 8px 8px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-pill);
   background: var(--a-card);
@@ -2103,8 +2124,8 @@ em.voided {
   min-width: 132px;
   flex-wrap: wrap;
   column-gap: 8px;
-  row-gap: 2px;
-  padding: 0 14px 10px 10px;
+  row-gap: 4px;
+  padding: 0 16px 12px 12px;
   overflow: hidden;
   border-radius: var(--r-xl);
   background-size: 60px 60px;
@@ -2285,8 +2306,8 @@ em.voided {
 .language-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 10px 0 16px;
+  gap: 12px;
+  margin: 12px 0 16px;
 }
 
 .language-toggle {
@@ -2346,7 +2367,7 @@ em.voided {
 .form-advanced {
   border: 1px solid var(--a-line);
   border-radius: var(--r-xs);
-  padding: 10px 12px;
+  padding: 12px 12px;
   background: var(--a-shell);
 }
 
@@ -2359,7 +2380,7 @@ em.voided {
 
 .form-advanced[open] {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .form-error {
@@ -2373,9 +2394,9 @@ em.voided {
 .settings-page {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px clamp(12px, 3vw, 32px) 40px;
+  padding: var(--sp-4) var(--sp-4) 40px;
   display: grid;
-  gap: 10px;
+  gap: var(--sp-4);
 }
 
 .settings-title {
@@ -2392,13 +2413,13 @@ em.voided {
 }
 
 .settings-group {
-  margin: 12px 0 2px;
-  padding-bottom: 4px;
+  margin: var(--sp-2) 0 var(--sp-1);
+  padding-bottom: var(--sp-2);
   border-bottom: 1px solid var(--a-line);
   color: var(--a-ink-2);
   font-size: 17px;
   /* Clear of the header and tabs pinned above the page. */
-  scroll-margin-top: 190px;
+  scroll-margin-top: 192px;
 }
 
 /* Cards of very different heights in two columns: as a grid, the short one
@@ -2407,12 +2428,12 @@ em.voided {
    across both. */
 .settings-grid {
   columns: 2 420px;
-  column-gap: 12px;
+  column-gap: var(--sp-4);
 }
 
 .settings-grid > * {
   break-inside: avoid;
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-4);
 }
 
 .settings-grid > .wide {
@@ -2424,6 +2445,18 @@ em.voided {
    drop multicol there. On a phone, Safari/WebKit paints a tall open card a second time
    on the other side of a span-all card (the promotions card) — the same bug the members
    page works around below — and the stray copy has no switch and cut-off text. */
+@media (min-width: 640px) {
+  .settings-page {
+    padding-inline: var(--sp-5);
+    gap: var(--sp-5);
+  }
+}
+@media (min-width: 1100px) {
+  .settings-page {
+    padding-inline: var(--sp-6);
+  }
+}
+
 @media (max-width: 906px) {
   .settings-grid {
     columns: auto;
@@ -2443,8 +2476,8 @@ em.voided {
 
 .settings-card {
   display: grid;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-sm);
   background: var(--a-card);
@@ -2465,8 +2498,8 @@ em.voided {
 /* A festive style left on past its season: set apart from the plain hints so
    the owner notices, with the one-tap switch reading as the action it is. */
 .theme-season {
-  margin-top: 10px;
-  padding: 9px 12px;
+  margin-top: 12px;
+  padding: 8px 12px;
   border-radius: var(--r-md);
   border: 1px solid var(--a-line);
   background: var(--a-accent-wash);
@@ -2479,7 +2512,7 @@ em.voided {
 /* The installed apps' icons: each with its picture, what it wears, and the two actions. */
 .app-icon-list {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
@@ -2500,7 +2533,7 @@ em.voided {
 }
 .app-icon-name {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   flex: 1 1 120px;
   min-width: 0;
 }
@@ -2541,7 +2574,7 @@ em.voided {
 .scheme-picker {
   display: inline-flex;
   justify-self: start;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-pill);
 }
@@ -2565,7 +2598,7 @@ em.voided {
 .settings-switch {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 40px;
   cursor: pointer;
   font-size: 14px;
@@ -2619,7 +2652,7 @@ em.voided {
 /* A line of explanation under a switch's label. */
 .settings-switch-hint {
   display: block;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--a-muted);
   font-size: 12px;
   line-height: 1.4;
@@ -2685,7 +2718,7 @@ em.voided {
   overscroll-behavior: contain;
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 8px;
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -2695,8 +2728,8 @@ em.voided {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 12px;
+  padding: 8px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-sunken);
@@ -2929,7 +2962,7 @@ em.voided {
 
 .schedule-picker .field-grid label {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   color: var(--a-ink-2);
   font-size: 13px;
   font-weight: 650;
@@ -2955,13 +2988,13 @@ em.voided {
 .schedule-days {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .schedule-presets button,
 .schedule-days button {
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-pill);
   background: var(--a-card);
@@ -2991,7 +3024,7 @@ em.voided {
 
 .schedule-status {
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border-radius: var(--r-xs);
   background: var(--a-sunken);
   color: var(--a-muted);
@@ -3056,13 +3089,13 @@ em.voided {
    full-width inputs, labels stacked as grids — do not reach inside. */
 .editor-form .bundle-picker {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
 .editor-form .bundle-chosen {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3073,9 +3106,9 @@ em.voided {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 52px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-card);
@@ -3122,7 +3155,7 @@ em.voided {
 .editor-form .bundle-options {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 6px;
+  gap: 8px;
   max-height: 300px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3148,11 +3181,11 @@ em.voided {
    .editor-form so the form's full-width label/input rules do not reach in. */
 .editor-form .modifier-picker {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   border: 1px solid var(--a-line);
   border-radius: var(--r-xs);
-  padding: 10px 12px 12px;
+  padding: 12px 12px 12px;
 }
 
 .editor-form .modifier-picker legend {
@@ -3163,7 +3196,7 @@ em.voided {
 
 .editor-form .modifier-groups {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3172,7 +3205,7 @@ em.voided {
 .editor-form .modifier-group {
   display: grid;
   gap: 8px;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--a-accent-line);
   border-radius: var(--r-md);
   background: var(--a-accent-wash);
@@ -3188,7 +3221,7 @@ em.voided {
 .editor-form .modifier-names {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
   flex: 1 1 260px;
   min-width: 0;
 }
@@ -3200,7 +3233,7 @@ em.voided {
 .editor-form .modifier-group-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .editor-form .modifier-selection {
@@ -3211,9 +3244,9 @@ em.voided {
 .editor-form .modifier-selection label {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin: 0;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-sm);
   background: var(--a-card);
@@ -3231,15 +3264,15 @@ em.voided {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin: 6px 0 2px;
+  gap: 8px 16px;
+  margin: 8px 0 4px;
 }
 
 .editor-form .modifier-required,
 .editor-form .modifier-max {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   font-size: 13px;
   color: var(--a-ink-2);
@@ -3264,7 +3297,7 @@ em.voided {
 
 .editor-form .modifier-options {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3274,7 +3307,7 @@ em.voided {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .editor-form .modifier-options input {
@@ -3284,7 +3317,7 @@ em.voided {
 .editor-form .modifier-price {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin: 0;
 }
 
@@ -3320,7 +3353,7 @@ em.voided {
 }
 
 .editor-form .modifier-json {
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 13px;
 }
 
@@ -3475,7 +3508,7 @@ em.voided {
 
 .featured-settings {
   display: grid;
-  gap: 18px 32px;
+  gap: 20px 32px;
 }
 
 .featured-settings > div {
@@ -3502,7 +3535,7 @@ em.voided {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   cursor: pointer;
   list-style: none;
 }
@@ -3539,7 +3572,7 @@ em.voided {
 
 .settings-summary {
   grid-column: 1;
-  margin-top: 3px;
+  margin-top: 4px;
   overflow: hidden;
   color: var(--a-muted);
   font-size: 13px;
@@ -3553,8 +3586,8 @@ em.voided {
 
 .settings-body {
   display: grid;
-  gap: 10px;
-  padding: 0 14px 14px;
+  gap: 12px;
+  padding: 0 16px 16px;
 }
 
 /* The dish editor's save, pinned to the foot of the form while it scrolls. */
@@ -3584,13 +3617,13 @@ em.voided {
 .nav-order-slots {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .nav-order-slots label {
   min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   color: var(--a-ink-2);
   font-size: 13px;
   font-weight: 650;
@@ -3600,7 +3633,7 @@ em.voided {
 .nav-order-fixed {
   width: 100%;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-xs);
   background: var(--a-card);
@@ -3624,7 +3657,7 @@ em.voided {
 .nav-order-preview {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3632,7 +3665,7 @@ em.voided {
 }
 
 .nav-order-preview li {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-pill);
   color: var(--a-muted);
@@ -3680,7 +3713,7 @@ em.voided {
 .tab-names li {
   display: grid;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-sunken);
@@ -3690,7 +3723,7 @@ em.voided {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 12px;
 }
 
 .tab-names-head strong {
@@ -3703,20 +3736,20 @@ em.voided {
 
 .tab-names-head .ghost-action {
   margin-left: auto;
-  padding: 6px 12px;
+  padding: 8px 12px;
   font-size: 13px;
 }
 
 .tab-names-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .tab-names-fields label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -3732,7 +3765,7 @@ em.voided {
   width: 100%;
   min-width: 0;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-xs);
   background: var(--a-card);
@@ -3787,7 +3820,7 @@ em.voided {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-sunken);
@@ -3799,7 +3832,7 @@ em.voided {
 
 .vat-rates-head {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -3811,7 +3844,7 @@ em.voided {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .vat-rates-counts em {
@@ -3823,7 +3856,7 @@ em.voided {
 
 .vat-rates-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .vat-rates-actions.wrap {
@@ -3832,7 +3865,7 @@ em.voided {
 
 .vat-rates-actions button {
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-xs);
   background: var(--a-card);
@@ -3866,7 +3899,7 @@ em.voided {
 
 .staff-list {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3877,7 +3910,7 @@ em.voided {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-sm);
   background: var(--a-sunken);
@@ -3905,13 +3938,13 @@ em.voided {
 
 .staff-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .staff-pin-badge {
   display: inline-block;
-  margin-left: 6px;
-  padding: 1px 7px;
+  margin-left: 8px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--a-card);
   border: 1px solid var(--a-line);
@@ -3922,7 +3955,7 @@ em.voided {
 }
 
 .staff-list .ghost-action {
-  padding: 6px 10px;
+  padding: 8px 12px;
   font-size: 13px;
 }
 
@@ -3962,7 +3995,7 @@ em.voided {
 
 .staff-pin-edit {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 .staff-pin-edit input {
@@ -3971,7 +4004,7 @@ em.voided {
   padding: 4px 8px;
 }
 .staff-pin-edit .primary-action {
-  padding: 6px 12px;
+  padding: 8px 12px;
   font-size: 13px;
 }
 
@@ -3994,7 +4027,7 @@ em.voided {
 .staff-add select {
   width: 100%;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--a-line-2);
   border-radius: var(--r-xs);
   background: var(--a-card);
@@ -4029,7 +4062,7 @@ em.voided {
 }
 
 .guest-ordering .settings-switch + .settings-switch {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .hours-list,
@@ -4047,7 +4080,7 @@ em.voided {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-sm);
   background: var(--a-sunken);
@@ -4639,12 +4672,12 @@ button.report-tile-link:hover {
 .report-card {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   border: 1px solid var(--a-line);
   border-radius: var(--r-xs);
   background: var(--a-card);
-  padding: 14px;
+  padding: 16px;
 }
 
 .report-card-wide {
@@ -4791,7 +4824,7 @@ button.report-tile-link:hover {
   border: 1px solid var(--a-line);
   border-radius: var(--r-xs);
   background: var(--a-card);
-  padding: 10px 14px;
+  padding: 12px 16px;
 }
 
 .res-row.res-done {
@@ -4801,7 +4834,7 @@ button.report-tile-link:hover {
 
 .res-when {
   display: grid;
-  gap: 2px;
+  gap: 4px;
 }
 
 .res-when b {
@@ -4822,7 +4855,7 @@ button.report-tile-link:hover {
 
 .res-who {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -4834,7 +4867,7 @@ button.report-tile-link:hover {
 .res-contact {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   font-size: 13px;
 }
 
@@ -4850,7 +4883,7 @@ button.report-tile-link:hover {
 .res-state {
   display: grid;
   justify-items: start;
-  gap: 2px;
+  gap: 4px;
 }
 
 .res-state small {
@@ -4862,7 +4895,7 @@ button.report-tile-link:hover {
   border-radius: var(--r-pill);
   background: var(--a-tint);
   color: var(--a-ink-2);
-  padding: 2px 10px;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 650;
   white-space: nowrap;
@@ -4888,7 +4921,7 @@ button.report-tile-link:hover {
 
 .res-table label {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   color: var(--a-muted);
   font-size: 11px;
 }
@@ -4902,7 +4935,7 @@ button.report-tile-link:hover {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 /* One wrapper for the table and the buttons; on a wide screen the row's own grid places them. */
@@ -5689,7 +5722,7 @@ button.report-tile-link:hover {
 .res-print dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px 14px;
+  gap: 8px 16px;
   margin: 0 0 16px;
   font-size: 14px;
 }
@@ -5734,7 +5767,7 @@ button.report-tile-link:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .res-meals {
@@ -5746,7 +5779,7 @@ button.report-tile-link:hover {
 
 .res-meal {
   min-height: 26px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--a-line-2);
   border-radius: 13px;
   background: transparent;
@@ -5762,7 +5795,7 @@ button.report-tile-link:hover {
 
 .res-table-row label {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   color: var(--a-muted);
   font-size: 11px;
 }
@@ -5781,7 +5814,7 @@ button.report-tile-link:hover {
   display: grid;
   grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .res-dining-row input[type="text"],
@@ -5831,7 +5864,7 @@ button.report-tile-link:hover {
      table and the buttons together on the second (it was five stacked rows). */
   .res-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 6px 10px;
+    gap: 8px 12px;
     align-items: start;
   }
 
@@ -5855,7 +5888,7 @@ button.report-tile-link:hover {
   .res-controls .res-table label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
 
   .res-controls .res-table input,
@@ -5866,12 +5899,12 @@ button.report-tile-link:hover {
   .res-actions {
     flex: 1;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
   }
 
   .res-actions button {
     min-height: 36px;
-    padding: 0 11px;
+    padding: 0 12px;
     font-size: 14px;
   }
 }
@@ -5898,7 +5931,7 @@ button.report-tile-link:hover {
 /* Email codes not set up yet (shared/mail.mjs): a note to act on, not an error. */
 .settings-warning {
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border-left: 3px solid var(--a-warn-solid);
   border-radius: var(--r-xs);
   background: var(--a-danger-wash-soft);
@@ -6041,7 +6074,7 @@ button.report-tile-link:hover {
 
 /* Inside a page (not across the top of the console) a banner is a card. */
 .settings-page > .admin-banner {
-  padding: 10px 12px;
+  padding: 12px 12px;
   border-radius: var(--r-xs);
 }
 
@@ -6227,8 +6260,8 @@ button.report-tile-link:hover {
   justify-self: start;
   width: max-content;
   max-width: 100%;
-  gap: 2px;
-  padding: 3px;
+  gap: 4px;
+  padding: 4px;
   border-radius: var(--r-md);
   background: var(--a-rail);
 }
@@ -6350,7 +6383,7 @@ button.report-tile-link:hover {
 }
 .today-list {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6359,8 +6392,8 @@ button.report-tile-link:hover {
   display: grid;
   grid-template-columns: 2.6em minmax(0, 1fr) auto auto;
   align-items: baseline;
-  gap: 10px;
-  padding: 7px 0;
+  gap: 12px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--a-line);
 }
 .today-list li:last-child {
@@ -6397,9 +6430,9 @@ button.report-tile-link:hover {
   display: grid;
   grid-template-columns: 2.6em minmax(0, 1fr) auto auto;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 9px 4px;
+  padding: 8px 4px;
   border: 0;
   border-radius: var(--r-xs);
   background: none;
@@ -6424,8 +6457,7 @@ button.report-tile-link:hover {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  margin-bottom: 16px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-card);
@@ -6439,7 +6471,7 @@ button.report-tile-link:hover {
 }
 .today-closing > span {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .today-closing small {
@@ -6502,12 +6534,12 @@ button.report-tile-link:hover {
    a live preview of how the notice reads. */
 .announce-settings {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .announce-fields {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .announce-lang-tabs {
@@ -6519,8 +6551,8 @@ button.report-tile-link:hover {
 .announce-lang-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--a-line);
   border-radius: 999px;
   background: var(--a-sunken);
@@ -6600,7 +6632,7 @@ button.report-tile-link:hover {
 .announce-preview {
   display: grid;
   gap: 8px;
-  padding: 18px 20px;
+  padding: 20px 20px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-xl);
   background: var(--a-sunken);
@@ -6637,11 +6669,11 @@ button.report-tile-link:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .today-alert {
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: var(--r-pill);
   border: 1px solid var(--a-line);
   background: var(--a-card);
@@ -6681,7 +6713,7 @@ button.report-tile-link:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 12px 16px;
   font-weight: 600;
   cursor: pointer;
@@ -6705,15 +6737,15 @@ button.report-tile-link:hover {
 .go-live-list {
   display: grid;
   gap: 8px;
-  padding: 0 16px 14px;
+  padding: 0 16px 16px;
 }
 
 .go-live-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-sunken);
@@ -7186,17 +7218,16 @@ button.report-tile-link:hover {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: var(--sp-3);
 }
 
 .home-tile {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  min-height: 108px;
-  padding: 12px 14px;
+  min-height: 104px;
+  padding: 12px 16px;
   border: 0;
   border-radius: var(--r-md);
   background: var(--fill, var(--a-head-2));
@@ -7416,7 +7447,7 @@ button.report-tile-link:hover {
 /* 共用选项: ticking a shared group on a dish, and the settings card that edits them. */
 .editor-form .modifier-shared-pick {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .editor-form .modifier-shared-pick label {
@@ -7496,7 +7527,7 @@ button.report-tile-link:hover {
 .print-target-review {
   display: grid;
   grid-column: 1 / -1;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -7509,7 +7540,7 @@ button.report-tile-link:hover {
   gap: 8px;
   min-width: 0;
   margin: 0;
-  padding: 10px 12px 12px;
+  padding: 12px 12px 12px;
   border: 1px solid var(--a-line);
   border-radius: var(--r-xs);
 }
