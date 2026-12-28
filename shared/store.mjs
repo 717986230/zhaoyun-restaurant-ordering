@@ -51,7 +51,7 @@ import {
 } from "./register.mjs";
 import {
   assertClaim, claimView, CLAIM_TTL_MS, holdsClaim, CLAIM_UPSERT_SQL, CLAIM_WITH_META_SQL, CLAIM_META_UPSERT_SQL, LIVE_CLAIMS_SQL, deviceView, isTakeaway, NEXT_PICKUP_SQL, normalizeDeviceName,
-  normalizeStaffInput, OPEN_STAFF_RECEIPTS_SQL, POS_SESSION_TTL_MS, LIVE_POS_SESSIONS_SQL, OPEN_STAFF_VOIDS_SQL, SET_AVAILABLE_SQL, staffActivityView, settlementTotals, settlementView, staffView, TAKEAWAY_PREFIX
+  normalizeStaffInput, OPEN_STAFF_RECEIPTS_SQL, POS_SESSION_TTL_MS, LIVE_POS_SESSIONS_SQL, OPEN_STAFF_VOIDS_SQL, staffActivityView, settlementTotals, settlementView, staffView, TAKEAWAY_PREFIX
 } from "./pos.mjs";
 import {
   ACCOUNT_BY_ID_SQL, ACCOUNT_BY_LOGIN_SQL, ACCOUNT_COUNT_SQL, ACCOUNT_SESSION_SQL, ACCOUNT_TOKEN_SQL, ACCOUNT_SESSION_TTL_MS, accountView,
@@ -63,8 +63,7 @@ import {
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
-  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
-  normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
+  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin,
   refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
   pointsShares, reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
 } from "./customer.mjs";
@@ -327,8 +326,7 @@ export function createStore(driver, options = {}) {
 
   /**
    * The dishes, each with its daily limit and what is left today. The guests'
-   * catalogue (`publishedOnly`) leaves out what is sold out, by hand or by
-   * count; the staff see it all, a dish counted out with `leftToday` 0.
+   * catalogue (`publishedOnly`) leaves out what is unpublished; the staff see it all, a dish counted out with `leftToday` 0.
    */
   /**
    * The menu, every guest's first request: the dishes, their pictures and
@@ -345,7 +343,7 @@ export function createStore(driver, options = {}) {
     if (!base || base.version !== version || Date.now() - base.at >= MENU_CACHE_TTL_MS) {
       const [rows, media] = await Promise.all([
         publishedOnly
-          ? all("SELECT * FROM products WHERE tenant_id = ? AND published = 1 AND available = 1 ORDER BY sort_order, created_at", tenantId)
+          ? all("SELECT * FROM products WHERE tenant_id = ? AND published = 1 ORDER BY sort_order, created_at", tenantId)
           : all("SELECT * FROM products WHERE tenant_id = ? ORDER BY sort_order, created_at", tenantId),
         mediaFor(null)
       ]);
@@ -1242,56 +1240,6 @@ export function createStore(driver, options = {}) {
     return null;
   }
 
-  /**
-   * The one tenant a guest email belongs to — for a returning guest signing
-   * in without a table or a slug to name the restaurant by. Null when the
-   * email is unknown, or when it belongs to members of more than one tenant
-   * (then only the table or the slug can tell them apart).
-   */
-  async function tenantForCustomerEmail(loginInput) {
-    const raw =
-      loginInput && typeof loginInput === "object"
-        ? loginInput
-        : { email: loginInput };
-    const keys = new Set();
-    const rawEmail = String(raw.email ?? "").trim();
-    const rawPhone = String(raw.phone ?? "").trim();
-    if (rawEmail) {
-      keys.add(rawEmail.toLowerCase());
-      try {
-        keys.add(
-          raw.phone !== undefined
-            ? normalizeCustomerEmail(rawEmail)
-            : normalizeCustomerLogin(rawEmail),
-        );
-      } catch {
-        /* Keep lowercase fallback above */
-      }
-    }
-    if (rawPhone) {
-      keys.add(rawPhone);
-      try {
-        keys.add(normalizeCustomerPhone(rawPhone));
-      } catch {
-        /* Keep raw fallback above */
-      }
-    }
-    const list = [...keys].filter(Boolean);
-    if (!list.length) return null;
-    const placeholders = list.map(() => "?").join(", ");
-    const rows = await all(
-      `SELECT DISTINCT tenant_id FROM (
-        SELECT tenant_id FROM customers WHERE email IN (${placeholders})
-        UNION
-        SELECT tenant_id FROM customer_contacts WHERE phone IN (${placeholders}) OR email IN (${placeholders})
-      )`,
-      ...list,
-      ...list,
-      ...list,
-    );
-    return rows.length === 1 ? rows[0].tenant_id : null;
-  }
-
   // ——— The POS (shared/pos.mjs): devices, waiters, open tables, takeaway, settlement.
 
   async function pairDevice(nameInput) {
@@ -1519,11 +1467,6 @@ export function createStore(driver, options = {}) {
     const at = now();
     await batch([printStatement(receiptPrintPayload(view, await getSettings(), { copy: true }), at)]);
     return true;
-  }
-
-  async function setAvailable(id, available) {
-    if (!(await run(SET_AVAILABLE_SQL, available ? 1 : 0, now(), tenantId, String(id)))) return null;
-    return getProduct(String(id));
   }
 
   /**
@@ -2280,7 +2223,6 @@ export function createStore(driver, options = {}) {
     signOut,
     roleForSession,
     resolveTenant,
-    tenantForCustomerEmail,
     pairDevice,
     deviceForToken,
     listDevices: async () => (await all("SELECT * FROM pos_devices WHERE tenant_id = ? ORDER BY created_at", tenantId)).map(deviceView),
@@ -2310,7 +2252,6 @@ export function createStore(driver, options = {}) {
     urgeItem,
     fireItem,
     reprintReceipt,
-    setAvailable,
     releaseTable: async (table, pos, force = false) => {
       const tableNo = String(table).trim().toUpperCase();
       const released = (await run("DELETE FROM table_claims WHERE tenant_id = ? AND table_no = ? AND (device_id = ? OR ? = 1)", tenantId, tableNo, pos.deviceId, force ? 1 : 0)) > 0;

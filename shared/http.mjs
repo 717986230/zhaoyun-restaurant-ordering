@@ -15,7 +15,7 @@
  */
 import {
   CategoryRenameBody, CategoryVatBody, CheckoutBody, EmailCodeBody, EmailVerifyBody, PasswordResetBody, PasswordResetConfirmBody, MailTestBody, CreateOrderBody, StornoBody, StaffBody, DeviceBody, PosSignInBody, MoveTableBody, SettlementBody, DrawerOpenBody, DrawerMoveBody, DrawerCloseBody, OrderStatusBody, PrinterBody, ProductBody, ServiceRequestBody, ServiceStatusBody,
-  SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody, AvailabilityBody,
+  SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody,
   GuestOrderBody, CustomerRegisterBody, StaffMemberBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
   ReservationBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
@@ -62,7 +62,7 @@ const GUESS_MAX_PER_SOURCE = 10;
 const GUESS_MAX_PER_IDENTITY = 20;
 
 // Business fields worth keeping in the audit log; a request body is never stored whole.
-const AUDIT_FIELDS = ["status", "table", "sku", "price", "vatPercent", "published", "available", "name", "role", "enabled", "rotateToken"];
+const AUDIT_FIELDS = ["status", "table", "sku", "price", "vatPercent", "published", "name", "role", "enabled", "rotateToken"];
 // A booking's: never the guest's name or number, which the audit log would keep past the booking's own retention.
 const RESERVATION_AUDIT_FIELDS = ["status", "table", "date", "time", "party"];
 // At most one owner alert per this long, so a burst of 500s is one email, not
@@ -726,14 +726,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const budgetKey = String(value.email ?? value.phone ?? "").trim();
         const budget = await guessBudget(ctx, "customer", budgetKey, budgetKey ? `${ctx.ip || "unknown"}:${budgetKey.toLowerCase().slice(0, 64)}` : "");
         if (budget.denied) return budget.denied;
-        // This tenant first; a member whose email or phone belongs to exactly one
-        // other tenant signs in there instead, so a pickup guest who opens
-        // the menu without a table token still reaches their account.
-        let session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
-        if (!session && budgetKey) {
-          const emailTenant = await store.tenantForCustomerEmail(loginInput);
-          if (emailTenant && emailTenant !== ctx.tenantId) session = await store.withTenant(emailTenant).customers.signIn(loginInput, value.password);
-        }
+        // Only this restaurant's own members: the restaurant is named by the
+        // table card, the booking link or the menu's address, never guessed from
+        // an email (that would tell a guest, and sign them in to, another restaurant).
+        const session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
         if (!session) {
           throttle.fail();
           await budget.fail();
@@ -859,7 +855,9 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (path[0] === "api" && path[1] === "delivery" && path.length === 4 && method === "POST" && (path[3] === "orders" || path[3] === "events")) {
       const provider = path[2];
       const secret = DELIVERY_PROVIDERS[provider] ? delivery[provider]?.webhookSecret : null;
-      if (!secret) return fail("Not found", 404);
+      // The secrets are this deployment's own, which is the default restaurant's:
+      // another restaurant has none yet, and must not receive orders on them.
+      if (!secret || ctx.tenantId !== DEFAULT_TENANT_ID) return fail("Not found", 404);
       const throttle = authThrottle(ctx, state.webhookFailures, `webhook:${provider}`);
       if (throttle.denied) return throttle.denied;
       if (!(await webhookAuthentic(request.headers, secret))) {
@@ -1224,12 +1222,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const { value, invalid } = await body(request, StockBody);
           if (invalid) return invalid;
           const product = await store.setStock(path[3], value);
-          return product ? json({ product }) : fail("No such dish on the menu", 404);
-        }
-        if (path.length === 5 && path[2] === "products" && path[4] === "availability" && method === "PUT") {
-          const { value, invalid } = await body(request, AvailabilityBody);
-          if (invalid) return invalid;
-          const product = await store.setAvailable(path[3], value.available);
           return product ? json({ product }) : fail("No such dish on the menu", 404);
         }
         // The cash drawer: open with a float, money in and out, counted at the end (shared/drawer.mjs).
@@ -1904,7 +1896,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           today: {
             date,
             receipts: report.totals.receipts,
-            grossCents: report.totals.grossCents,
+            grossCents: report.totals.salesCents,
             averageCents: report.totals.averageCents,
             top: [...report.items].sort((left, right) => right.quantity - left.quantity || right.grossCents - left.grossCents).slice(0, 5)
               .map((item) => ({ name: item.name, names: item.names, quantity: item.quantity, grossCents: item.grossCents })),

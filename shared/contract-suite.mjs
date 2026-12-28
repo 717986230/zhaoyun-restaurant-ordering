@@ -1629,7 +1629,7 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       }
     }],
 
-    ["a dish sent to the kitchen is voided with a reason, a receipt printed again as a copy, and a dish sold out", async () => {
+    ["a dish sent to the kitchen is voided with a reason, a receipt printed again as a copy", async () => {
       const device = (await call("POST", "/api/admin/pos-devices", { admin: true, body: { name: "Tablet V" } })).json.token;
       const zhou = (await call("POST", "/api/admin/staff", { admin: true, body: { name: "Zhou", pin: "4321" } })).json.staff;
       const asZhou = { token: (await call("POST", "/api/pos/sign-in", { deviceToken: device, body: { staffId: zhou.id, pin: "4321" } })).json.token };
@@ -1689,18 +1689,8 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       const v1 = (await call("GET", "/api/admin/tables/overview", { admin: true })).json.tables.find((entry) => entry.table === "V1");
       assert.ok(!v1 || v1.state === "free", "nothing left on V1");
 
-      // 沽清: sold out on the POS, off the guests' menu at once; the POS still sees it, to switch back on.
-      assert.equal((await call("PUT", `/api/pos/products/${food.id}/availability`, { ...asZhou, body: { available: "no" } })).status, 400);
-      assert.equal((await call("PUT", "/api/pos/products/no-such-dish/availability", { ...asZhou, body: { available: false } })).status, 404);
-      const soldOut = await call("PUT", `/api/pos/products/${food.id}/availability`, { ...asZhou, body: { available: false } });
-      assert.equal(soldOut.status, 200);
-      assert.equal(soldOut.json.product.available, false);
-      assert.ok(!(await call("GET", "/api/catalog")).json.products.some((product) => product.id === food.id), "gone from the guests' menu");
-      const posMenu = (await call("GET", "/api/pos/catalog", asZhou)).json.products;
-      assert.equal(posMenu.find((product) => product.id === food.id).available, false, "the POS keeps it, marked");
-      assert.ok(posMenu.every((product) => product.published));
-      assert.equal((await call("POST", "/api/pos/orders", { ...asZhou, body: { clientRequestId: "contract-void-3", table: "V1", note: "", items: [{ id: food.id, qty: 1 }] } })).status, 400, "and it cannot be ordered");
-      assert.equal((await call("PUT", `/api/pos/products/${food.id}/availability`, { ...asZhou, body: { available: true } })).json.product.available, true);
+      // 沽清 is gone: there is no endpoint, and a dish is always on the menu.
+      assert.equal((await call("PUT", `/api/pos/products/${food.id}/availability`, { ...asZhou, body: { available: false } })).status, 404);
       assert.ok((await call("GET", "/api/catalog")).json.products.some((product) => product.id === food.id));
 
       // Leave the room as it was found.
@@ -2348,12 +2338,19 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       assert.equal(day.totals.grossCents, gross, "to the cent");
       assert.equal(day.totals.sales, todays.filter((receipt) => receipt.type === "sale").length);
       assert.equal(day.totals.stornos, todays.filter((receipt) => receipt.type === "storno").length);
-      assert.equal(day.totals.receipts, day.totals.sales - day.totals.stornos);
-      assert.equal(week.days.at(-1).grossCents, gross);
+      // Takings split from consumption: a top-up or a sold voucher is money in, not a meal sold
+      // (the meal paid on that balance later is), so it is not in 营业额, the meal count or the average.
+      const moneyOnly = (line) => line.kind === "topup" || line.kind === "voucher";
+      const consumed = gross - todays.flatMap((receipt) => receipt.lines).filter(moneyOnly).reduce((total, line) => total + line.totalCents, 0);
+      const meals = todays.filter((receipt) => receipt.lines.some((line) => !moneyOnly(line))).reduce((total, receipt) => total + (receipt.type === "storno" ? -1 : 1), 0);
+      assert.equal(day.totals.salesCents, consumed, "营业额 is what was consumed");
+      assert.equal(day.totals.receipts, meals, "a top-up alone is not a receipt of a meal");
+      assert.equal(day.totals.averageCents, meals > 0 ? Math.round(consumed / meals) : 0);
+      assert.equal(week.days.at(-1).grossCents, consumed);
       const sum = (list) => list.reduce((total, entry) => total + entry.grossCents, 0);
-      assert.equal(sum(day.days), gross);
-      assert.equal(sum(day.hours), gross);
-      assert.equal(sum(day.staff), gross);
+      assert.equal(sum(day.days), consumed);
+      assert.equal(sum(day.hours), consumed);
+      assert.equal(sum(day.staff), consumed);
       const itemGross = todays.flatMap((receipt) => receipt.lines).filter((line) => line.kind === "item").reduce((total, line) => total + line.totalCents, 0);
       assert.equal(sum(day.items), itemGross, "the dishes add up to what they were sold for");
       assert.ok(day.items.every((item, index) => index === 0 || day.items[index - 1].grossCents >= item.grossCents), "best-selling first");

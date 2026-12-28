@@ -77,7 +77,7 @@ export function fullReportRows(
   const rows: Array<Array<string | number>> = [];
   rows.push([t("reportsTitle"), `${report.from} — ${report.to}`]);
   rows.push([]);
-  rows.push([t("reportGross"), euros(totals.grossCents)]);
+  rows.push([t("reportGross"), euros(totals.salesCents)]);
   rows.push([t("reportReceipts"), totals.receipts]);
   rows.push([t("reportAverage"), euros(totals.averageCents)]);
   rows.push([t("reportStornos"), totals.stornos]);
@@ -285,7 +285,7 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
 
     {report && totals && <>
       <div className="report-tiles">
-        <div className="report-tile"><small>{t("reportGross")}</small><b data-report="gross">{money(totals.grossCents)}</b><Delta pct={changePct(totals.grossCents, previous?.grossCents)} label={t("reportVsPrev")} /></div>
+        <div className="report-tile"><small>{t("reportGross")}</small><b data-report="gross">{money(totals.salesCents)}</b><Delta pct={changePct(totals.salesCents, previous?.salesCents)} label={t("reportVsPrev")} /></div>
         <div className="report-tile"><small>{t("reportReceipts")}</small><b data-report="receipts">{totals.receipts}</b><Delta pct={changePct(totals.receipts, previous?.receipts)} label={t("reportVsPrev")} /></div>
         <div className="report-tile"><small>{t("reportAverage")}</small><b>{money(totals.averageCents)}</b></div>
         <div className="report-tile"><small>{t("reportStornos")}</small><b>{totals.stornos}</b></div>
@@ -346,7 +346,7 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
             <thead><tr><th>#</th><th>{t("reportDish")}</th><th>{t("reportQuantity")}</th><th>{t("reportGross")}</th><th>{t("reportShare")}</th></tr></thead>
             <tbody>{report.items.map((item, index) => <tr key={`${item.name}-${index}`}>
               <td>{index + 1}</td><td>{itemName(item)}</td><td>{item.quantity}</td><td>{money(item.grossCents)}</td>
-              <td>{totals.grossCents ? `${Math.round(item.grossCents / totals.grossCents * 1000) / 10}%` : "—"}</td>
+              <td>{totals.salesCents ? `${Math.round(item.grossCents / totals.salesCents * 1000) / 10}%` : "—"}</td>
             </tr>)}</tbody>
           </table>
         </section>

@@ -604,7 +604,7 @@ test("the manager cancels a receipt with a reason, closes the day, and exports a
 
 test("a sent dish is voided with a reason, a dish sold out and back, and a receipt printed again", async ({ page, request }, testInfo) => {
   test.skip(testInfo.project.name !== PROJECT, "one server, one project");
-  const [dish, other] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
+  const [dish] = (await (await request.get(`${API}/api/catalog`)).json()).products.filter((product) => product.kind === "food" && !product.bundleItems?.length);
   await pairAndSignIn(page, "Tablet void", "Li", "1234");
   await page.getByLabel("打开桌号").fill("12");
   await page.getByRole("button", { name: "打开", exact: true }).click();
@@ -626,15 +626,8 @@ test("a sent dish is voided with a reason, a dish sold out and back, and a recei
   const jobs = (await (await admin(request, "get", "/api/admin/print-jobs?status=queued&limit=200")).json()).jobs;
   expect(jobs.some((job) => job.payload.kind === "void" && job.payload.table === "12" && job.payload.reason === "客人取消")).toBe(true);
 
-  // 沽清: the other dish off, the guests' menu without it, then back on.
-  await page.getByRole("button", { name: "沽清 / 恢复" }).click();
-  await page.locator(`.pos-dishes button[data-sku="${other.sku}"]`).click();
-  await expect(page.locator(".pos-toast")).toContainText(`${other.names.zh} 已沽清`);
-  await expect(page.locator(`.pos-dishes button[data-sku="${other.sku}"]`)).toHaveClass(/soldout/);
-  expect((await (await request.get(`${API}/api/catalog`)).json()).products.some((product) => product.id === other.id)).toBe(false);
-  await page.locator(`.pos-dishes button[data-sku="${other.sku}"]`).click();
-  await expect(page.locator(`.pos-dishes button[data-sku="${other.sku}"]`)).not.toHaveClass(/soldout/);
-  await page.getByRole("button", { name: /完成/ }).click();
+  // 沽清 is gone: no sold-out switch on the POS.
+  await expect(page.getByRole("button", { name: "沽清 / 恢复" })).toHaveCount(0);
 
   // Paid, and the receipt printed again for the guest as a copy.
   await page.getByRole("button", { name: "结账" }).click();

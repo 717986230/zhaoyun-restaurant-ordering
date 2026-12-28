@@ -207,3 +207,38 @@ test("the export walks exactly the tables that carry a tenant", async (context) 
   raw.close();
   assert.deepEqual(Object.keys(exported.tables).sort(), withTenant, "a table added without tenant_id would show up here");
 });
+
+test("a guest is only ever a guest of the restaurant they name, and delivery webhooks are the default restaurant's alone", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-tenant-guest-"));
+  const databasePath = path.join(directory, "restaurant.sqlite");
+  const database = createDatabase(databasePath);
+  const tenant = await database.createTenant({ slug: "second", name: "Second" });
+  await database.withTenant(tenant.id).provisionTenant(tenant.id);
+  await database.withTenant(tenant.id).saveSettings({ customerAccounts: true });
+  await database.saveSettings({ customerAccounts: true });
+  database.close();
+  const secret = "tenant-webhook-secret-0123456789";
+  const app = await buildServer({
+    databasePath, uploadDir: path.join(directory, "media"),
+    adminToken: "tenant-http-admin-token-tenant-http-admin-token",
+    delivery: { lieferando: { webhookSecret: secret, apiKey: "k", apiBase: "https://jet.example/" } },
+    mail: { provider: "outbox" }, logger: false,
+  });
+  context.after(async () => {
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  // A guest who signs up at the second restaurant is its member only.
+  const registered = await app.inject({ method: "POST", url: "/api/customer/register", headers: { "x-restaurant": "second" }, payload: { email: "gast@example.com", name: "Gast", password: "gast-passwort-7q" } });
+  assert.equal(registered.statusCode, 201, registered.body);
+  const there = await app.inject({ method: "POST", url: "/api/customer/sign-in", headers: { "x-restaurant": "second" }, payload: { email: "gast@example.com", password: "gast-passwort-7q" } });
+  assert.equal(there.statusCode, 200, "signs in at the restaurant they named");
+  const elsewhere = await app.inject({ method: "POST", url: "/api/customer/sign-in", payload: { email: "gast@example.com", password: "gast-passwort-7q" } });
+  assert.equal(elsewhere.statusCode, 401, "the default restaurant does not sign them in, nor says they exist elsewhere");
+
+  // The platform secrets belong to the default restaurant: another one's address does not take orders on them.
+  const order = { externalId: "x-1", type: "delivery", items: [] };
+  const other = await app.inject({ method: "POST", url: "/api/delivery/lieferando/orders?restaurant=second", headers: { authorization: `Bearer ${secret}` }, payload: order });
+  assert.equal(other.statusCode, 404, other.body);
+});

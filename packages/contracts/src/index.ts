@@ -424,7 +424,8 @@ export interface ApiSalesReport {
   from: string;
   to: string;
   timeZone: string;
-  totals: ApiClosingTotals & { receipts: number; averageCents: number };
+  /** salesCents: what was consumed (grossCents less top-ups and vouchers sold); receipts and averageCents count meals only. */
+  totals: ApiClosingTotals & { receipts: number; averageCents: number; salesCents: number };
   days: Array<{ date: string; receipts: number; grossCents: number }>;
   hours: Array<{ hour: number; receipts: number; grossCents: number }>;
   items: Array<{ name: string; names: { zh: string; de: string; en: string } | null; quantity: number; grossCents: number }>;
