@@ -6479,7 +6479,7 @@ button.report-tile-link:hover {
   border: 1px solid var(--a-line);
   border-radius: var(--r-md);
   background: var(--a-card);
-  box-shadow: var(--a-shadow, 0 8px 24px rgba(0, 0, 0, 0.14));
+  box-shadow: 0 8px 24px var(--a-shadow-1);
 }
 .head-menu-list button {
   justify-content: flex-start;
