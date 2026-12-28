@@ -59,7 +59,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.addInitScript((base) => localStorage.setItem("zy_api_base", base), API);
 });
 
-test("a Lieferando order reaches the POS; the waiter accepts it for 30 minutes, then ready, then picked up", async ({ page, request }) => {
+test("a Lieferando order is not on the POS; the console's delivery page badges it and takes it through accept, ready and picked up", async ({ page, request }) => {
   await page.goto("/pos.html");
   await page.getByLabel("账户名").fill(LOGIN);
   await page.getByLabel("账户密码").fill(PASSWORD);
@@ -81,21 +81,28 @@ test("a Lieferando order reaches the POS; the waiter accepts it for 30 minutes, 
   });
   expect(sent.status()).toBe(201);
 
-  const card = page.locator('.pos-delivery [data-delivery="E2E101"]');
-  await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card).toHaveAttribute("data-status", "new");
-  await expect(card).toContainText("Lieferando");
-  await expect(card).toContainText("2 × Ramen");
-  await expect(card).toContainText("Extra Ei");
-  await expect(card).toContainText("Bitte klingeln");
+  // The floor never shows it, however long it waits (its next refresh is a few seconds off).
+  await page.waitForTimeout(6_000);
+  await expect(page.locator(".pos-floor")).toBeVisible();
+  await expect(page.locator(".pos-delivery")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("E2E101");
 
-  await card.getByRole("button", { name: "30 分", exact: true }).click();
-  await card.getByRole("button", { name: "接单 · 30 分钟" }).click();
-  await expect(card).toHaveAttribute("data-status", "accepted");
-  await card.getByRole("button", { name: "出餐" }).click();
-  await expect(card).toHaveAttribute("data-status", "ready");
-  await card.getByRole("button", { name: "已取走" }).click();
-  await expect(card).toHaveCount(0);
+  // The console's 外卖 entry carries the count, and the page handles the order.
+  const admin = await page.context().newPage();
+  await admin.addInitScript((token) => sessionStorage.setItem("zy_admin_token", token), ADMIN);
+  await admin.goto("/admin.html");
+  await expect(admin.locator(".tab-badge")).toHaveText("1", { timeout: 15_000 });
+  await admin.getByRole("navigation", { name: /管理模块/ }).getByRole("button", { name: /^外卖/ }).click();
+  const row = admin.locator('#dlOrders tr[data-delivery="E2E101"]');
+  await row.getByRole("button", { name: "详情" }).click();
+  const dialog = admin.getByRole("dialog", { name: "详情" });
+  await expect(dialog).toContainText("Extra Ei");
+  await dialog.getByRole("button", { name: /^接单/ }).click();
+  await dialog.getByRole("button", { name: "出餐" }).click();
+  await dialog.getByRole("button", { name: "已取走" }).click();
+  await dialog.getByRole("button", { name: "关闭" }).click();
+  await expect(row).toContainText("已完成");
+  await expect(admin.locator(".tab-badge")).toHaveCount(0, { timeout: 20_000 });
 });
 
 test("the console's delivery tab finds the order, shows the connection and sends a test order", async ({ page }) => {

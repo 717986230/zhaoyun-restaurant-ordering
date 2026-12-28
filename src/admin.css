@@ -7590,3 +7590,18 @@ button.report-tile-link:hover {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* A count on a menu entry: platform orders waiting to be accepted. */
+.tab-badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--a-on-accent);
+  color: var(--a-danger);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
