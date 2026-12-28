@@ -60,7 +60,7 @@ describe("reservation steps", () => {
 
 describe("choosing a table for a booking", () => {
   const tables = [{ table: "A1", seats: 6 }, { table: "B1", seats: 4 }, { table: "C6", seats: 2 }];
-  function setupTables(rows: Array<ReturnType<typeof booking> & { table?: string | null }>) {
+  function setupTables(rows: Array<Record<string, unknown>>) {
     const updateReservation = vi.fn().mockResolvedValue({ reservation: {} });
     const api = { reservations: vi.fn().mockResolvedValue({ reservations: rows, durationMinutes: 120 }), updateReservation, reservationSlots: vi.fn() } as unknown as AdminApi;
     render(<><ConfirmHost /><ReservationsPanel api={api} role="staff" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true, tables, durationMinutes: 120 } } as never} notify={vi.fn()} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);

@@ -1477,6 +1477,8 @@ test("a record card opens with its own background and padding, not as loose text
   const look = await card.evaluate((el) => { const css = getComputedStyle(el); return { background: css.backgroundColor, padding: parseFloat(css.paddingLeft) }; });
   expect(look.background).not.toMatch(/rgba\(.*, 0\)|transparent/);
   expect(look.padding).toBeGreaterThanOrEqual(12);
+  // More than one of a dish: the each-price is named, so the line's sum is not read as the price.
+  await expect(card).toContainText("2× Ramen (€14.50)");
 });
 
 test("a booking on today opens the bookings page at that booking, in one tap", async ({ page }) => {
