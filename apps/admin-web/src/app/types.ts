@@ -40,6 +40,8 @@ export interface AdminState {
   failedJobs: ApiPrintJob[];
   /** The delivery platforms' orders the kitchen is cooking or that wait for their rider. */
   deliveryOrders: ApiDeliveryOrder[];
+  /** Platform orders no one has accepted yet: the 外卖 menu badge. */
+  deliveryNew: number;
   bill: ApiBill | null;
   tables: RestaurantTable[];
   tableOverview: TableOverview[];
