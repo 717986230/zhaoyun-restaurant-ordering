@@ -19,6 +19,9 @@ interface Props {
   onSaveSettings: (change: Partial<ApiSettings>, done: CopyKey) => Promise<void>;
   /** Changes on the floor, live: the list reloads when it moves. */
   liveTick: number;
+  /** A booking the 今日 page pointed at: scroll to it and mark it, once. */
+  focusReference?: string | null;
+  onFocusDone?: () => void;
 }
 
 const DAY_MS = 86_400_000;
@@ -53,7 +56,7 @@ function nextSteps(status: ReservationStatus): Array<[ReservationStatus, CopyKey
  * no-show, give a table — a booking taken by phone, and for the manager the
  * rules the booking page (/book.html) works to.
  */
-export function ReservationsPanel({ api, role, settings, notify, failed, onSaveSettings, liveTick }: Props) {
+export function ReservationsPanel({ api, role, settings, notify, failed, onSaveSettings, liveTick, focusReference = null, onFocusDone }: Props) {
   const { t, language } = useI18n();
   const timeZone = settings?.timeZone ?? "Europe/Vienna";
   const [day, setDay] = useState(() => todayIn(timeZone));
@@ -74,6 +77,19 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     const timer = window.setInterval(() => void load(), 60_000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  // Coming from 今日: bring that booking into view and mark it for a moment.
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusReference || !list) return;
+    const row = document.querySelector(`.res-row[data-reference="${CSS.escape(focusReference)}"]`);
+    if (row) {
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      setFlash(focusReference);
+      window.setTimeout(() => setFlash((current) => (current === focusReference ? null : current)), 2500);
+    }
+    onFocusDone?.();
+  }, [focusReference, list, onFocusDone]);
 
   async function change(reservation: ApiReservation, command: ReservationUpdateCommand, done: CopyKey = "resSaved") {
     setBusy(true);
@@ -101,6 +117,8 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
       if (!await askConfirm({ message: t("resFinishConfirm", { who }), details: [t("resFinishNote")] })) return;
     } else if (status === "cancelled") {
       if (!await askConfirm({ message: t("resCancelConfirm", { who }), danger: true })) return;
+    } else if (status === "seated" && !reservation.table) {
+      if (!await askConfirm({ message: t("resSeatNoTable", { who }), details: [t("resSeatNoTableNote")], confirmLabel: t("resSeatAnyway") })) return;
     } else if (status === "confirmed" && reservation.status !== "pending") {
       if (!await askConfirm({ message: t("resReopenConfirm", { who }) })) return;
     }
@@ -178,7 +196,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     </div>
 
     {!reservations.length ? <div className="admin-empty">{t("resEmpty")}</div> : <div className="res-list">
-      {reservations.map((reservation) => <article key={reservation.id} className={`res-row ${ACTIVE.includes(reservation.status) ? "" : "res-done"}`} data-status={reservation.status} data-reference={reservation.reference}>
+      {reservations.map((reservation) => <article key={reservation.id} className={`res-row ${ACTIVE.includes(reservation.status) ? "" : "res-done"} ${flash === reservation.reference ? "res-flash" : ""}`} data-status={reservation.status} data-reference={reservation.reference}>
         <div className="res-when"><b>{reservation.time}</b><small>{reservation.reference}</small></div>
         <div className="res-who">
           <strong>{reservation.name || "—"} <span className="res-party">· {reservation.party} 👤</span>{reservation.customerId && <span className="res-member-badge">★ {t("resMember")}</span>}</strong>
@@ -195,16 +213,12 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
           <span className={`res-pill res-pill-${reservation.status}`}>{t(statusKey(reservation.status))}</span>
           <small>{t(reservation.source === "online" ? "resOnline" : "resByStaff")}</small>
         </div>
-        <form className="res-table" onSubmit={(event) => {
-          event.preventDefault();
-          const table = String(new FormData(event.currentTarget).get("table") ?? "").trim();
-          if (table !== (reservation.table ?? "")) void change(reservation, { table });
-        }}>
-          <label><span>{t("resTable")}</span><input name="table" maxLength={8} defaultValue={reservation.table ?? ""} key={`${reservation.id}-${reservation.table ?? ""}`} onBlur={(event) => event.currentTarget.form?.requestSubmit()} /></label>
-        </form>
-        <div className="res-actions">
-          {nextSteps(reservation.status).map(([status, label, className]) => <button key={status} type="button" className={className} data-action={status} disabled={busy} onClick={() => void step(reservation, status)}>{t(label)}</button>)}
-          {role === "manager" && <button type="button" className="ghost-action danger" disabled={busy} onClick={() => void erase(reservation)}>{t("resDelete")}</button>}
+        <div className="res-controls">
+          <TablePicker reservation={reservation} day={reservations} seats={rules?.tables ?? []} duration={list?.durationMinutes ?? rules?.durationMinutes ?? 120} busy={busy} onPick={(table) => void change(reservation, { table })} />
+          <div className="res-actions">
+            {nextSteps(reservation.status).map(([status, label, className]) => <button key={status} type="button" className={className} data-action={status} disabled={busy} onClick={() => void step(reservation, status)}>{t(label)}</button>)}
+            {role === "manager" && <button type="button" className="ghost-action danger" disabled={busy} onClick={() => void erase(reservation)}>{t("resDelete")}</button>}
+          </div>
         </div>
       </article>)}
     </div>}
@@ -247,6 +261,66 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
         }
       }} />}
   </div></section>;
+}
+
+const MANUAL = "__manual__";
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/**
+ * The table of one booking. With the room's tables known (the manager's
+ * settings) it is a list of the tables that are free for the booking's time
+ * and big enough for the party — the floor never has to count seats or look
+ * for a clash. Tables that are too small or already booked stay listed under
+ * them (a regular may be moved to a bigger table); a spare table that is not
+ * on the list is typed in. Without the list (floor staff) it is a plain box.
+ */
+function TablePicker({ reservation, day, seats, duration, busy, onPick }: {
+  reservation: ApiReservation;
+  day: ApiReservation[];
+  seats: Array<{ table: string; seats: number }>;
+  duration: number;
+  busy: boolean;
+  onPick: (table: string) => void;
+}) {
+  const { t } = useI18n();
+  const [typing, setTyping] = useState(false);
+  const current = reservation.table ?? "";
+  const box = <form className="res-table" onSubmit={(event) => {
+    event.preventDefault();
+    const table = String(new FormData(event.currentTarget).get("table") ?? "").trim();
+    if (table !== current) onPick(table);
+  }}>
+    <label><span>{t("resTable")}</span><input name="table" maxLength={8} autoFocus={typing} defaultValue={current} key={`${reservation.id}-${current}`} onBlur={(event) => event.currentTarget.form?.requestSubmit()} /></label>
+  </form>;
+  if (!seats.length || typing) return box;
+
+  const start = minutesOf(reservation.time);
+  const takenAt = new Map<string, string>();
+  for (const other of day) {
+    if (other.id === reservation.id || !other.table || !ACTIVE.includes(other.status)) continue;
+    if (Math.abs(minutesOf(other.time) - start) < duration) takenAt.set(other.table, other.time);
+  }
+  const fits = seats.filter((entry) => entry.seats >= reservation.party && !takenAt.has(entry.table));
+  const others = seats.filter((entry) => !fits.includes(entry));
+  const known = new Set(seats.map((entry) => entry.table));
+  return <div className="res-table"><label><span>{t("resTable")}</span>
+    <select value={current} disabled={busy} aria-label={t("resTable")} onChange={(event) => {
+      if (event.target.value === MANUAL) setTyping(true);
+      else onPick(event.target.value);
+    }}>
+      <option value="">{t("resTableUnset")}</option>
+      {current && !known.has(current) && <option value={current}>{current}</option>}
+      {fits.length > 0 && <optgroup label={t("resTableFits")}>
+        {fits.map((entry) => <option key={entry.table} value={entry.table}>{entry.table} · {t("resSeatsShort", { n: entry.seats })}</option>)}
+      </optgroup>}
+      {others.length > 0 && <optgroup label={t("resTableOther")}>
+        {others.map((entry) => <option key={entry.table} value={entry.table} disabled={takenAt.has(entry.table) && entry.table !== current}>
+          {entry.table} · {t("resSeatsShort", { n: entry.seats })} · {takenAt.has(entry.table) ? t("resTableTaken", { time: takenAt.get(entry.table)! }) : t("resTableSmall")}
+        </option>)}
+      </optgroup>}
+      <option value={MANUAL}>{t("resTableManual")}</option>
+    </select>
+  </label></div>;
 }
 
 /**

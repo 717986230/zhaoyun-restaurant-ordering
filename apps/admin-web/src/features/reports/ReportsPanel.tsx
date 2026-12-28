@@ -352,7 +352,7 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
         </section>
       </div>}
 
-      {closingTotals && <section className="report-card report-closing-card" aria-labelledby="closingTitle">
+      {closingTotals && <section className="report-card report-closing-card" id="reportClosing" aria-labelledby="closingTitle">
         <div className="report-card-head">
           <h2><span id="closingTitle">{t("closingTitle")}</span></h2>
           <div className="list-head-actions">
