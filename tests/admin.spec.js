@@ -1466,6 +1466,19 @@ test("the console opens on today: takings, the best sellers, tables still eating
   await expect(panel.locator("#todayBookings li")).toContainText(["18:30王先生 · 4 位 · 07 号桌已确认"]);
 });
 
+test("a record card opens with its own background and padding, not as loose text on the page", async ({ page }) => {
+  const order = { id: "d1", provider: "lieferando", providerName: "Lieferando", externalId: "x", reference: "6GEUT6", status: "accepted", type: "pickup", placedAt: null, dueAt: null, customerName: "Test", customerPhone: "", address: "", notes: "", items: [{ sku: "R2", name: "Ramen", quantity: 2, unitCents: 1450, options: [], note: "" }], totalCents: 2900, deliveryFeeCents: 0, paidOnline: true, test: true, prepMinutes: 20, rejectReason: null, sync: { status: "none", error: null, at: null }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  await page.route("**/api/admin/delivery/orders?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ from: "", to: "", totals: [], orders: [order] }) }));
+  await openTab(page, "外卖");
+  await page.getByRole("button", { name: "详情" }).click();
+  // Every popup's card must be opaque and padded: the dialog's own children are what the guest reads.
+  const card = page.locator(".res-dialog > *").first();
+  await expect(card).toBeVisible();
+  const look = await card.evaluate((el) => { const css = getComputedStyle(el); return { background: css.backgroundColor, padding: parseFloat(css.paddingLeft) }; });
+  expect(look.background).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  expect(look.padding).toBeGreaterThanOrEqual(12);
+});
+
 test("a booking on today opens the bookings page at that booking, in one tap", async ({ page }) => {
   const day = new Date().toISOString().slice(0, 10);
   const row = { id: "r1", reference: "AB12", date: day, time: "18:30", party: 4, name: "王先生", phone: "", email: "", notes: "", diningType: null, status: "confirmed", table: null, source: "online", language: null, customerId: null, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
