@@ -1943,6 +1943,21 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         }
       }
 
+      // 账务导出 for the tax adviser: GET /api/admin/reports/accounting?from=&to=&kind=receipts|days&lang=de
+      // Manager only, this restaurant's receipts only; every export is audited and never cached.
+      if (path.length === 4 && path[2] === "reports" && path[3] === "accounting" && method === "GET") {
+        const { denied, role, pos } = await gate("manager");
+        if (denied) return denied;
+        try {
+          const { csv, count, fileName } = await store.accountingExport(url.searchParams.get("from"), url.searchParams.get("to"), url.searchParams.get("kind") || "receipts", exportLanguage(url.searchParams.get("lang")));
+          ctx.audited = true;
+          await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "accounting", kind: url.searchParams.get("kind") || "receipts", from: url.searchParams.get("from"), to: url.searchParams.get("to"), rows: count, ...auditActor(pos?.staff ?? ctx.staff) } });
+          return new Response(csv, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${fileName}"`, "cache-control": "no-store", "x-receipt-count": String(count) } });
+        } catch (error) {
+          return coded(error);
+        }
+      }
+
       // 会员数据看板 (read-only): GET /api/admin/reports/members?from=YYYY-MM-DD&to=YYYY-MM-DD
       if (path.length === 4 && path[2] === "reports" && path[3] === "members" && method === "GET") {
         try {
