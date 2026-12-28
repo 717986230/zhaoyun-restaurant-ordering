@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { liveMessage, liveRole, reaches } from "../shared/live.mjs";
+import { DEFAULT_TENANT_ID } from "../shared/tenant.mjs";
 
 /**
  * The live channel on Cloudflare: one Durable Object ("hub") holds every open
@@ -36,20 +37,24 @@ export class LiveHub extends DurableObject {
   }
 }
 
-/** The one hub every Worker instance talks to. */
-function hub(env) {
-  return env.LIVE?.get(env.LIVE.idFromName("hub"));
+/** One hub per restaurant, so an event only ever reaches its own sockets. The default restaurant keeps the name it always had. */
+function hub(env, tenantId) {
+  const name = !tenantId || tenantId === DEFAULT_TENANT_ID ? "hub" : `tenant:${tenantId}`;
+  return env.LIVE?.get(env.LIVE.idFromName(name));
 }
 
-/** Hands a /ws request to the hub. */
-export function openLive(request, env) {
-  const stub = hub(env);
-  return stub ? stub.fetch(request) : new Response("Live updates are not configured", { status: 404 });
+/** Hands a /ws request to its restaurant's hub; `live` says which restaurant it is and whether it may hear the floor (store.resolveLiveSocket). */
+export function openLive(request, env, live) {
+  const stub = hub(env, live.tenantId);
+  if (!stub) return new Response("Live updates are not configured", { status: 404 });
+  const url = new URL(request.url);
+  url.searchParams.set("role", live.staff ? "staff" : "guest");
+  return stub.fetch(new Request(url, request));
 }
 
-/** Tells every socket that should know. Never fails the write it follows. */
-export async function publishLive(env, event) {
+/** Tells every socket of that restaurant that should know. Never fails the write it follows. */
+export async function publishLive(env, event, tenantId) {
   try {
-    await hub(env)?.fetch("https://live/publish", { method: "POST", body: JSON.stringify(event) });
+    await hub(env, tenantId)?.fetch("https://live/publish", { method: "POST", body: JSON.stringify(event) });
   } catch { /* The next poll catches up. */ }
 }

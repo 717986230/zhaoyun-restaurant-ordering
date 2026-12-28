@@ -67,7 +67,7 @@ function buildApi(env, ctx) {
       if (file.size > MAX_STORED_IMAGE_BYTES) return { error: "Picture exceeds 1.5 MB — make it smaller first", status: 413 };
       return { product: await store.storeMedia(productId, { contentType: file.type, extension, bytes: new Uint8Array(await file.arrayBuffer()) }) };
     },
-    publish: (event) => ctx?.waitUntil(publishLive(env, event)),
+    publish: (event, tenantId) => ctx?.waitUntil(publishLive(env, event, tenantId)),
     // VERSION is the commit, set by the deploy (wrangler deploy --var VERSION:<sha>).
     version: env.VERSION || null,
     // The delivery platforms' secrets (wrangler secret put LIEFERANDO_WEBHOOK_SECRET, …; docs/DELIVERY.md).
@@ -92,7 +92,12 @@ export default {
       return new Response(null, { status: 204, headers: { ...cors, ...SECURITY_HEADERS } });
     }
     const url = new URL(request.url);
-    if (url.pathname === "/ws") return openLive(request, env);
+    if (url.pathname === "/ws") {
+      const { store } = buildApi(env, ctx);
+      const live = await store.resolveLiveSocket({ slug: url.searchParams.get("restaurant"), ticket: url.searchParams.get("ticket"), role: url.searchParams.get("role") }).catch(() => null);
+      if (!live) return new Response("No such restaurant", { status: 404 });
+      return openLive(request, env, live);
+    }
 
     const { api } = buildApi(env, ctx);
 

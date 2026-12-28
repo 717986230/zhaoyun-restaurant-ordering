@@ -119,7 +119,7 @@ const CATALOG_BODY_TTL_MS = 10_000;
  *    far as the host trusts them (the Worker drops a short ADMIN_TOKEN);
  *  - `state`: createApiState(), kept by the host across requests;
  *  - `uploads(productId, file)` → { product } or { error, status }: where a picture goes;
- *  - `publish(event)`: tells the live channel (shared/live.mjs);
+ *  - `publish(event, tenantId)`: tells that restaurant's live channel (shared/live.mjs);
  *  - `realtimeClients()`: how many are listening, for /api/health.
  *
  * `handle(request, { ip })` answers with a Response, or null for anything that
@@ -1022,7 +1022,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { value, invalid } = await body(request, PrintBridgeReportBody);
         if (invalid) return invalid;
         const reported = await store.recordBridgeReport(value);
-        if (value.discovered) defer(publish({ type: "print.discovered" }));
+        if (value.discovered) defer(publish({ type: "print.discovered" }, ctx.tenantId));
         const pendingScan = state.printerScanAt?.get(ctx.tenantId);
         let scanNow = false;
         if (pendingScan && Date.now() - pendingScan.at < 60_000 && !pendingScan.seen.has(value.bridgeId)) {
@@ -1394,6 +1394,11 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 3 && path[2] === "session" && method === "GET") {
         const { denied, role, account } = await gate("kitchen");
         return denied || json(account ? { role, account } : { role });
+      }
+      // A staff device's way into its restaurant's live channel (shared/live.mjs).
+      if (path.length === 3 && path[2] === "live-ticket" && method === "GET") {
+        const { denied } = await gate("kitchen");
+        return denied || json(await store.liveTicket());
       }
       // The platform owner's tenant powers (phase 3's dashboard calls these):
       // list the restaurants, open a new one with the seed catalogue, and
@@ -2473,7 +2478,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (!response || !writing || QUIET.has(response)) return response;
     const event = liveEvent(request.method, url.pathname, response.status, sent?.table);
     if (event) {
-      try { await publish(event); } catch { /* The next poll catches up. */ }
+      try { await publish(event, ctx.tenantId); } catch { /* The next poll catches up. */ }
     }
     if (ctx.role && !ctx.audited) {
       const detail = {};

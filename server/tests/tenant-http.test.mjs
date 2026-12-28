@@ -278,3 +278,37 @@ test("the owner turns a restaurant off and on, sees only its numbers, and export
   assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: ownerHeaders, payload: { status: "active" } })).statusCode, 200);
   assert.equal((await app.inject({ method: "GET", url: "/api/orders", headers: adminHeaders })).statusCode, 200, "turned back on, its admin is back in");
 });
+
+test("a live socket hears only its own restaurant, and staff prove it with a ticket", async (context) => {
+  const { app } = await openServer(context);
+  await app.ready();
+  const owner = (await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } })).json();
+  const ownerHeaders = { "x-admin-token": owner.token };
+  const ticket = async (headers) => (await app.inject({ method: "GET", url: "/api/admin/live-ticket", headers })).json();
+  const first = await ticket(ownerHeaders);
+  assert.equal(first.restaurant, "default");
+  await app.inject({ method: "POST", url: "/api/admin/tenants", headers: ownerHeaders, payload: { slug: "other", name: "Other" } });
+
+  const open = async (query) => {
+    const messages = [];
+    const socket = await app.injectWS(`/ws?${query}`).catch(() => null);
+    if (socket) socket.on("message", (data) => messages.push(JSON.parse(String(data))));
+    return { socket, messages };
+  };
+  const mine = await open(`role=staff&restaurant=${first.restaurant}&ticket=${first.ticket}`);
+  const forged = await open(`role=staff&restaurant=other&ticket=${first.ticket}`);
+  const legacy = await open("role=staff");
+  const unknown = await open("role=staff&restaurant=nowhere");
+  assert.ok(mine.socket, "a ticket opens its own restaurant's socket");
+  const closed = await new Promise((resolve) => { unknown.socket.on("close", (code) => resolve(code)); setTimeout(() => resolve(null), 500); });
+  assert.equal(closed, 1008, "an unknown restaurant has no live channel");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // An order in the default restaurant: the ticketed staff socket hears it; the forged one (other restaurant, default's ticket) and the legacy one (a second restaurant now exists) do not.
+  const written = await app.inject({ method: "POST", url: "/api/admin/tables/numbered", headers: ownerHeaders, payload: { count: 2 } });
+  assert.equal(written.statusCode < 300, true, written.body);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const floor = (list) => list.messages.filter((message) => message.type === "floor.changed");
+  assert.equal(floor(mine).length >= 1, true, "the default restaurant's staff hear its floor");
+  assert.equal(floor(forged).length, 0, "another restaurant's socket does not");
+  assert.equal(floor(legacy).length, 0, "a ticketless staff socket is demoted once there are two restaurants");
+});

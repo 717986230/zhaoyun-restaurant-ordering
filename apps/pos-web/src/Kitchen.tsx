@@ -268,7 +268,12 @@ export function Kitchen() {
   useEffect(() => {
     if (!authed) return undefined;
     void load().catch(() => setError("liveOff"));
-    const stop = openLive(baseUrl(), { role: "staff" }, (event: RealtimeEnvelope) => {
+    const stop = openLive(baseUrl(), async () => {
+      const response = await fetch(`${baseUrl()}/api/admin/live-ticket`, { headers: { "x-admin-token": tokenRef.current } });
+      if (!response.ok) throw new Error("live ticket");
+      const { restaurant, ticket } = (await response.json()) as { restaurant: string; ticket: string };
+      return { role: "staff", restaurant, ticket };
+    }, (event: RealtimeEnvelope) => {
       if (event.type === "floor.changed" || event.type === "catalog.changed" || event.type === "connected") void load().catch(() => undefined);
     }, setLive);
     const clock = window.setInterval(() => setNowMs(Date.now()), 60_000);

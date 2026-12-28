@@ -302,18 +302,27 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
  */
 export function openLive(
   baseUrl: string,
-  query: Record<string, string>,
+  query: Record<string, string> | (() => Promise<Record<string, string>>),
   onEvent: (event: RealtimeEnvelope) => void,
   onStatus?: (open: boolean) => void
 ): () => void {
   const base = baseUrl.replace(/^http/, "ws");
   if (!/^wss?:\/\//.test(base) || typeof WebSocket === "undefined") return () => undefined;
-  const search = new URLSearchParams(query).toString();
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let pause = 1000;
   let stopped = false;
-  const open = () => {
+  const open = async () => {
+    // A staff device asks its restaurant for a ticket each time it connects.
+    let params: Record<string, string>;
+    try { params = typeof query === "function" ? await query() : query; } catch {
+      // No ticket, no socket: never fall back to an address that names no restaurant.
+      onStatus?.(false);
+      if (!stopped) { retry = setTimeout(() => void open(), pause); pause = Math.min(pause * 2, 30_000); }
+      return;
+    }
+    if (stopped) return;
+    const search = new URLSearchParams(params).toString();
     socket = new WebSocket(`${base}/ws${search ? `?${search}` : ""}`);
     socket.addEventListener("open", () => { pause = 1000; onStatus?.(true); });
     socket.addEventListener("message", (event) => {
@@ -322,11 +331,11 @@ export function openLive(
     socket.addEventListener("close", () => {
       onStatus?.(false);
       if (stopped) return;
-      retry = setTimeout(open, pause);
+      retry = setTimeout(() => void open(), pause);
       pause = Math.min(pause * 2, 30_000);
     });
   };
-  open();
+  void open();
   return () => {
     stopped = true;
     if (retry) clearTimeout(retry);
@@ -564,7 +573,10 @@ export class AdminApi {
 
   /** The console's live channel: every change on the floor and in the menu. */
   live(onEvent: (event: RealtimeEnvelope) => void, onStatus?: (open: boolean) => void): () => void {
-    return openLive(this.storage.baseUrl, { role: "staff" }, onEvent, onStatus);
+    return openLive(this.storage.baseUrl, async () => {
+      const { restaurant, ticket } = await this.#request<{ restaurant: string; ticket: string }>("/api/admin/live-ticket");
+      return { role: "staff", restaurant, ticket };
+    }, onEvent, onStatus);
   }
 
   /** The installed apps' icons: the owner's own, or null for the built one. */
@@ -707,7 +719,10 @@ export class PosApi {
   retryPrint(id: string): Promise<{ ok: boolean; id: string }> { return this.#request(`/api/admin/print-jobs/${encodeURIComponent(id)}/retry`, { method: "POST" }); }
   /** The POS's live channel: every change on the floor, whoever made it. */
   live(onEvent: (event: RealtimeEnvelope) => void, onStatus?: (open: boolean) => void): () => void {
-    return openLive(this.baseUrl, { role: "staff" }, onEvent, onStatus);
+    return openLive(this.baseUrl, async () => {
+      const { restaurant, ticket } = await this.#request<{ restaurant: string; ticket: string }>("/api/admin/live-ticket");
+      return { role: "staff", restaurant, ticket };
+    }, onEvent, onStatus);
   }
   /** Open a table for its guests' phones (开台), or close it. */
   setTableOrdering(table: string, open: boolean): Promise<{ session: ApiTableSession | null }> {

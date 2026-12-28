@@ -54,7 +54,7 @@ export function registerRoutes(app, { database, realtime, config }) {
     state: createApiState({ publicWindowMs: config.publicRateLimitWindowMs, orderMax: config.orderRateLimitMax, serviceMax: config.serviceRateLimitMax }),
     tokens: { manager: config.adminToken, staff: config.staffToken, kitchen: config.kitchenToken },
     uploads: saveUpload,
-    publish: (event) => realtime.publish(event),
+    publish: (event, tenantId) => realtime.publish(event, tenantId),
     realtimeClients: () => realtime.size(),
     version: config.version ?? null,
     delivery: config.delivery ?? {},
@@ -135,8 +135,13 @@ export function registerRoutes(app, { database, realtime, config }) {
     if (response) return send(reply, response);
   });
 
-  app.get("/ws", { websocket: true }, (socket, request) => {
-    realtime.connect(socket, liveRole(new URLSearchParams(request.query ?? {})));
+  app.get("/ws", { websocket: true }, async (socket, request) => {
+    const query = new URLSearchParams(request.query ?? {});
+    const wanted = liveRole(query);
+    const live = await database.resolveLiveSocket({ slug: query.get("restaurant"), ticket: query.get("ticket"), role: wanted }).catch(() => null);
+    if (!live) return socket.close(1008, "No such restaurant");
+    // A staff socket that cannot prove its restaurant hears only what guests hear.
+    realtime.connect(socket, live.staff ? "staff" : "guest", live.tenantId);
   });
 
   // A picture kept in the database answers first; anything else is an upload

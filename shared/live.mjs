@@ -75,3 +75,29 @@ export function liveRole(searchParams) {
 export function liveMessage(event) {
   return JSON.stringify({ ...event, at: new Date().toISOString() });
 }
+
+/**
+ * A live ticket proves a staff socket belongs to one restaurant without
+ * putting a token in the address: `<expires>.<hmac>` over the restaurant's id,
+ * signed with a secret only that restaurant's row holds (store.mjs,
+ * liveSecret). Short-lived — a reconnect asks for a new one.
+ */
+export const LIVE_TICKET_MS = 5 * 60 * 1000;
+
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function signLiveTicket(secret, tenantId, expiresAt) {
+  return `${expiresAt}.${await hmacHex(secret, `live:${tenantId}:${expiresAt}`)}`;
+}
+
+export async function liveTicketValid(secret, tenantId, ticket, nowMs = Date.now()) {
+  const [expires, signature] = String(ticket ?? "").split(".");
+  const expiresAt = Number(expires);
+  if (!signature || !Number.isFinite(expiresAt) || expiresAt < nowMs || expiresAt > nowMs + LIVE_TICKET_MS * 2) return false;
+  const expected = await hmacHex(secret, `live:${tenantId}:${expiresAt}`);
+  return expected.length === signature.length && expected === signature;
+}

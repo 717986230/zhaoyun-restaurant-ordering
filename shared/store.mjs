@@ -30,6 +30,7 @@ import {
 import {
   ACCOUNT_TOKEN_TTL_MS,
   DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   normalizeTenantConfig,
   normalizeTenantName,
   normalizeTenantSlug,
@@ -69,6 +70,7 @@ import {
 } from "./customer.mjs";
 import { createCustomerStore } from "./customer-store.mjs";
 import { createDeliveryStore } from "./delivery-store.mjs";
+import { LIVE_TICKET_MS, liveTicketValid, signLiveTicket } from "./live.mjs";
 import {
   CLOSE_DRAWER_SQL, countedOf, DRAWER_MOVEMENTS_SQL, DRAWER_RECEIPTS_SQL, drawerPrintPayload, drawerTotals, drawerView, floatOf, INSERT_DRAWER_SQL,
   INSERT_MOVEMENT_SQL, movementView, OPEN_DRAWER_SQL, planMovement
@@ -1736,6 +1738,44 @@ export function createStore(driver, options = {}) {
     "orders",
   ];
 
+  /** This restaurant's secret for live tickets, made on first use. Never leaves the store. */
+  async function liveSecret(forTenant = tenantId) {
+    const read = () => first("SELECT value FROM app_settings WHERE tenant_id = ? AND key = 'live_secret'", forTenant);
+    let row = await read();
+    if (!row) {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const secret = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      await run("INSERT OR IGNORE INTO app_settings (tenant_id, key, value, updated_at) VALUES (?, 'live_secret', ?, ?)", forTenant, secret, now());
+      row = await read();
+    }
+    return row.value;
+  }
+
+  /** What a signed-in device needs to open its restaurant's live channel: the restaurant's address and a short-lived ticket. */
+  async function liveTicket() {
+    const tenant = tenantView(await first(TENANT_BY_ID_SQL, tenantId));
+    const expiresAt = Date.now() + LIVE_TICKET_MS;
+    return { restaurant: tenant?.slug ?? DEFAULT_TENANT_SLUG, ticket: await signLiveTicket(await liveSecret(), tenantId, expiresAt), expiresAt };
+  }
+
+  /**
+   * Which restaurant a live socket listens to, and whether it may hear the
+   * floor. The restaurant is named by its address; a staff socket proves it with
+   * a ticket. Without an address the socket is the default restaurant's, which
+   * is how devices from before tickets still connect while it is the only one. Null for a restaurant that
+   * is unknown or turned off.
+   */
+  async function resolveLiveSocket({ slug, ticket, role } = {}) {
+    const row = slug ? await first(TENANT_BY_SLUG_SQL, normalizeTenantSlug(slug)) : await first(TENANT_BY_ID_SQL, DEFAULT_TENANT_ID);
+    if (!row || row.status !== "active") return null;
+    // A device from before tickets names no restaurant: it is the default one's
+    // only while the deployment still has just that one. With a second restaurant
+    // it hears what guests hear, and the print helper falls back to polling.
+    const legacyStaff = !slug && !ticket && role === "staff" && (await listTenants()).length === 1;
+    const staff = role === "staff" && (legacyStaff || (Boolean(ticket) && await liveTicketValid(await liveSecret(row.id), row.id, ticket)));
+    return { tenantId: row.id, staff };
+  }
+
   /**
    * Turn a restaurant off or on (and rename it). A disabled restaurant keeps
    * every row and loses all access: the HTTP layer answers 403 for it. The
@@ -2810,6 +2850,8 @@ export function createStore(driver, options = {}) {
     createTenant,
     exportTenantData,
     deleteTenant,
+    liveTicket,
+    resolveLiveSocket,
     updateTenant,
     tenantStats,
     provisionTenant,
