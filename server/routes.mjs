@@ -54,7 +54,7 @@ export function registerRoutes(app, { database, realtime, config }) {
     state: createApiState({ publicWindowMs: config.publicRateLimitWindowMs, orderMax: config.orderRateLimitMax, serviceMax: config.serviceRateLimitMax }),
     tokens: { manager: config.adminToken, staff: config.staffToken, kitchen: config.kitchenToken },
     uploads: saveUpload,
-    publish: (event) => realtime.publish(event),
+    publish: (event, tenantId) => realtime.publish(event, tenantId),
     realtimeClients: () => realtime.size(),
     version: config.version ?? null,
     delivery: config.delivery ?? {},
@@ -135,8 +135,13 @@ export function registerRoutes(app, { database, realtime, config }) {
     if (response) return send(reply, response);
   });
 
-  app.get("/ws", { websocket: true }, (socket, request) => {
-    realtime.connect(socket, liveRole(new URLSearchParams(request.query ?? {})));
+  app.get("/ws", { websocket: true }, async (socket, request) => {
+    const query = new URLSearchParams(request.query ?? {});
+    const wanted = liveRole(query);
+    const live = await database.resolveLiveSocket({ slug: query.get("restaurant"), ticket: query.get("ticket"), role: wanted }).catch(() => null);
+    if (!live) return socket.close(1008, "No such restaurant");
+    // A staff socket that cannot prove its restaurant hears only what guests hear.
+    realtime.connect(socket, live.staff ? "staff" : "guest", live.tenantId);
   });
 
   // A picture kept in the database answers first; anything else is an upload
@@ -154,7 +159,7 @@ export function registerRoutes(app, { database, realtime, config }) {
     if (request.url.startsWith("/assets/") || request.url.startsWith("/media/")) {
       return reply.code(404).send({ error: "Asset not found" });
     }
-    const pages = { "/admin": "admin.html", "/pos": "pos.html", "/book": "book.html" };
+    const pages = { "/admin": "admin.html", "/pos": "pos.html", "/book": "book.html", "/set-password": "set-password.html" };
     const fallback = path.join(config.webDir, pages[request.url.split("?")[0]] ?? "index.html");
     if (existsSync(fallback)) return reply.type("text/html").sendFile(path.basename(fallback), config.webDir);
     return reply.code(404).send({ error: "Run npm run build before using the production web server" });

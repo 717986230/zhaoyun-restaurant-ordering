@@ -87,14 +87,19 @@ test("the owner opens a restaurant, invites its admin, and the admin sees only t
 
   // The admin's session is their tenant: the catalogue is theirs, even when
   // the query names the default restaurant — the session wins over the slug.
+  // A new restaurant starts with an empty menu: none of the default restaurant's dishes, prices or photos.
+  const empty = (await app.inject({ method: "GET", url: "/api/catalog?restaurant=default", headers: adminHeaders })).json();
+  assert.equal(empty.products.length, 0, "a new restaurant's menu is empty");
+  const added = await app.inject({ method: "POST", url: "/api/admin/products", headers: adminHeaders, payload: productInput("NOPE-1") });
+  assert.equal(added.statusCode < 300, true, added.body);
   const catalog = (await app.inject({ method: "GET", url: "/api/catalog?restaurant=default", headers: adminHeaders })).json();
-  assert.ok(catalog.products.length > 0);
-  assert.ok(catalog.products.every((product) => product.id.startsWith("t_nope-")), "no default-tenant dish leaks in");
+  assert.equal(catalog.products.length, 1);
+  assert.equal(catalog.products[0].id, added.json().product?.id ?? added.json().id, "only the dish this restaurant added");
   // And the public catalogue, without a session, is the default tenant's.
   const publicCatalog = (await app.inject({ method: "GET", url: "/api/catalog" })).json();
   assert.ok(publicCatalog.products.every((product) => !product.id.startsWith("t_nope-")));
   const secondCatalog = (await app.inject({ method: "GET", url: "/api/catalog?restaurant=nope" })).json();
-  assert.ok(secondCatalog.products.every((product) => product.id.startsWith("t_nope-")), "the slug names the restaurant for guests");
+  assert.equal(secondCatalog.products.length, 1, "the slug names the restaurant for guests");
 
   // Nobody can read a password; the owner can only set a new one.
   const accountId = set.json().account.id;
@@ -175,12 +180,12 @@ test("a tenant's export holds only its rows, and its delete leaves the others al
   const ownerHeaders = { "x-admin-token": owner.token };
   const created = (await app.inject({ method: "POST", url: "/api/admin/tenants", headers: ownerHeaders, payload: { slug: "gone", name: "Gone" } })).json();
   assert.equal(created.tenant.id, "t_gone");
-  assert.ok(created.provisioned.products > 0);
+  assert.equal(created.provisioned, undefined, "a new restaurant is not given a copy of another's menu");
 
+  await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone", headers: ownerHeaders, payload: { status: "disabled" } });
   const exported = (await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone/export", headers: ownerHeaders })).json();
   assert.equal(exported.tenant.id, "t_gone");
-  assert.ok(exported.tables.products.length > 0);
-  assert.ok(exported.tables.products.every((row) => row.tenant_id === "t_gone"));
+  assert.equal(exported.tables.products.length, 0);
   assert.ok(Object.values(exported.tables).flat().every((row) => row.tenant_id === "t_gone"), "no other tenant's row in the export");
 
   // The default tenant cannot be deleted; an unknown one is not found.
@@ -189,7 +194,7 @@ test("a tenant's export holds only its rows, and its delete leaves the others al
 
   const deleted = (await app.inject({ method: "DELETE", url: "/api/admin/tenants/t_gone", headers: ownerHeaders })).json();
   assert.equal(deleted.tenant.id, "t_gone");
-  assert.ok(deleted.deleted.products > 0, "its dishes went");
+  assert.equal(deleted.deleted.products, 0);
   assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants", headers: ownerHeaders })).json().tenants.length, 1);
   assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone/export", headers: ownerHeaders })).statusCode, 404);
   const catalog = (await app.inject({ method: "GET", url: "/api/catalog" })).json();
@@ -241,4 +246,73 @@ test("a guest is only ever a guest of the restaurant they name, and delivery web
   const order = { externalId: "x-1", type: "delivery", items: [] };
   const other = await app.inject({ method: "POST", url: "/api/delivery/lieferando/orders?restaurant=second", headers: { authorization: `Bearer ${secret}` }, payload: order });
   assert.equal(other.statusCode, 404, other.body);
+});
+
+test("the owner turns a restaurant off and on, sees only its numbers, and exports it only once it has left", async (context) => {
+  const { app } = await openServer(context);
+  const owner = (await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } })).json();
+  const ownerHeaders = { "x-admin-token": owner.token };
+  await app.inject({ method: "POST", url: "/api/admin/tenants", headers: ownerHeaders, payload: { slug: "gone-soon", name: "Gone Soon" } });
+  const invited = (await app.inject({ method: "POST", url: "/api/account/invite", headers: ownerHeaders, payload: { tenantId: "t_gone-soon", login: "gone-admin" } })).json();
+  await app.inject({ method: "POST", url: "/api/account/set-password", payload: { token: invited.token, password: "gone-pass-12" } });
+  const adminHeaders = { "x-admin-token": (await signIn(app, "gone-admin", "gone-pass-12")).json().token };
+
+  const listed = (await app.inject({ method: "GET", url: "/api/admin/tenants", headers: ownerHeaders })).json().tenants;
+  const row = listed.find((tenant) => tenant.id === "t_gone-soon");
+  assert.ok(row.stats.products === 0 && row.stats.accounts === 1, JSON.stringify(row.stats));
+  assert.deepEqual(Object.keys(row.stats).sort(), ["accounts", "guests", "lastOrderAt", "orders24h", "ordersTotal", "products", "salesCents24h"]);
+
+  assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: adminHeaders, payload: { status: "disabled" } })).statusCode, 403, "a restaurant's admin cannot turn restaurants off");
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone-soon/export", headers: ownerHeaders })).statusCode, 409, "an active restaurant's data is not exported");
+  assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_default", headers: ownerHeaders, payload: { status: "disabled" } })).statusCode, 400, "the deployment's own restaurant stays on");
+
+  const off = await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: ownerHeaders, payload: { status: "disabled" } });
+  assert.equal(off.statusCode, 200, off.body);
+  for (const request of [
+    { method: "GET", url: "/api/catalog", headers: { "x-restaurant": "gone-soon" } },
+    { method: "GET", url: "/api/orders", headers: adminHeaders },
+  ]) {
+    const refused = await app.inject(request);
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.json().code, "TENANT_DISABLED");
+  }
+  assert.equal((await app.inject({ method: "GET", url: "/api/catalog" })).statusCode, 200, "the default restaurant is unaffected");
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants/t_gone-soon/export", headers: ownerHeaders })).statusCode, 200, "a restaurant that left can be exported");
+
+  assert.equal((await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_gone-soon", headers: ownerHeaders, payload: { status: "active" } })).statusCode, 200);
+  assert.equal((await app.inject({ method: "GET", url: "/api/orders", headers: adminHeaders })).statusCode, 200, "turned back on, its admin is back in");
+});
+
+test("a live socket hears only its own restaurant, and staff prove it with a ticket", async (context) => {
+  const { app } = await openServer(context);
+  await app.ready();
+  const owner = (await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } })).json();
+  const ownerHeaders = { "x-admin-token": owner.token };
+  const ticket = async (headers) => (await app.inject({ method: "GET", url: "/api/admin/live-ticket", headers })).json();
+  const first = await ticket(ownerHeaders);
+  assert.equal(first.restaurant, "default");
+  await app.inject({ method: "POST", url: "/api/admin/tenants", headers: ownerHeaders, payload: { slug: "other", name: "Other" } });
+
+  const open = async (query) => {
+    const messages = [];
+    const socket = await app.injectWS(`/ws?${query}`).catch(() => null);
+    if (socket) socket.on("message", (data) => messages.push(JSON.parse(String(data))));
+    return { socket, messages };
+  };
+  const mine = await open(`role=staff&restaurant=${first.restaurant}&ticket=${first.ticket}`);
+  const forged = await open(`role=staff&restaurant=other&ticket=${first.ticket}`);
+  const legacy = await open("role=staff");
+  const unknown = await open("role=staff&restaurant=nowhere");
+  assert.ok(mine.socket, "a ticket opens its own restaurant's socket");
+  const closed = await new Promise((resolve) => { unknown.socket.on("close", (code) => resolve(code)); setTimeout(() => resolve(null), 500); });
+  assert.equal(closed, 1008, "an unknown restaurant has no live channel");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // An order in the default restaurant: the ticketed staff socket hears it; the forged one (other restaurant, default's ticket) and the legacy one (a second restaurant now exists) do not.
+  const written = await app.inject({ method: "POST", url: "/api/admin/tables/numbered", headers: ownerHeaders, payload: { count: 2 } });
+  assert.equal(written.statusCode < 300, true, written.body);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const floor = (list) => list.messages.filter((message) => message.type === "floor.changed");
+  assert.equal(floor(mine).length >= 1, true, "the default restaurant's staff hear its floor");
+  assert.equal(floor(forged).length, 0, "another restaurant's socket does not");
+  assert.equal(floor(legacy).length, 0, "a ticketless staff socket is demoted once there are two restaurants");
 });

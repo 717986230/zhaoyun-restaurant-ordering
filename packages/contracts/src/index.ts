@@ -473,7 +473,11 @@ export interface ApiJournalExport { entries: ApiJournalEntry[]; verification: { 
 
 /** The POS (shared/pos.mjs). */
 /** The restaurant's account (shared/account.mjs): what the owner registers and signs in with. */
-export interface ApiAccount { id: string; login: string; name: string; createdAt: string }
+export interface ApiAccount { id: string; login: string; name: string; createdAt: string; /** "owner" for the platform owner, "admin" for a restaurant's own. */ role?: string; tenantId?: string }
+/** One restaurant as the platform owner sees it: its numbers only, never its orders, guests or prices. */
+export interface ApiTenantStats { orders24h: number; salesCents24h: number; ordersTotal: number; lastOrderAt: string | null; products: number; accounts: number; guests: number }
+export interface ApiTenant { id: string; slug: string; name: string; status: "active" | "disabled"; createdAt: string; stats: ApiTenantStats }
+export interface ApiTenantInvite { inviteUrl: string; /** Present only when no email was sent: the link is the owner's to hand over. */ token?: string }
 export interface AccountSession { token: string; expiresInMs: number; account: ApiAccount }
 export interface RegisterCommand { login: string; name?: string; password: string }
 /** Every change is made against the password in force. */

@@ -6972,6 +6972,7 @@ button.report-tile-link:hover {
 [data-group="navGroupMenu"] { --fill: var(--a-nav-menu); }
 [data-group="navGroupBusiness"] { --fill: var(--a-nav-business); }
 [data-group="navGroupGuests"] { --fill: var(--a-nav-links); }
+[data-group="navGroupPlatform"] { --fill: var(--a-nav-links); }
 
 @media (min-width: 900px) {
   .admin-top {
