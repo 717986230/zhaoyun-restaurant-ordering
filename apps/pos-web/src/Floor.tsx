@@ -3,11 +3,10 @@ import { askConfirm } from "./Confirm";
 import type { FormEvent } from "react";
 import { ApiError } from "@zhaoyun/api-client";
 import type { TableOverview } from "@zhaoyun/api-client";
-import type { ApiDeliveryOrder, ApiGuestApproval, ApiPrintJob, ApiReservation, ApiServiceRequest, HeldTable, PosClaim, ReservationUpdateCommand } from "@zhaoyun/contracts";
+import type { ApiGuestApproval, ApiPrintJob, ApiReservation, ApiServiceRequest, HeldTable, PosClaim, ReservationUpdateCommand } from "@zhaoyun/contracts";
 import { api, useLiveReload } from "./App";
 import type { Pos, Screen } from "./App";
 import type { PosKey } from "./i18n";
-import { DeliveryOrders } from "./Delivery";
 import { BookingScanner } from "./BookingScanner";
 import type { Scanned } from "./BookingScanner";
 import { playAlertChime, useFloorAlerts } from "./sound";
@@ -331,7 +330,6 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
   const [requests, setRequests] = useState<ApiServiceRequest[]>([]);
   const [approvals, setApprovals] = useState<ApiGuestApproval[]>([]);
   const [bookings, setBookings] = useState<ApiReservation[]>([]);
-  const [delivery, setDelivery] = useState<ApiDeliveryOrder[]>([]);
   // Tables a booking is holding right now (reserved, waiting for the guest).
   const [held, setHeld] = useState<HeldTable[]>([]);
   // The camera at the door: a booking's code or a member's.
@@ -355,7 +353,6 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
       setApprovals(floor.approvals ?? []);
       setBookings(floor.reservations ?? []);
       setHeld(floor.held ?? []);
-      setDelivery(floor.delivery ?? []);
       setLoaded(true);
     } catch (error) { pos.failed(error); }
   }, [pos.failed]);
@@ -511,7 +508,6 @@ export function Floor({ pos, go, view = "tables" }: { pos: Pos; go: (screen: Scr
   return <section className="pos-floor">
     {tabs}
     <FailedPrints pos={pos} />
-    <DeliveryOrders pos={pos} orders={delivery} onDone={() => void load()} />
     <div className="pos-floor-bar">
       <form onSubmit={openTyped} className="pos-open-table">
         <input name="table" placeholder={t("openTable")} aria-label={t("openTable")} maxLength={8} autoCapitalize="characters" />

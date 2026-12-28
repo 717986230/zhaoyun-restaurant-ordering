@@ -47,7 +47,7 @@ const initialState: AdminState = {
   gate: { checking: true, registered: false, busy: false, error: null, reachable: true },
   auditEntries: [],
   connected: false, connectionError: null, products: [], printers: [], printBridges: [], printQueue: null, printFound: [],
-  orders: [], requests: [], failedJobs: [], deliveryOrders: [], bill: null, tables: [], tableOverview: [], todayBookings: [], staffActivity: [], boardBusy: false,
+  orders: [], requests: [], failedJobs: [], deliveryOrders: [], deliveryNew: 0, bill: null, tables: [], tableOverview: [], todayBookings: [], staffActivity: [], boardBusy: false,
   discoveredPrinters: [], editingProduct: null, editingPrinter: null, productFilter: "all", settings: null, toast: null
 };
 
@@ -366,6 +366,22 @@ export function App() {
     const timer = window.setInterval(() => void loadBoard(true), live ? BOARD_REFRESH_LIVE_MS : BOARD_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [floorTab, live, loadBoard]);
+
+  // Platform orders nobody has accepted yet print no kitchen ticket until someone does:
+  // their count rides on the 外卖 menu entry, on whatever page the console is open.
+  const loadDeliveryNew = useCallback(async () => {
+    if (!adminApi.storage.token || roleRef.current === "kitchen") return;
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const deliveryNew = await adminApi.deliveryOrders(weekAgo, tomorrow, { status: "new" }).then(({ orders: waiting }) => waiting?.length ?? 0).catch(() => 0);
+    setState((current) => (current.deliveryNew === deliveryNew ? current : { ...current, deliveryNew }));
+  }, []);
+  useEffect(() => {
+    if (!state.role) return undefined;
+    void loadDeliveryNew();
+    const timer = window.setInterval(() => void loadDeliveryNew(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [state.role, state.tab, reservationTick, loadDeliveryNew]);
 
   const reportFailed = useCallback((error: unknown) => failed(error, "genericFailed"), [failed]);
   // A panel's load effect lists `failed` among its dependencies: a function made anew on every render would
@@ -792,12 +808,12 @@ export function App() {
             className={state.tab === tab ? "active" : ""}
             aria-current={state.tab === tab ? "page" : undefined}
             onClick={() => { setMoreOpen(false); setTab(tab); }}
-          >{t(TAB_KEYS[tab])}</button>)}
+          >{t(TAB_KEYS[tab])}{tab === "delivery" && state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>)}
           <button
             className={`nav-more${moreOpen || !PRIMARY_TABS.includes(state.tab) ? " active" : ""}`}
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((open) => !open)}
-          >{t("navMore")}</button>
+          >{t("navMore")}{state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>
         </>
         : TAB_GROUPS.map((group) => {
           const visibleTabs = group.tabs.filter((tab) => tabs.includes(tab));
@@ -809,7 +825,7 @@ export function App() {
               className={state.tab === tab ? "active" : ""}
               aria-current={state.tab === tab ? "page" : undefined}
               onClick={() => setTab(tab)}
-            >{t(TAB_KEYS[tab])}</button>)}
+            >{t(TAB_KEYS[tab])}{tab === "delivery" && state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>)}
           </div>;
         })}
     </nav>
@@ -825,7 +841,7 @@ export function App() {
               className={state.tab === tab ? "active" : ""}
               aria-current={state.tab === tab ? "page" : undefined}
               onClick={() => { setMoreOpen(false); setTab(tab); }}
-            >{t(TAB_KEYS[tab])}</button>)}
+            >{t(TAB_KEYS[tab])}{tab === "delivery" && state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>)}
           </div>;
         })}
       </div>
