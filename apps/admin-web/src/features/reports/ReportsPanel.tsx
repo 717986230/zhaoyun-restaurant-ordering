@@ -246,6 +246,22 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
     }
   }
 
+  /** The tax adviser's file for the days shown (manager only; the server writes it to the audit log). */
+  async function accountantFile(kind: "receipts" | "days") {
+    if (!report) return;
+    try {
+      const { blob, fileName } = await api.exportAccounting(report.from, report.to, kind, language);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { notify?.(t("reportAccountantFailed")); }
+  }
+
   const pick = (next: Preset) => { setRangeError(""); setPreset(next); setRange(rangeOf(next, timeZone)); };
   const itemName = (item: ApiSalesReport["items"][number]) => item.names?.[language] || item.name;
   const totals = report?.totals;
@@ -258,6 +274,8 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
         <h1>{t("reportsTitle")}</h1>
       </div>
       {report && (totals?.receipts !== 0 || totals?.stornos !== 0) && <div className="list-head-actions">
+        <button type="button" className="ghost-action" data-action="accountant-receipts" onClick={() => void accountantFile("receipts")}>⬇ {t("reportAccountantReceipts")}</button>
+        <button type="button" className="ghost-action" data-action="accountant-days" onClick={() => void accountantFile("days")}>⬇ {t("reportAccountantDays")}</button>
         <button type="button" className="ghost-action" data-action="report-csv" onClick={() => downloadCsv(`sales-report_${suffix}.csv`, fullReportRows(report, t, itemName))}>⬇ {t("reportExportAll")}</button>
       </div>}
     </div>
