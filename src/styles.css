@@ -259,7 +259,7 @@ input[type="time"],
 input[type="month"],
 input[type="week"] {
   min-height: 48px;
-  padding: 11px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background-color: var(--field);
@@ -385,7 +385,7 @@ html.plt-android .screen.active {
   font-size: clamp(52px, 11vw, 96px);
   font-weight: 400;
   letter-spacing: 0.14em;
-  margin: 14px 0 8px;
+  margin: 12px 0 8px;
 }
 
 .brand p {
@@ -435,7 +435,7 @@ html.plt-android .screen.active {
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.16em;
-  padding: 10px 14px;
+  padding: 8px 12px;
   opacity: 0.72;
 }
 
@@ -448,7 +448,7 @@ html.plt-android .screen.active {
   display: grid;
   align-content: center;
   text-align: left;
-  padding: 18px;
+  padding: 16px;
   box-shadow: var(--shadow-1);
 }
 
@@ -467,7 +467,7 @@ html.plt-android .screen.active {
 
 .home-btn small {
   display: block;
-  margin-top: 7px;
+  margin-top: 8px;
   color: var(--muted);
 }
 
@@ -481,7 +481,7 @@ html.plt-android .screen.active {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   padding: 32px 24px calc(32px + env(safe-area-inset-bottom));
   text-align: center;
 }
@@ -491,7 +491,7 @@ html.plt-android .screen.active {
   font-size: clamp(40px, 9vw, 72px);
   font-weight: 400;
   letter-spacing: 0.14em;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .crash p {
@@ -502,12 +502,12 @@ html.plt-android .screen.active {
 }
 
 .crash button {
-  margin-top: 22px;
+  margin-top: 20px;
   min-width: 240px;
 }
 
 .crash code {
-  margin-top: 18px;
+  margin-top: 16px;
   color: var(--faint);
   font-size: 11px;
   overflow-wrap: anywhere;
@@ -516,13 +516,13 @@ html.plt-android .screen.active {
 .allergen-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .allergen {
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 2px 9px;
+  padding: 2px 8px;
   font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.04em;
@@ -530,8 +530,8 @@ html.plt-android .screen.active {
 }
 
 .staff-scope {
-  margin: 0 0 14px;
-  padding: 10px 12px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line-soft);
   border-radius: 6px;
   color: var(--muted);
@@ -543,8 +543,8 @@ html.plt-android .screen.active {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin: 0 auto 18px;
+  gap: 4px;
+  margin: 0 auto 16px;
 }
 
 .table-button {
@@ -571,7 +571,7 @@ html.plt-android .screen.active {
   display: flex;
   justify-content: center;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 20px;
 }
 
 .langs button {
@@ -785,7 +785,7 @@ html.plt-android .screen.active {
   /* Under 16px, iOS Safari zooms the whole page in when the field is
      tapped, and leaves it zoomed after. */
   font-size: 16px;
-  padding: 13px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel-2);
@@ -799,7 +799,7 @@ html.plt-android .screen.active {
   border-radius: 7px;
   background: var(--panel);
   color: var(--ink);
-  padding: 12px 14px;
+  padding: 12px 12px;
 }
 
 .chips {
@@ -807,7 +807,7 @@ html.plt-android .screen.active {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 0 18px 10px;
+  padding: 0 16px 8px;
   scrollbar-width: none;
 }
 
@@ -824,7 +824,7 @@ html.plt-android .screen.active {
   border-radius: 999px;
   background: var(--field);
   color: var(--muted);
-  padding: 8px 14px;
+  padding: 8px 12px;
   /* The categories are what a guest reaches for first: readable at a
      glance, not a caption. */
   font-size: 13px;
@@ -853,7 +853,7 @@ html.plt-android .screen.active {
      cancels nothing, so this is what keeps them out). */
   overscroll-behavior-y: none;
   -webkit-overflow-scrolling: touch;
-  padding: 8px 18px 158px;
+  padding: 8px 16px 156px;
   scrollbar-width: none;
 }
 
@@ -895,7 +895,7 @@ html.plt-android .screen.active {
 }
 
 .card-back {
-  padding: 22px;
+  padding: 20px;
   transform: rotateY(180deg);
   display: flex;
   flex-direction: column;
@@ -908,7 +908,7 @@ html.plt-android .screen.active {
 .summary {
   /* At least a row's height, and taller when a long name needs two lines. */
   min-height: 72px;
-  padding: 11px 14px;
+  padding: 12px 12px;
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) auto;
   gap: 12px;
@@ -956,7 +956,7 @@ html.plt-android .screen.active {
 .summary p,
 .row small,
 .order small {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 14px;
   white-space: nowrap;
@@ -1083,7 +1083,7 @@ html.plt-android .screen.active {
 }
 
 .feature h4 {
-  margin: 4px 0 10px;
+  margin: 4px 0 8px;
   font: 19px/1.28 Georgia, serif;
   color: var(--ink-2);
 }
@@ -1097,10 +1097,10 @@ html.plt-android .screen.active {
 
 .meta {
   border-top: 1px solid var(--line);
-  margin-top: 18px;
-  padding-top: 13px;
+  margin-top: 16px;
+  padding-top: 12px;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   color: var(--muted);
   font-size: 12px;
@@ -1109,7 +1109,7 @@ html.plt-android .screen.active {
 .meta span {
   border: 1px solid var(--line-soft);
   border-radius: 999px;
-  padding: 5px 9px;
+  padding: 4px 8px;
 }
 
 .buyline,
@@ -1122,7 +1122,7 @@ html.plt-android .screen.active {
 }
 
 .buyline {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .buyline strong,
@@ -1159,7 +1159,7 @@ html.plt-android .screen.active {
   border-radius: 7px;
   background: var(--accent);
   color: var(--accent-ink);
-  padding: 14px;
+  padding: 12px;
   font-weight: 800;
 }
 
@@ -1184,7 +1184,7 @@ html.plt-android .screen.active {
 .card-back dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
 }
 
@@ -1200,7 +1200,7 @@ html.plt-android .screen.active {
 }
 
 .card-back dd {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--ink);
 }
 
@@ -1218,7 +1218,7 @@ html.plt-android .screen.active {
   color: var(--ink);
   display: grid;
   grid-template-columns: 1fr 32px auto;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   padding: 0 16px;
   box-shadow: var(--shadow-1);
@@ -1261,8 +1261,8 @@ html.plt-android .screen.active {
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 7px;
-  padding: 15px;
-  margin-bottom: 10px;
+  padding: 16px;
+  margin-bottom: 8px;
 }
 
 .row {
@@ -1290,8 +1290,8 @@ html.plt-android .screen.active {
 
 .total {
   border-top: 1px solid var(--line);
-  padding: 18px 3px;
-  margin-top: 10px;
+  padding: 16px 4px;
+  margin-top: 8px;
 }
 
 .empty {
@@ -1341,7 +1341,7 @@ html.plt-android .screen.active {
 }
 
 .status {
-  margin-top: 18px;
+  margin-top: 16px;
   text-align: center;
   color: var(--muted);
 }
@@ -1354,7 +1354,7 @@ html.plt-android .screen.active {
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--accent);
-  padding: 6px 10px;
+  padding: 4px 8px;
   font-size: 12px;
 }
 
@@ -1363,7 +1363,7 @@ html.plt-android .screen.active {
 }
 
 .section-title {
-  margin: 10px 0 12px;
+  margin: 8px 0 12px;
   color: var(--accent);
 }
 
@@ -1391,7 +1391,7 @@ html.plt-android .screen.active {
   border: 1px solid var(--line);
   background: var(--panel-3);
   color: var(--ink);
-  padding: 11px 17px;
+  padding: 12px 16px;
   border-radius: 999px;
   opacity: 0;
   pointer-events: none;
@@ -1430,7 +1430,7 @@ html.plt-android .screen.active {
 
 @media (orientation: landscape) and (max-height: 620px) {
   .brand {
-    padding: 18px 0 16px;
+    padding: 16px 0 16px;
   }
 
   .home-actions {
@@ -1463,8 +1463,8 @@ html.plt-android .screen.active {
      tracks and a tighter gap instead. */
   .summary {
     grid-template-columns: 48px minmax(0, 1fr) auto;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: 8px;
+    padding: 8px 12px;
   }
 
   .summary .art.art-thumb,
@@ -1602,7 +1602,7 @@ html.plt-android .menu.detail-open .stack {
   display: grid;
   grid-template-columns: 1fr auto;
   align-content: center;
-  padding: 16px 54px 12px 18px;
+  padding: 16px 52px 12px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1613,7 +1613,7 @@ html.plt-android .menu.detail-open .stack {
 
 .detail-heading h3 {
   grid-column: 1 / -1;
-  margin: 7px 0 2px;
+  margin: 8px 0 2px;
   font: 500 26px var(--font-display);
 }
 
@@ -1646,7 +1646,7 @@ html.plt-android .menu.detail-open .stack {
 }
 
 .modifier-group {
-  margin: 18px 0 0;
+  margin: 16px 0 0;
   padding: 0;
   border: 0;
 }
@@ -1666,8 +1666,8 @@ html.plt-android .menu.detail-open .stack {
 .dish-options-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 0;
+  gap: 4px;
+  margin: 8px 0 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.4;
@@ -1682,7 +1682,7 @@ html.plt-android .menu.detail-open .stack {
 /* Only where the options are read, not chosen: a choosable option is a pill
    already (its label), and the span in it drew a second one inside. */
 .dish-options:not(.choosing) .dish-options-group span {
-  padding: 3px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
   white-space: nowrap;
@@ -1705,9 +1705,9 @@ html.plt-android .menu.detail-open .stack {
 .modifier-option {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 34px;
-  padding: 7px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--line);
   border-radius: 5px;
   color: var(--muted);
@@ -1752,7 +1752,7 @@ html.plt-android .menu.detail-open .stack {
 
 .ingredients {
   margin-top: 16px;
-  padding: 14px;
+  padding: 12px;
   border-left: 2px solid var(--accent);
   background: var(--wash);
 }
@@ -1777,7 +1777,7 @@ html.plt-android .menu.detail-open .stack {
 }
 
 .detail-buy {
-  padding: 0 18px 16px;
+  padding: 0 16px 16px;
   border-top: 1px solid var(--line-soft);
   background: var(--panel);
 }
@@ -1879,11 +1879,11 @@ html.plt-android .menu.detail-open .stack {
 
   .detail-heading {
     min-height: 58px;
-    padding: 8px 54px 8px 14px;
+    padding: 8px 52px 8px 12px;
   }
 
   .detail-heading h3 {
-    margin: 3px 0 1px;
+    margin: 4px 0 1px;
     font-size: 20px;
   }
 
@@ -1897,7 +1897,7 @@ html.plt-android .menu.detail-open .stack {
   }
 
   .detail-buy {
-    padding: 0 14px 8px;
+    padding: 0 12px 8px;
   }
 
   .detail-buy .primary.add {
@@ -1989,7 +1989,7 @@ html.plt-android .menu.detail-open .stack {
 .detail-back {
   transform: rotateY(180deg);
   grid-template-rows: auto auto 1fr;
-  gap: 18px;
+  gap: 16px;
   padding: 24px;
   background: linear-gradient(150deg, var(--accent-wash), transparent 42%), var(--panel-2);
 }
@@ -2014,11 +2014,11 @@ html.plt-android .menu.detail-open .stack {
 }
 
 .dish-parts-block {
-  margin: 0 0 18px;
+  margin: 0 0 16px;
 }
 
 .parts-heading {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -2032,7 +2032,7 @@ html.plt-android .menu.detail-open .stack {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 6px;
+  gap: 4px;
   perspective: 800px;
 }
 
@@ -2041,7 +2041,7 @@ html.plt-android .menu.detail-open .stack {
   grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
-  padding: 11px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--line-soft);
   border-left: 2px solid var(--accent-line);
   border-radius: 6px;
@@ -2082,7 +2082,7 @@ html.plt-android .menu.detail-open .stack {
 }
 
 .parts-portion {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--muted);
 }
@@ -2095,7 +2095,7 @@ html.plt-android .menu.detail-open .stack {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px dashed var(--line);
   border-radius: 6px;
   font-size: 12px;
@@ -2110,7 +2110,7 @@ html.plt-android .menu.detail-open .stack {
 }
 
 .detail-back dl div {
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--line-soft);
   border-radius: 7px;
 }
@@ -2137,10 +2137,10 @@ html.plt-android .menu.detail-open .stack {
 }
 
 .local-board-note {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   border-radius: 8px;
   background: var(--wash-2);
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 13px;
   line-height: 1.4;
   opacity: 0.75;
@@ -2193,7 +2193,7 @@ html.plt-android .menu.detail-open .stack {
 
 .page-hint-prev {
   bottom: 100%;
-  padding-bottom: 18px;
+  padding-bottom: 16px;
 }
 
 .page-hint i {
@@ -2224,12 +2224,12 @@ html.plt-android .menu.detail-open .stack {
   position: relative;
   width: 100%;
   min-height: 64px;
-  margin: 22px 0 0;
+  margin: 20px 0 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 12px 18px;
+  padding: 12px 16px;
   overflow: hidden;
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
@@ -2296,7 +2296,7 @@ html.plt-android .menu.detail-open .stack {
 .page-end::before,
 .page-end::after {
   content: "—";
-  margin: 0 10px;
+  margin: 0 8px;
 }
 
 /* The photo has the width of the card to itself; its credit is on the back. */
@@ -2397,7 +2397,7 @@ button:focus-visible,
 
 .row-text .number {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
   color: var(--faint);
   font: 600 11px/1.2 system-ui, sans-serif;
   letter-spacing: 0.12em;
@@ -2440,11 +2440,11 @@ button:focus-visible,
 }
 
 .featured-page {
-  padding: 10px 0 8px;
+  padding: 8px 0 8px;
 }
 
 .featured-hero {
-  margin: 8px 0 26px;
+  margin: 8px 0 24px;
   text-align: center;
 }
 
@@ -2469,7 +2469,7 @@ button:focus-visible,
   align-items: center;
   gap: 12px;
   width: min(260px, 70%);
-  margin: 18px auto 0;
+  margin: 16px auto 0;
 }
 
 .featured-rule::before,
@@ -2489,13 +2489,13 @@ button:focus-visible,
 
 .featured-grid {
   display: grid;
-  gap: 22px;
+  gap: 20px;
 }
 
 @media (min-width: 720px) {
   .featured-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 26px;
+    gap: 24px;
   }
 }
 
@@ -2589,8 +2589,8 @@ button:focus-visible,
 
 .featured-body {
   display: grid;
-  gap: 10px;
-  padding: 16px 20px 18px;
+  gap: 8px;
+  padding: 16px 20px 16px;
 }
 
 .featured-second {
@@ -2730,7 +2730,7 @@ button:focus-visible,
 
 .set-list ul {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2740,7 +2740,7 @@ button:focus-visible,
   display: grid;
   grid-template-columns: 36px auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 36px;
   color: var(--ink);
   font-size: 14px;
@@ -2815,7 +2815,7 @@ button:focus-visible,
 /* 2 · Spotlight: the first dish across the page, the rest two to a row. */
 .featured-page[data-template="spotlight"] .featured-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .featured-page[data-template="spotlight"] .featured-card:first-child {
@@ -2827,7 +2827,7 @@ button:focus-visible,
 }
 
 .featured-page[data-template="spotlight"] .featured-card:not(:first-child) .featured-caption {
-  padding: 40px 12px 10px;
+  padding: 40px 12px 8px;
 }
 
 .featured-page[data-template="spotlight"] .featured-card:not(:first-child) .featured-caption h3 {
@@ -2839,7 +2839,7 @@ button:focus-visible,
 }
 
 .featured-page[data-template="spotlight"] .featured-card:not(:first-child) .featured-body {
-  padding: 10px 12px 12px;
+  padding: 8px 12px 12px;
 }
 
 .featured-page[data-template="spotlight"] .featured-card:not(:first-child) .featured-foot {
@@ -2856,14 +2856,14 @@ button:focus-visible,
 /* 3 · Editorial: photo and text side by side, changing sides every dish. */
 .featured-page[data-template="editorial"] .featured-grid {
   grid-template-columns: minmax(0, 1fr);
-  gap: 30px;
+  gap: 28px;
 }
 
 .featured-page[data-template="editorial"] .featured-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   overflow: visible;
 }
 
@@ -2946,7 +2946,7 @@ button:focus-visible,
 
 .featured-page[data-template="framed"] .featured-body {
   justify-items: center;
-  padding: 16px 6px 4px;
+  padding: 16px 4px 4px;
   text-align: center;
 }
 
@@ -2970,7 +2970,7 @@ button:focus-visible,
 
 .featured-page[data-template="poster"] .featured-grid {
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 12px;
 }
 
 .featured-page[data-template="poster"] .featured-card {
@@ -2999,7 +2999,7 @@ button:focus-visible,
 
 .featured-page[data-template="poster"] .featured-body {
   position: relative;
-  padding: 24px 22px 22px;
+  padding: 24px 20px 20px;
 }
 
 .featured-page[data-template="poster"] :is(.featured-name, .featured-price) {
@@ -3021,9 +3021,9 @@ button:focus-visible,
 /* 7 · Carousel: a row of cards to swipe through, one in view at a time. */
 .featured-page[data-template="carousel"] .featured-grid {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   margin: 0 -18px;
-  padding: 4px 18px 20px;
+  padding: 4px 16px 20px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
@@ -3047,7 +3047,7 @@ button:focus-visible,
 .featured-page[data-template="bento"] .featured-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-flow: dense;
-  gap: 10px;
+  gap: 8px;
 }
 
 .featured-page[data-template="bento"] .featured-card:nth-child(3n + 1) {
@@ -3071,7 +3071,7 @@ button:focus-visible,
 }
 
 .featured-page[data-template="bento"] .featured-caption {
-  padding: 36px 14px 12px;
+  padding: 36px 12px 12px;
 }
 
 .featured-page[data-template="bento"] .featured-caption h3 {
@@ -3080,7 +3080,7 @@ button:focus-visible,
 
 .featured-page[data-template="bento"] .featured-caption-price {
   display: block;
-  margin-top: 6px;
+  margin-top: 4px;
   color: var(--pearl-2);
   font: 15px/1 Georgia, serif;
 }
@@ -3102,8 +3102,8 @@ button:focus-visible,
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
-  padding: 14px 0;
+  gap: 12px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -3143,7 +3143,7 @@ button:focus-visible,
 .featured-page[data-template="minimal"] .featured-leader {
   display: block;
   flex: 1;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   border-bottom: 1px dotted var(--line-strong);
 }
 
@@ -3163,7 +3163,7 @@ button:focus-visible,
 }
 
 .featured-page[data-template="monochrome"] .featured-card {
-  padding-bottom: 6px;
+  padding-bottom: 4px;
   border-bottom: 1px solid var(--ink-2);
 }
 
@@ -3181,7 +3181,7 @@ button:focus-visible,
 }
 
 .featured-page[data-template="monochrome"] .featured-body {
-  padding: 14px 2px 12px;
+  padding: 12px 2px 12px;
 }
 
 .featured-page[data-template="monochrome"] .featured-price {
@@ -3235,11 +3235,11 @@ button:focus-visible,
   /* Categories a tablet can be tapped on and read at arm's length. */
   .chips {
     height: 54px;
-    gap: 10px;
+    gap: 8px;
   }
 
   .chip {
-    padding: 9px 16px;
+    padding: 8px 16px;
     font-size: 14px;
   }
 
@@ -3255,7 +3255,7 @@ button:focus-visible,
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     grid-auto-rows: min-content;
-    column-gap: 26px;
+    column-gap: 24px;
     align-items: start;
   }
 
@@ -3393,7 +3393,7 @@ button:focus-visible,
   grid-template-columns: 44px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
-  padding: 12px 10px 12px 12px;
+  padding: 12px 8px 12px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 16px;
   background: var(--panel-glass);
@@ -3514,7 +3514,7 @@ button:focus-visible,
 .detail-front > .detail-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  padding-bottom: 18px;
+  padding-bottom: 16px;
 }
 
 @media (orientation: landscape) and (max-height: 620px) {
@@ -3535,7 +3535,7 @@ button:focus-visible,
 /* A search that found nothing: what was looked for, and the way back. */
 .search-empty {
   align-content: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 24px;
 }
 
@@ -3551,8 +3551,8 @@ button:focus-visible,
 
 .search-empty .secondary {
   min-height: 42px;
-  margin-top: 6px;
-  padding: 0 22px;
+  margin-top: 4px;
+  padding: 0 20px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--panel-2);
@@ -3579,11 +3579,11 @@ button:focus-visible,
 
   .chips {
     height: 42px;
-    padding-bottom: 6px;
+    padding-bottom: 4px;
   }
 
   .chip {
-    padding: 6px 14px;
+    padding: 4px 12px;
   }
 
   .search-box {
@@ -3591,7 +3591,7 @@ button:focus-visible,
   }
 
   .featured-hero {
-    margin: 0 0 14px;
+    margin: 0 0 12px;
   }
 
   .featured-hero h2 {
@@ -3639,7 +3639,7 @@ button:focus-visible,
 .quick-actions {
   display: grid;
   justify-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .quick-sub {
@@ -3668,8 +3668,8 @@ button:focus-visible,
 .cat-divider {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 18px 2px 8px;
+  gap: 8px;
+  margin: 16px 2px 8px;
   color: var(--accent-strong);
   font-size: 12px;
   font-weight: 600;
@@ -3692,14 +3692,14 @@ button:focus-visible,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-top: 4px;
 }
 
 .row-tag {
   font-size: 11px;
   line-height: 1.25;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--line-soft);
   background: var(--wash);
@@ -3710,8 +3710,8 @@ button:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin: 10px 0 2px;
+  gap: 4px;
+  margin: 8px 0 2px;
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -3784,7 +3784,7 @@ button:focus-visible,
 /* A dish's options, to choose from when the guest may order. */
 .dish-options.choosing fieldset {
   border: 0;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
@@ -3793,7 +3793,7 @@ button:focus-visible,
 
 .dish-options.choosing legend {
   width: 100%;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.06em;
@@ -3802,7 +3802,7 @@ button:focus-visible,
 .dish-options.choosing label {
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 7px 12px;
+  padding: 8px 12px;
   font-size: 13px;
   color: var(--ink-2);
   cursor: pointer;
@@ -3821,7 +3821,7 @@ button:focus-visible,
 }
 
 .detail-buy .primary.add-to-cart {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .cartbar {
@@ -3842,8 +3842,8 @@ button:focus-visible,
   height: 44px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 14px;
+  gap: 4px;
+  padding: 0 12px;
   border: 1px solid var(--accent-line);
   border-radius: 999px;
   background: var(--accent);
@@ -3880,19 +3880,19 @@ button:focus-visible,
 .service-calls {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .service-call {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 54px;
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--panel-2);
   color: var(--ink);
-  padding: 10px 14px;
+  padding: 8px 12px;
   font-size: 15px;
   font-weight: 500;
   text-align: left;
@@ -3951,7 +3951,7 @@ button:focus-visible,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 18px 10px;
+  padding: 16px 16px 8px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -3974,7 +3974,7 @@ button:focus-visible,
 .sheet-body {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 18px 22px;
+  padding: 12px 16px 20px;
 }
 
 /* Under the scrolling body, always in view: the cart's total and the order button. */
@@ -3982,14 +3982,14 @@ button:focus-visible,
   flex: 0 0 auto;
   display: grid;
   gap: 8px;
-  padding: 8px 18px 14px;
+  padding: 8px 16px 12px;
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
 
 .sheet-footer .total {
   border-top: 0;
-  padding: 0 3px;
+  padding: 0 4px;
 }
 
 .sheet-footer .cart-error {
@@ -4006,8 +4006,8 @@ button:focus-visible,
 
 /* The cart's "something to drink?": a short list, one tap each. */
 .cart-suggest {
-  margin: 4px 0 14px;
-  padding: 12px 14px;
+  margin: 4px 0 12px;
+  padding: 12px 12px;
   border: 1px dashed var(--line);
   border-radius: 12px;
 }
@@ -4054,8 +4054,8 @@ button:focus-visible,
   max-width: 460px;
   margin: 0 auto;
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel-3);
@@ -4064,7 +4064,7 @@ button:focus-visible,
 }
 .review-prompt p {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   margin: 0;
 }
 .review-prompt span {
@@ -4074,7 +4074,7 @@ button:focus-visible,
 .review-prompt-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 .review-prompt-actions a.primary {
   text-decoration: none;
@@ -4083,8 +4083,8 @@ button:focus-visible,
 
 /* At the table, before it is opened: said at the top of the cart. */
 .cart-hint.table-not-open {
-  margin: 0 0 10px;
-  padding: 10px 12px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -4094,7 +4094,7 @@ button:focus-visible,
 /* What signing up at the table brings, and that it came. */
 .signup-bonus {
   margin: 8px 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -4140,7 +4140,7 @@ button:focus-visible,
 
 .cart-line-text {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -4161,7 +4161,7 @@ button:focus-visible,
 .cart-channel {
   border: 0;
   padding: 0;
-  margin: 16px 0 10px;
+  margin: 16px 0 8px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -4181,7 +4181,7 @@ button:focus-visible,
   border-radius: 8px;
   background: var(--field);
   color: var(--ink-2);
-  padding: 11px 12px;
+  padding: 12px 12px;
   text-align: center;
   cursor: pointer;
 }
@@ -4202,7 +4202,7 @@ button:focus-visible,
 .segmented {
   display: flex;
   gap: 8px;
-  margin: 10px 0 14px;
+  margin: 8px 0 12px;
 }
 
 .guest-form {
@@ -4212,7 +4212,7 @@ button:focus-visible,
 
 .guest-form label {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -4240,7 +4240,7 @@ button:focus-visible,
 
 .guest-form.profile {
   margin-top: 16px;
-  padding-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--line-soft);
 }
 
@@ -4259,7 +4259,7 @@ button:focus-visible,
   border-radius: 7px;
   background: transparent;
   color: var(--danger-ink);
-  padding: 14px;
+  padding: 12px;
   font-weight: 700;
 }
 
@@ -4271,7 +4271,7 @@ button:focus-visible,
   margin-left: auto;
   flex: none;
   white-space: nowrap;
-  padding: 8px 14px;
+  padding: 8px 12px;
   font-size: 13px;
 }
 
@@ -4281,7 +4281,7 @@ button:focus-visible,
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   box-sizing: border-box;
   padding: 16px 12px;
@@ -4347,8 +4347,8 @@ button:focus-visible,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 12px 12px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
@@ -4377,7 +4377,7 @@ button:focus-visible,
 }
 
 .guest-preferences-body {
-  padding: 0 14px 14px;
+  padding: 0 12px 12px;
   border-top: 1px solid var(--line-soft);
 }
 
@@ -4413,8 +4413,8 @@ button:focus-visible,
 .marketing-opt {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
   font-size: 14px;
   cursor: pointer;
 }
@@ -4427,7 +4427,7 @@ button:focus-visible,
 
 .birthday-fields label {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -4451,14 +4451,14 @@ button:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line-soft);
 }
 
 .reward-list span,
 .points-history span {
   display: grid;
-  gap: 3px;
+  gap: 4px;
 }
 
 .reward-list small,
@@ -4477,7 +4477,7 @@ button:focus-visible,
 
 .guest-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   margin-top: 16px;
 }
 
@@ -4489,8 +4489,8 @@ button:focus-visible,
 .guest-privacy {
   display: grid;
   gap: 4px;
-  margin-top: 14px;
-  padding-top: 10px;
+  margin-top: 12px;
+  padding-top: 8px;
   border-top: 1px solid var(--line-soft);
 }
 
@@ -4503,7 +4503,7 @@ button:focus-visible,
 .privacy-notice summary {
   cursor: pointer;
   color: var(--accent-strong);
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .privacy-notice p {
@@ -4514,7 +4514,7 @@ button:focus-visible,
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel-2);
-  padding: 14px;
+  padding: 12px;
   margin-bottom: 12px;
 }
 
@@ -4531,7 +4531,7 @@ button:focus-visible,
 
 .my-order-head div {
   display: grid;
-  gap: 3px;
+  gap: 4px;
 }
 
 .my-order-head small {
@@ -4543,7 +4543,7 @@ button:focus-visible,
   min-width: 64px;
   display: grid;
   justify-items: center;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--accent-line);
   border-radius: 10px;
   background: var(--accent-wash);
@@ -4567,7 +4567,7 @@ button:focus-visible,
 .my-order-status {
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   font-size: 12px;
   color: var(--accent-strong);
   white-space: nowrap;
@@ -4580,7 +4580,7 @@ button:focus-visible,
 }
 
 .my-order-items {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   display: grid;
   gap: 4px;
   color: var(--ink-2);
@@ -4592,7 +4592,7 @@ button:focus-visible,
 }
 
 .my-order .total {
-  padding: 10px 2px 0;
+  padding: 8px 2px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4716,7 +4716,7 @@ button:focus-visible,
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: 8px 8px;
 }
 
 .buy-price .few-left {
@@ -4846,7 +4846,7 @@ button:focus-visible,
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, currentColor 12%, transparent);
   opacity: 0.75;
@@ -5081,7 +5081,7 @@ button:focus-visible,
   right: -5px;
   min-width: 20px;
   height: 20px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--ink);
   color: var(--bg);
@@ -5109,7 +5109,7 @@ button:focus-visible,
   bottom: calc(10px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
-  padding: 6px 14px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--panel-3);
@@ -5168,7 +5168,7 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
   max-height: min(84dvh, 720px);
   overflow: auto;
   display: grid;
-  gap: 14px;
+  gap: 12px;
   padding: 34px clamp(22px, 6vw, 34px) 26px;
   border: 1px solid var(--line-strong);
   border-radius: 20px;
@@ -5228,7 +5228,7 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
   justify-self: center;
   margin-top: 4px;
   min-height: 42px;
-  padding: 0 26px;
+  padding: 0 24px;
   border: 0;
   border-radius: 999px;
   background: var(--accent);
@@ -5276,7 +5276,7 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 .dial-code-select {
   min-width: 104px;
   max-width: 120px;
-  padding: 0 26px 0 10px;
+  padding: 0 24px 0 8px;
   border-radius: 12px;
   font-size: 15px;
   font-weight: 600;
@@ -5292,8 +5292,8 @@ body:has(.dish-detail-card, .sheet, [role="dialog"]) .guest-update-banner {
 
 /* "Forgot your password?": a real button, large enough to find and tap, then a small inline form. */
 .forgot-link { min-height: 44px; margin-top: 4px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
-.forgot-box { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2, var(--panel)); }
-.forgot-box form { display: grid; gap: 10px; }
+.forgot-box { display: grid; gap: 8px; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2, var(--panel)); }
+.forgot-box form { display: grid; gap: 8px; }
 .forgot-box label { display: grid; gap: 4px; font-size: 14px; }
 .forgot-box input { min-height: 44px; }
 .forgot-note { margin: 0; font-size: 14px; color: var(--muted); }
