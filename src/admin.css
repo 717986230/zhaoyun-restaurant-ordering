@@ -83,6 +83,9 @@
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
+  /* The gap between a page's blocks; a page narrows or widens it, and a title
+     or heading subtracts it again to sit close to what it introduces. */
+  --page-gap: var(--sp-5);
 
   /* The printed table card is paper, and paper is warm. */
   --paper: #f6f3ef;
@@ -631,8 +634,9 @@ h2 {
 
 .filter-tabs {
   display: flex;
-  gap: 6px;
-  margin: 14px 0 10px;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
 }
 
 .filter-tabs button {
@@ -2396,11 +2400,13 @@ em.voided {
   margin: 0 auto;
   padding: var(--sp-4) var(--sp-4) 40px;
   display: grid;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
 }
 
+/* A page title belongs to what is under it: 16px, whatever the gap between
+   the page's blocks is (24 on a phone, 32 on a desktop). */
 .settings-title {
-  margin: 0;
+  margin: 0 0 calc(var(--sp-4) - var(--page-gap));
 }
 
 /* The page's three groups: buttons at the top to jump to each, and a
@@ -2409,11 +2415,11 @@ em.voided {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 4px 0 0;
+  margin: calc(var(--sp-4) - var(--page-gap)) 0 0;
 }
 
 .settings-group {
-  margin: var(--sp-2) 0 var(--sp-1);
+  margin: 0 0 calc(var(--sp-3) - var(--page-gap));
   padding-bottom: var(--sp-2);
   border-bottom: 1px solid var(--a-line);
   color: var(--a-ink-2);
@@ -2433,7 +2439,7 @@ em.voided {
 
 .settings-grid > * {
   break-inside: avoid;
-  margin: 0 0 var(--sp-4);
+  margin: 0 0 var(--sp-3);
 }
 
 .settings-grid > .wide {
@@ -2448,12 +2454,19 @@ em.voided {
 @media (min-width: 640px) {
   .settings-page {
     padding-inline: var(--sp-5);
-    gap: var(--sp-5);
   }
 }
 @media (min-width: 1100px) {
   .settings-page {
+    --page-gap: var(--sp-6);
+    gap: var(--sp-6);
     padding-inline: var(--sp-6);
+  }
+}
+
+@media (min-width: 907px) {
+  .settings-grid > * {
+    margin-bottom: var(--sp-4);
   }
 }
 
@@ -5008,7 +5021,7 @@ button.report-tile-link:hover {
 }
 
 .res-views {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .res-warn {
@@ -5031,6 +5044,18 @@ button.report-tile-link:hover {
 
 #reservationsPanel .settings-page {
   grid-template-columns: minmax(0, 1fr);
+  /* The banner, the day switch and the day's list are one working group, so
+     they sit 12px apart; the settings cards under them are 16 apart and
+     24 from the list. */
+  --page-gap: var(--sp-3);
+  gap: var(--sp-3);
+}
+#reservationsPanel .settings-section {
+  margin-top: var(--sp-1);
+}
+#reservationsPanel .settings-page > .admin-empty,
+#reservationsPanel .settings-page > .res-records {
+  margin-bottom: var(--sp-2);
 }
 
 .res-records {
@@ -6702,7 +6727,7 @@ button.report-tile-link:hover {
 }
 
 .go-live-card {
-  margin-top: 16px;
+  margin-top: 0;
   border: 1px solid var(--a-line);
   border-radius: var(--r-lg);
   background: var(--a-card);
@@ -6991,7 +7016,6 @@ button.report-tile-link:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  margin-bottom: 14px;
 }
 
 /* ───────────────────────── Navigation ─────────────────────────
@@ -7041,8 +7065,8 @@ button.report-tile-link:hover {
     width: var(--a-nav-w);
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px 14px;
+    gap: 8px;
+    padding: 8px 12px 16px;
     background: var(--a-head);
     overflow-x: hidden;
     overflow-y: auto;
@@ -7108,7 +7132,7 @@ button.report-tile-link:hover {
     left: 0;
     z-index: 40;
     display: flex;
-    gap: 3px;
+    gap: 4px;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     background: var(--a-head);
     box-shadow: 0 -6px 18px var(--a-shadow-1);
