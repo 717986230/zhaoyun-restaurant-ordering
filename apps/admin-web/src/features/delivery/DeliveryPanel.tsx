@@ -145,7 +145,7 @@ export function DeliveryPanel({ api, role, settings, notify, failed, onSaveSetti
           <dt>{t("dlAddress")}</dt><dd>{open.address || "—"}</dd>
           <dt>{t("dlNotes")}</dt><dd>{open.notes || "—"}</dd>
           <dt>{t("dlItems")}</dt><dd><ul className="dl-items">{open.items.map((item, index) => <li key={index}>
-            {item.quantity}× {item.name} <span>{money(item.unitCents * item.quantity)}</span>
+            {item.quantity}× {item.name}{item.quantity > 1 ? ` (${money(item.unitCents)})` : ""} <span>{money(item.unitCents * item.quantity)}</span>
             {item.options.length > 0 && <small>{item.options.map((option) => option.name).join(" · ")}</small>}
             {item.note && <small>{item.note}</small>}
           </li>)}</ul></dd>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { RestaurantTable, StaffRole, TableOverview } from "@zhaoyun/api-client";
 import type { ApiBill, ApiServiceRequest, ApiToday, MenuLanguage, PosStaffActivity } from "@zhaoyun/contracts";
@@ -136,6 +136,9 @@ export function TablesPanel(props: Props) {
   const takings = floor.reduce((sum, table) => sum + table.total, 0);
   const manager = props.role === "manager";
   const [editing, setEditing] = useState(false);
+  // The 桌位设置 menu: it folds again once a choice is made.
+  const setupMenu = useRef<HTMLDetailsElement | null>(null);
+  const closeSetupMenu = () => { if (setupMenu.current) setupMenu.current.open = false; };
   // The table whose number and label are being changed, in its own card.
   const [renaming, setRenaming] = useState<string | null>(null);
   // Which tables the grid shows: everything, or one state at a time.
@@ -200,10 +203,16 @@ export function TablesPanel(props: Props) {
         <p>{t("tablesLead", { seated: seated.length, total: takings.toFixed(2) })}</p>
       </div>
       <div className="list-head-actions">
-        {manager && !editing && <button className="primary-action" data-action="generate-tables" disabled={props.busy} onClick={() => void startEditing()}>{t("tablesGenerate")}</button>}
-        {manager && <button className="ghost-action" disabled={props.busy || !props.registeredTables.length} onClick={() => setShowCards(true)}>{t("printCards")}</button>}
-        {manager && <button className={editing ? "primary-action" : "ghost-action"} data-action="edit-tables" disabled={props.busy}
-          onClick={() => { if (editing) { setEditing(false); setRenaming(null); } else void startEditing(); }}>{t(editing ? "tablesEditDone" : "tablesEdit")}</button>}
+        {manager && editing && <button className="primary-action" data-action="edit-tables" disabled={props.busy}
+          onClick={() => { setEditing(false); setRenaming(null); }}>{t("tablesEditDone")}</button>}
+        {manager && <details className="head-menu" ref={setupMenu}>
+          <summary className="ghost-action" data-action="table-setup">{t("tablesSetup")} ▾</summary>
+          <div className="head-menu-list">
+            <button className="ghost-action" data-action="generate-tables" disabled={props.busy} onClick={() => { closeSetupMenu(); void startEditing(); }}>{t("tablesGenerate")}</button>
+            {!editing && <button className="ghost-action" data-action="edit-tables" disabled={props.busy} onClick={() => { closeSetupMenu(); void startEditing(); }}>{t("tablesEdit")}</button>}
+            <button className="ghost-action" disabled={props.busy || !props.registeredTables.length} onClick={() => { closeSetupMenu(); setShowCards(true); }}>{t("printCards")}</button>
+          </div>
+        </details>}
         <button className="ghost-action" onClick={() => void props.onRefresh()} disabled={props.busy}>{t("refresh")}</button>
       </div>
     </div>

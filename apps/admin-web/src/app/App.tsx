@@ -697,6 +697,10 @@ export function App() {
     window.location.href = "index.html";
   }
 
+  // The booking 今日 pointed at, for the bookings page to bring into view.
+  const [focusReservation, setFocusReservation] = useState<string | null>(null);
+  const clearFocusReservation = useCallback(() => setFocusReservation(null), []);
+
   function setTab(tab: AdminTab) {
     setState((current) => ({ ...current, tab }));
     try { if (location.hash.replace(/^#/, "") !== tab) location.hash = tab; } catch { /* no history in this environment */ }
@@ -867,7 +871,7 @@ export function App() {
       />}
       {state.tab === "printers" && <PrintersPanel printers={state.printers} bridges={state.printBridges} queue={state.printQueue} found={state.printFound} dishesPerStation={dishesPerStation} apiBase={adminApi.storage.baseUrl} onDelete={deletePrinter} onTestRemote={testPrinterRemote} onPairBridge={pairPrintBridge} discovered={state.discoveredPrinters} editing={state.editingPrinter} native={nativePrinter.isNative()} onEdit={(editingPrinter) => setState((current) => ({ ...current, editingPrinter }))} onDiscover={discoverPrinters} onDiscoverNetwork={discoverNetworkPrinters} onSave={savePrinter} onTest={testPrinter} />}
       {state.tab === "delivery" && <DeliveryPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
-      {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
+      {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} focusReference={focusReservation} onFocusDone={clearFocusReservation} />}
       {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "orders" && state.settings && <OrdersPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "stock" && <StockPanel api={adminApi} products={state.products} navLabels={state.settings?.navLabels} onRefresh={async () => { await connect(); }} notify={notify} failed={reportFailed} />}
@@ -877,6 +881,8 @@ export function App() {
         failed={reportFailed}
         liveTick={reservationTick + state.orders.length}
         onNavigate={setTab}
+        onOpenBooking={(reference) => { setFocusReservation(reference); setTab("reservations"); }}
+        role={state.role}
         failedPrintsCount={state.failedJobs.length}
         openCallsCount={state.requests.filter((request) => request.status !== "completed" && request.status !== "cancelled").length}
         deliveryCount={state.deliveryOrders.length}

@@ -4905,6 +4905,23 @@ button.report-tile-link:hover {
   gap: 6px;
 }
 
+/* One wrapper for the table and the buttons; on a wide screen the row's own grid places them. */
+.res-controls {
+  display: contents;
+}
+
+.res-table select {
+  width: 100%;
+  min-height: 34px;
+}
+
+/* The booking 今日 pointed at, marked for a moment. */
+.res-row.res-flash {
+  border-color: var(--a-accent-ink);
+  box-shadow: 0 0 0 2px var(--a-accent-wash);
+}
+
+
 /* Days on their own line; from – to and remove level under them. */
 .res-period {
   display: grid;
@@ -5577,6 +5594,19 @@ button.report-tile-link:hover {
   background: var(--a-scrim);
 }
 
+/* The record card of the orders and delivery pages sits straight in the scrim:
+   it needs the same card as .res-dialog-card, or its text lies on the page. */
+.res-dialog > .res-print {
+  width: min(520px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  border-radius: var(--r-sm);
+  background: var(--a-card);
+  color: var(--a-ink);
+  padding: 20px;
+  border: 1px solid var(--a-line);
+}
+
 .res-dialog-card {
   width: min(520px, 100%);
   max-height: 90vh;
@@ -5797,20 +5827,52 @@ button.report-tile-link:hover {
 }
 
 @media (max-width: 760px) {
+  /* A booking in two lines: who and when with the state on the first, the
+     table and the buttons together on the second (it was five stacked rows). */
   .res-row {
-    /* First column sizes to its content (the time, or 「第 N 位 / 已等 N 分钟」)
-       instead of a fixed 64px that cut the waited text onto a third line. */
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    align-items: start;
   }
 
-  .res-state,
-  .res-table,
-  .res-actions {
-    grid-column: 2;
+  .res-state {
+    grid-column: 3;
+    grid-row: 1;
+    justify-items: end;
+  }
+
+  .res-controls {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .res-controls .res-table {
+    flex: 0 0 auto;
+  }
+
+  .res-controls .res-table label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .res-controls .res-table input,
+  .res-controls .res-table select {
+    width: 96px;
   }
 
   .res-actions {
-    justify-content: flex-start;
+    flex: 1;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .res-actions button {
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 14px;
   }
 }
 
@@ -6325,6 +6387,112 @@ button.report-tile-link:hover {
 }
 .today-status.pending {
   color: var(--a-danger);
+}
+/* A booking in the list is one tap to its row on the bookings page. */
+.today-list li.today-booking {
+  display: block;
+  padding: 0;
+}
+.today-open {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 4px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.today-open:hover {
+  background: var(--a-tint);
+}
+.today-open::after {
+  content: "›";
+  grid-column: 4;
+  color: var(--a-faint);
+}
+
+/* 日结 on 今日: one slim line, the last closing and what is still open. */
+.today-closing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--r-md);
+  background: var(--a-card);
+  color: var(--a-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.today-closing:hover {
+  background: var(--a-tint);
+}
+.today-closing > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.today-closing small {
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.today-closing em {
+  flex: none;
+  color: var(--a-accent-ink);
+  font-style: normal;
+  font-weight: 650;
+  font-size: 13px;
+}
+
+/* 桌位设置: the rarely used table buttons in one menu. */
+.head-menu {
+  position: relative;
+}
+.head-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.head-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.head-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  min-width: 190px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--r-md);
+  background: var(--a-card);
+  box-shadow: 0 8px 24px var(--a-shadow-1);
+}
+.head-menu-list button {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+/* On a phone the button sits at the left edge: open to the right. */
+@media (max-width: 760px) {
+  .head-menu-list {
+    right: auto;
+    left: 0;
+  }
 }
 
 /* A form says what blocks its save, in place. */

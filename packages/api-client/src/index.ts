@@ -512,6 +512,8 @@ export class AdminApi {
   /** Current open shift Z-Report preview and day closing (manager). */
   closingPreview(): Promise<{ totals: ApiClosingTotals }> { return this.#request("/api/admin/day-closings/preview"); }
   closeDay(): Promise<{ closing: ApiClosing }> { return this.#request("/api/admin/day-closings", { method: "POST" }); }
+  /** The latest day closings, newest first (manager). */
+  closings(limit = 30): Promise<{ closings: ApiClosing[] }> { return this.#request(`/api/admin/day-closings?limit=${limit}`); }
   /** 会员数据导出: every member as one Excel-friendly CSV file (manager only). */
   async exportMembers(lang: string): Promise<{ blob: Blob; fileName: string; cardsPending: number }> {
     const response = await fetch(`${this.storage.baseUrl}/api/admin/members/export?lang=${encodeURIComponent(lang)}`, { headers: { "x-admin-token": this.storage.token } });

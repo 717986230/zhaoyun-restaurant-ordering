@@ -57,3 +57,43 @@ describe("reservation steps", () => {
     expect(createReservation).not.toHaveBeenCalled();
   });
 });
+
+describe("choosing a table for a booking", () => {
+  const tables = [{ table: "A1", seats: 6 }, { table: "B1", seats: 4 }, { table: "C6", seats: 2 }];
+  function setupTables(rows: Array<Record<string, unknown>>) {
+    const updateReservation = vi.fn().mockResolvedValue({ reservation: {} });
+    const api = { reservations: vi.fn().mockResolvedValue({ reservations: rows, durationMinutes: 120 }), updateReservation, reservationSlots: vi.fn() } as unknown as AdminApi;
+    render(<><ConfirmHost /><ReservationsPanel api={api} role="staff" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true, tables, durationMinutes: 120 } } as never} notify={vi.fn()} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);
+    return { updateReservation };
+  }
+  const selectOf = async (reference: string) => (await waitFor(() => { const el = document.querySelector(`[data-reference="${reference}"] select`) as HTMLSelectElement; expect(el).toBeTruthy(); return el; }));
+
+  it("lists the free tables that seat the party first, and the rest apart", async () => {
+    setupTables([{ ...booking("a", "confirmed"), party: 4 }, { ...booking("b", "confirmed"), party: 2, time: "19:30", table: "B1" }]);
+    const select = await selectOf("a");
+    const groups = Array.from(select.querySelectorAll("optgroup")).map((group) => [group.label, Array.from(group.querySelectorAll("option")).map((option) => option.textContent)]);
+    // B1 is held by the 19:30 booking (inside the two-hour stay), C6 is too small.
+    expect(groups[0]![1]).toEqual(["A1 · 6 座"]);
+    expect(groups[1]![1]).toEqual(["B1 · 4 座 · 已订 19:30", "C6 · 2 座 · 不够坐"]);
+    expect((select.querySelector('option[value="B1"]') as HTMLOptionElement).disabled).toBe(true);
+  });
+
+  it("gives the booking the table that is picked", async () => {
+    const { updateReservation } = setupTables([{ ...booking("a", "confirmed"), party: 4 }]);
+    fireEvent.change(await selectOf("a"), { target: { value: "A1" } });
+    await waitFor(() => expect(updateReservation).toHaveBeenCalledWith("a", { table: "A1" }));
+  });
+
+  it("asks before seating a booking that has no table", async () => {
+    const { updateReservation } = setupTables([booking("a", "confirmed")]);
+    await selectOf("a");
+    fireEvent.click(document.querySelector('[data-action="seated"]')!);
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getAllByRole("button")[0]!);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(updateReservation).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector('[data-action="seated"]')!);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getAllByRole("button").at(-1)!);
+    await waitFor(() => expect(updateReservation).toHaveBeenCalledWith("a", { status: "seated" }));
+  });
+});
