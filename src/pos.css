@@ -309,6 +309,10 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-line-noteedit .pos-line-noteinput { margin-top: 0; flex: 1; }
 .pos-sheet-close { display: none; }
 /* 等叫/叫起: a held line's toggle, badge and the 叫起 button on a sent line. */
+/* Inside .pos-stepper these two lost to its 22px / 44px-wide button rule, so 等叫
+   showed oversized and spilled out of its box: restate size and width here. */
+.pos-stepper .pos-line-holdbtn { width: auto; min-width: 44px; font-size: 14px; }
+.pos-stepper .pos-line-notebtn { font-size: 18px; }
 .pos-line-holdbtn { min-height: 44px; padding: 0 12px; white-space: nowrap; font-size: 14px; border-color: var(--p-warn); color: var(--p-warn); background: transparent; }
 .pos-line-holdbtn[aria-pressed="true"] { color: var(--p-bg); background: var(--p-warn); }
 .pos-line-hold { color: var(--p-warn); font-weight: 700; }
