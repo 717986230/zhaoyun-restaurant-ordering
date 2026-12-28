@@ -78,6 +78,7 @@ import {
 import { assertStock, normalizeStockInput, restaurantDay, RETURN_STOCK_SQL, setStockStatement, stockDemand, stockView, takeStockStatements } from "./stock.mjs";
 import { normalizePromotion, promotionView } from "./promotions.mjs";
 import { matchesSegment, normalizeSegment } from "./segments.mjs";
+import { ACCOUNTING_KINDS, accountingCsv, accountingFileName } from "./accounting-export.mjs";
 import { normalizeShift, shiftView } from "./roster.mjs";
 import { createReservationStore } from "./reservation-store.mjs";
 import { createWaitlistStore } from "./waitlist-store.mjs";
@@ -2439,6 +2440,18 @@ export function createStore(driver, options = {}) {
       // The delivery platforms' orders beside the register's: their money is the platform's to collect, not in the receipts.
       report.delivery = await deliveryStore.totalsFor(range.readFrom, range.readTo, range.from, range.to);
       return report;
+    },
+    /** 账务导出 for the tax adviser: the receipts of the manager's days as one CSV (shared/accounting-export.mjs). */
+    accountingExport: async (from, to, kind, language) => {
+      if (!ACCOUNTING_KINDS.includes(kind)) {
+        const error = new Error("kind is receipts or days");
+        error.status = 400;
+        error.code = "BAD_KIND";
+        throw error;
+      }
+      const range = reportRange(from, to);
+      const rows = await all(REPORT_RECEIPTS_SQL, tenantId, range.readFrom, range.readTo);
+      return { ...accountingCsv(rows, range, (await getSettings()).timeZone, language, kind), fileName: accountingFileName(kind, range) };
     },
     /** 会员数据看板: read-only member analytics over the manager's days (shared/reports.mjs). */
     memberReport: async (from, to) => {

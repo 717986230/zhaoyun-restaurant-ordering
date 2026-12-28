@@ -29,7 +29,7 @@ function reportError(message) {
  * guest's later meal on that balance or voucher is). A storno carries its
  * lines negated, so it takes the same amount back out.
  */
-function dishCentsOf(row) {
+export function dishCentsOf(row) {
   let other = 0;
   let dishLines = 0;
   for (const line of parseJson(row.lines_json, [])) {
@@ -69,7 +69,7 @@ export function reportRange(fromInput, toInput) {
 }
 
 /** A moment as the restaurant's calendar day and hour. */
-function localParts(timeZone) {
+export function localParts(timeZone) {
   const format = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",

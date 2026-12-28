@@ -530,6 +530,13 @@ export class AdminApi {
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
     return { blob: await response.blob(), fileName: name ?? "members.csv", cardsPending: Number(response.headers.get("x-cards-pending")) || 0 };
   }
+  /** 账务导出: the receipts of the days as a CSV for the tax adviser — one line per receipt, or one per day (manager only). */
+  async exportAccounting(from: string, to: string, kind: "receipts" | "days", lang: string): Promise<{ blob: Blob; fileName: string }> {
+    const response = await fetch(`${this.storage.baseUrl}/api/admin/reports/accounting?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&kind=${kind}&lang=${encodeURIComponent(lang)}`, { headers: { "x-admin-token": this.storage.token } });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { blob: await response.blob(), fileName: name ?? `accounting_${from}_${to}.csv` };
+  }
   /** A guest's data, for a request that reached the restaurant by e-mail or at the counter. */
   exportCustomer(id: string): Promise<CustomerDataExport> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}/export`); }
   // Table bookings: the floor's list, one taken by phone, a change, an erasure.
