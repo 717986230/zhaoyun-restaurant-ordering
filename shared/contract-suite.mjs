@@ -2312,6 +2312,32 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       assert.match(health.headers["content-security-policy"] ?? "", /(frame-ancestors 'none'|default-src 'none')/);
     }],
 
+    ["the tax adviser's export: manager only, one line per receipt, totals equal the report to the cent, audited and never cached", async () => {
+      const { timeZone } = (await call("GET", "/api/admin/settings", { admin: true })).json;
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const url = (kind, lang = "de") => `/api/admin/reports/accounting?from=${today}&to=${today}&kind=${kind}&lang=${lang}`;
+      assert.equal((await call("GET", url("receipts"), { role: "staff" })).status, 403, "the manager's");
+      assert.equal((await call("GET", url("receipts"), {})).status, 401);
+      assert.equal((await call("GET", url("nonsense"), { role: "manager" })).status, 400);
+      assert.equal((await call("GET", `/api/admin/reports/accounting?from=bad&to=${today}`, { role: "manager" })).status, 400);
+      const file = await call("GET", url("receipts"), { role: "manager" });
+      assert.equal(file.status, 200);
+      assert.match(String(file.headers["content-type"]), /text\/csv/);
+      assert.match(String(file.headers["content-disposition"]), /attachment; filename="belegliste_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv"/);
+      assert.equal(file.headers["cache-control"], "no-store");
+      const fileText = Buffer.from(file.bytes).toString("utf8");
+      assert.ok(fileText.startsWith("\uFEFFsep=;\r\n"), "BOM and separator hint");
+      const lines = fileText.trim().split("\r\n");
+      assert.equal(lines.length - 2, Number(file.headers["x-receipt-count"]), "one line per receipt");
+      const report = (await call("GET", `/api/admin/reports/sales?from=${today}&to=${today}`, { admin: true })).json.report;
+      assert.equal(lines.length - 2, report.totals.sales + report.totals.stornos);
+      const days = Buffer.from((await call("GET", url("days", "en"), { role: "manager" })).bytes).toString("utf8").trim().split("\r\n");
+      const totalRow = days.at(-1).split(";");
+      assert.equal(totalRow[3], `"${(report.totals.grossCents / 100).toFixed(2)}"`, "the Summe line is the day's gross, to the cent");
+      const audit = (await call("GET", "/api/admin/audit", { role: "manager" })).json.entries.find((entry) => entry.route === "/api/admin/reports/accounting");
+      assert.ok(audit && audit.detail.exported === "accounting", "every export is in the audit log");
+    }],
+
     ["the sales report adds up to the receipts: per day, per hour, per dish and per waiter, in the restaurant's own days", async () => {
       const { timeZone } = (await call("GET", "/api/admin/settings", { admin: true })).json;
       const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
