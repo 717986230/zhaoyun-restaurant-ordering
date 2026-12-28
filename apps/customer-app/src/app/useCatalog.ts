@@ -5,7 +5,11 @@ import { DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME } from "@zhaoyun/domain";
 import { apiBaseUrl, mapApiProduct, restaurantApi } from "./api";
 import bundled from "./bundled-catalog.json";
 
-const cacheKey = "zy_catalog_cache_v3";
+import { restaurantSlug } from "./restaurant";
+
+/** One cached menu per restaurant: another restaurant's menu is never shown as this one's. */
+const cacheKeyBase = "zy_catalog_cache_v3";
+const cacheKeyOf = () => (restaurantSlug() ? `${cacheKeyBase}:${restaurantSlug()}` : cacheKeyBase);
 
 interface Catalog {
   products: Product[];
@@ -21,7 +25,7 @@ interface Catalog {
 /** The 菜单样式 this phone last saw, for the booking page's colours. */
 export function cachedMenuTheme(): MenuThemeId | undefined {
   try {
-    return (JSON.parse(localStorage.getItem(cacheKey) || "null") as Catalog | null)?.theme;
+    return (JSON.parse(localStorage.getItem(cacheKeyOf()) || "null") as Catalog | null)?.theme;
   } catch {
     return undefined;
   }
@@ -29,7 +33,7 @@ export function cachedMenuTheme(): MenuThemeId | undefined {
 
 export function cachedMenuSettings(): ApiMenuSettings | undefined {
   try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey) || "null") as Catalog | null;
+    const cached = JSON.parse(localStorage.getItem(cacheKeyOf()) || "null") as Catalog | null;
     return cached?.menu;
   } catch {
     return undefined;
@@ -48,14 +52,19 @@ export function cachedMenuSettings(): ApiMenuSettings | undefined {
  */
 const bundledCatalog: Product[] = (bundled as unknown as ApiCatalogProduct[]).map(mapApiProduct);
 
+/** The menu built into the app is the default restaurant's own; any other restaurant starts empty until its server answers. */
+function fallbackCatalog(): Catalog {
+  return { products: restaurantSlug() ? [] : bundledCatalog, theme: DEFAULT_MENU_THEME, languages: DEFAULT_MENU_LANGUAGES };
+}
+
 function cachedCatalog(): Catalog {
   try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey) || "null") as Catalog | null;
+    const cached = JSON.parse(localStorage.getItem(cacheKeyOf()) || "null") as Catalog | null;
     return cached && Array.isArray(cached.products) && cached.products.length
       ? cached
-      : { products: bundledCatalog, theme: DEFAULT_MENU_THEME, languages: DEFAULT_MENU_LANGUAGES };
+      : fallbackCatalog();
   } catch {
-    return { products: bundledCatalog, theme: DEFAULT_MENU_THEME, languages: DEFAULT_MENU_LANGUAGES };
+    return fallbackCatalog();
   }
 }
 
@@ -77,7 +86,7 @@ export function useCatalog() {
         languages: languages?.length ? languages : DEFAULT_MENU_LANGUAGES,
         ...(menu ? { menu } : {})
       };
-      localStorage.setItem(cacheKey, JSON.stringify(catalog));
+      localStorage.setItem(cacheKeyOf(), JSON.stringify(catalog));
       return catalog;
     },
     initialData: cachedCatalog,

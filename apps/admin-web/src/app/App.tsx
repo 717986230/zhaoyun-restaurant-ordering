@@ -16,6 +16,7 @@ import { PrintersPanel } from "../features/printers/PrintersPanel";
 import { SettingsPanel } from "../features/settings/SettingsPanel";
 import { MembersPanel } from "../features/members/MembersPanel";
 import { LinksPanel } from "../features/links/LinksPanel";
+import { OwnerPanel } from "../features/owner/OwnerPanel";
 import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { OrdersPanel } from "../features/orders/OrdersPanel";
 import { StockPanel } from "../features/stock/StockPanel";
@@ -62,7 +63,13 @@ const LIVE_SETTLE_MS = 250;
  * appear once ordering is switched on: while the menu is view-only they would
  * be three empty screens.
  */
-function tabsFor(role: StaffRole, showOrdering: boolean): AdminTab[] {
+function tabsFor(role: StaffRole, showOrdering: boolean, owner = false): AdminTab[] {
+  const tabs = managerTabs(role, showOrdering);
+  // 总控 is the platform owner's own page: only their account sees it.
+  return owner && role === "manager" ? [...tabs, "owner"] : tabs;
+}
+
+function managerTabs(role: StaffRole, showOrdering: boolean): AdminTab[] {
   if (role === "kitchen") return ["board"];
   if (role === "staff") return ["board", "tables", "reservations", "delivery", "links"];
   // 报表 (the money view) and 桌位 (table status — who is seated, which bills are
@@ -88,7 +95,8 @@ const TAB_KEYS: Record<AdminTab, CopyKey> = {
   members: "tabMembers",
   system: "tabSettings",
   links: "tabLinks",
-  today: "tabToday"
+  today: "tabToday",
+  owner: "tabOwner"
 };
 
 const ROLE_KEYS: Record<StaffRole, CopyKey> = { manager: "roleManager", staff: "roleStaff", kitchen: "roleKitchen" };
@@ -103,7 +111,8 @@ const TAB_GROUPS: Array<{ label: CopyKey; tabs: AdminTab[] }> = [
   { label: "navGroupFloor", tabs: ["today", "members", "tables", "reservations", "board", "delivery"] },
   { label: "navGroupMenu", tabs: ["catalog", "stock", "printers"] },
   { label: "navGroupBusiness", tabs: ["reports", "orders", "promos", "system"] },
-  { label: "navGroupGuests", tabs: ["links"] }
+  { label: "navGroupGuests", tabs: ["links"] },
+  { label: "navGroupPlatform", tabs: ["owner"] }
 ];
 
 /**
@@ -186,7 +195,7 @@ export function App() {
         ])
         : [{ products: [] }, { printers: [] }, null, { orders: [] }, { requests: [] }, { tables: [] }];
       setState((current) => {
-        const tabs = tabsFor(role, settings?.showOrdering ?? false);
+        const tabs = tabsFor(role, settings?.showOrdering ?? false, account?.role === "owner");
         return {
           ...current,
           role,
@@ -629,7 +638,7 @@ export function App() {
         for (const key of Object.keys(change) as Array<keyof ApiSettings>) {
           if (current.settings[key] === optimistic[key]) (merged as Record<string, unknown>)[key] = saved[key];
         }
-        const tabs = current.role ? tabsFor(current.role, merged.showOrdering) : [];
+        const tabs = current.role ? tabsFor(current.role, merged.showOrdering, current.account?.role === "owner") : [];
         return { ...current, settings: merged, tab: current.role && !tabs.includes(current.tab) ? "system" : current.tab };
       });
       notify(t(done));
@@ -757,7 +766,7 @@ export function App() {
     </div>;
   }
 
-  const tabs = state.role ? tabsFor(state.role, state.settings?.showOrdering ?? false) : (["system"] as AdminTab[]);
+  const tabs = state.role ? tabsFor(state.role, state.settings?.showOrdering ?? false, state.account?.role === "owner") : (["system"] as AdminTab[]);
 
   return <><div className="admin-shell">
     {/* Who, where and the way out stay on screen however far down a page is. */}
@@ -892,6 +901,7 @@ export function App() {
         tablesCount={realTableCount(state.tables)}
         printersReady={state.printers.length > 0 || state.printBridges.length > 0}
       />}
+      {state.tab === "owner" && <OwnerPanel api={adminApi} notify={notify} failed={saveFailed} />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
       {state.tab === "members" && <MembersPanel api={adminApi} products={state.products} settings={state.settings} notify={notify} failed={saveFailed} onSaveSettings={saveSettings} />}
       {state.tab === "system" && <SettingsPanel

@@ -1430,9 +1430,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { value, invalid } = await body(request, TenantBody);
         if (invalid) return invalid;
         try {
+          // A new restaurant starts with an empty menu: never a copy of another
+          // restaurant's dishes, prices and photos (provisionTenant is a test fixture).
           const tenant = await store.createTenant(value);
-          const provisioned = await store.provisionTenant(tenant.id);
-          return json({ tenant, provisioned }, 201);
+          return json({ tenant }, 201);
         } catch (error) {
           return fail(error.message);
         }

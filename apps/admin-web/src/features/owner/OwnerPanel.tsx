@@ -1,0 +1,95 @@
+import type { AdminApi } from "@zhaoyun/api-client";
+import type { ApiTenant, ApiTenantInvite } from "@zhaoyun/contracts";
+import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "../../components/Confirm";
+import { formatMoney, useI18n } from "../../app/i18n";
+
+/**
+ * 总控: the platform owner's view of the restaurants this system serves —
+ * numbers only (orders, sales, dishes, accounts, guests), never an order, a
+ * guest or a price. Open a restaurant (empty menu, its admin gets a link to
+ * set their own password), turn one off or on.
+ */
+export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (message: string) => void; failed: (error: unknown) => void }) {
+  const { t, language } = useI18n();
+  const [tenants, setTenants] = useState<ApiTenant[]>([]);
+  const [opening, setOpening] = useState(false);
+  const [invite, setInvite] = useState<(ApiTenantInvite & { menu: string }) | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => api.tenants().then(({ tenants: rows }) => setTenants(rows)).catch(failed), [api, failed]);
+  useEffect(() => { void load(); }, [load]);
+
+  const toggle = async (tenant: ApiTenant) => {
+    const turnOff = tenant.status === "active";
+    const ok = await askConfirm(turnOff
+      ? { message: t("ownerOffConfirm", { name: tenant.name }), details: [t("ownerOffDetail")], confirmLabel: t("ownerOff"), danger: true }
+      : { message: t("ownerOnConfirm", { name: tenant.name }), confirmLabel: t("ownerOn") });
+    if (!ok) return;
+    try {
+      await api.setTenantStatus(tenant.id, turnOff ? "disabled" : "active");
+      notify(t(turnOff ? "ownerOffDone" : "ownerOnDone", { name: tenant.name }));
+      await load();
+    } catch (error) { failed(error); }
+  };
+
+  const open = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const slug = String(form.get("slug") ?? "").trim().toLowerCase();
+    setBusy(true);
+    try {
+      const result = await api.openTenant({ slug, name: String(form.get("name") ?? "").trim(), login: String(form.get("login") ?? "").trim(), email: String(form.get("email") ?? "").trim() || undefined });
+      setInvite({ ...result, menu: `${window.location.origin}/?restaurant=${slug}` });
+      setOpening(false);
+      await load();
+    } catch (error) { failed(error); } finally { setBusy(false); }
+  };
+
+  const money = (cents: number) => formatMoney(cents, language);
+  return <section id="ownerPanel" className="admin-panel active">
+    <div className="settings-page">
+      <div className="report-card-head">
+        <h1 className="settings-title">{t("tabOwner")}</h1>
+        <button type="button" className="primary-action" onClick={() => setOpening((value) => !value)}>{t("ownerOpen")}</button>
+      </div>
+      <p className="settings-hint">{t("ownerHint")}</p>
+
+      {opening && <section className="report-card">
+        <form className="editor-form" onSubmit={open}>
+          <label><span>{t("ownerSlug")}</span><input name="slug" required minLength={3} maxLength={64} pattern="[a-z0-9][a-z0-9\-]{2,63}" placeholder="golden-dragon" /></label>
+          <label><span>{t("ownerName")}</span><input name="name" required maxLength={40} /></label>
+          <label><span>{t("ownerLogin")}</span><input name="login" required maxLength={64} autoComplete="off" /></label>
+          <label><span>{t("ownerEmail")}</span><input name="email" type="email" maxLength={254} autoComplete="off" /><small className="settings-hint">{t("ownerEmailHint")}</small></label>
+          <button className="primary-action" type="submit" disabled={busy}>{t("ownerOpenSubmit")}</button>
+        </form>
+      </section>}
+
+      {invite && <section className="report-card" aria-live="polite">
+        <h2>{t("ownerInviteTitle")}</h2>
+        <p className="settings-hint">{invite.token ? t("ownerInviteLink") : t("ownerInviteSent")}</p>
+        <p><code>{invite.inviteUrl}</code></p>
+        <p className="settings-hint">{t("ownerMenuLink")}</p>
+        <p><code>{invite.menu}</code></p>
+        <button type="button" className="ghost-action" onClick={() => setInvite(null)}>{t("close")}</button>
+      </section>}
+
+      <section className="report-card">
+        <table className="report-table">
+          <thead><tr><th>{t("ownerColRestaurant")}</th><th>{t("ownerColStatus")}</th><th>{t("ownerColOrders")}</th><th>{t("ownerColSales")}</th><th>{t("ownerColLast")}</th><th>{t("ownerColDishes")}</th><th>{t("ownerColAccounts")}</th><th>{t("ownerColGuests")}</th><th /></tr></thead>
+          <tbody>{tenants.map((tenant) => <tr key={tenant.id} style={tenant.status === "active" ? undefined : { opacity: 0.55 }}>
+            <td><strong>{tenant.name}</strong><br /><small>{tenant.slug}</small></td>
+            <td>{t(tenant.status === "active" ? "ownerActive" : "ownerDisabled")}</td>
+            <td>{tenant.stats.orders24h}</td>
+            <td>{money(tenant.stats.salesCents24h)}</td>
+            <td>{tenant.stats.lastOrderAt ? new Date(tenant.stats.lastOrderAt).toLocaleString(language) : "—"}</td>
+            <td>{tenant.stats.products}</td>
+            <td>{tenant.stats.accounts}</td>
+            <td>{tenant.stats.guests}</td>
+            <td>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</td>
+          </tr>)}</tbody>
+        </table>
+      </section>
+    </div>
+  </section>;
+}

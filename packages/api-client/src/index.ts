@@ -7,7 +7,7 @@ import type { ApiMailStatus, ApiMemberVisit, ApiAppIcons, ApiToday, AppIconFiles
   ApiDeliveryOrder, ApiDeliveryPlatform, ApiDeliveryTotals, DeliveryProvider, DeliveryRejectReason, DeliveryStatus,
   ApiBookingInfo, ApiGuestReservation, ApiReservation, ApiReservationSettings, ApiReservationSlot, ApiTableChoice, HeldTable, ReservationCommand, ReservationUpdateCommand, StaffReservationCommand,
   ApiWaitlist, ApiWaitlistEntry, WaitlistCommand, WaitlistUpdateCommand,
-  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift
+  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift, ApiTenant, ApiTenantInvite
 } from "@zhaoyun/contracts";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product } from "@zhaoyun/domain";
 import { DEFAULT_FEATURED_TEMPLATE, DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME } from "@zhaoyun/domain";
@@ -569,6 +569,17 @@ export class AdminApi {
   /** A made-up order in the platform's own shape, through the whole path; a test order counts for nothing. */
   deliveryTestOrder(provider: DeliveryProvider): Promise<{ order: ApiDeliveryOrder }> {
     return this.#request(`/api/admin/delivery/test/${provider}`, { method: "POST" });
+  }
+
+  /** The platform owner's restaurants, with their numbers. */
+  tenants(): Promise<{ tenants: ApiTenant[] }> { return this.#request("/api/admin/tenants"); }
+  setTenantStatus(id: string, status: "active" | "disabled"): Promise<unknown> {
+    return this.#request(`/api/admin/tenants/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
+  }
+  /** Opens a restaurant (empty menu) and invites its admin; the invite link comes back. */
+  async openTenant(command: { slug: string; name: string; login: string; email?: string | undefined }): Promise<ApiTenantInvite> {
+    const { tenant } = await this.#request<{ tenant: { id: string } }>("/api/admin/tenants", { method: "POST", body: JSON.stringify({ slug: command.slug, name: command.name }) });
+    return this.#request("/api/account/invite", { method: "POST", body: JSON.stringify({ tenantId: tenant.id, login: command.login, ...(command.email ? { email: command.email } : {}) }) });
   }
 
   /** The console's live channel: every change on the floor and in the menu. */
