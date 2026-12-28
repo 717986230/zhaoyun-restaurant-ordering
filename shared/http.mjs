@@ -726,14 +726,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const budgetKey = String(value.email ?? value.phone ?? "").trim();
         const budget = await guessBudget(ctx, "customer", budgetKey, budgetKey ? `${ctx.ip || "unknown"}:${budgetKey.toLowerCase().slice(0, 64)}` : "");
         if (budget.denied) return budget.denied;
-        // This tenant first; a member whose email or phone belongs to exactly one
-        // other tenant signs in there instead, so a pickup guest who opens
-        // the menu without a table token still reaches their account.
-        let session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
-        if (!session && budgetKey) {
-          const emailTenant = await store.tenantForCustomerEmail(loginInput);
-          if (emailTenant && emailTenant !== ctx.tenantId) session = await store.withTenant(emailTenant).customers.signIn(loginInput, value.password);
-        }
+        // Only this restaurant's own members: the restaurant is named by the
+        // table card, the booking link or the menu's address, never guessed from
+        // an email (that would tell a guest, and sign them in to, another restaurant).
+        const session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
         if (!session) {
           throttle.fail();
           await budget.fail();
@@ -859,7 +855,9 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (path[0] === "api" && path[1] === "delivery" && path.length === 4 && method === "POST" && (path[3] === "orders" || path[3] === "events")) {
       const provider = path[2];
       const secret = DELIVERY_PROVIDERS[provider] ? delivery[provider]?.webhookSecret : null;
-      if (!secret) return fail("Not found", 404);
+      // The secrets are this deployment's own, which is the default restaurant's:
+      // another restaurant has none yet, and must not receive orders on them.
+      if (!secret || ctx.tenantId !== DEFAULT_TENANT_ID) return fail("Not found", 404);
       const throttle = authThrottle(ctx, state.webhookFailures, `webhook:${provider}`);
       if (throttle.denied) return throttle.denied;
       if (!(await webhookAuthentic(request.headers, secret))) {
