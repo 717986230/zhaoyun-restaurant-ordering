@@ -128,10 +128,9 @@ export function batchSummary(columns: Array<{ station: PrintStationName; cards: 
     .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "zh-CN"));
 }
 
-/** Sold out, in red: switched off (available) or counted down to zero today
- *  (leftToday, shared/stock.mjs). A dish with no limit never lands here. */
+/** Sold out, in red: counted down to zero today (leftToday, shared/stock.mjs). A dish with no limit never lands here. */
 export function soldOutProducts(products: ApiCatalogProduct[]): ApiCatalogProduct[] {
-  return products.filter((product) => product.available === false || product.leftToday === 0);
+  return products.filter((product) => product.leftToday === 0);
 }
 
 const STATION_KEY: Record<PrintStationName, "stationKitchen" | "stationBar" | "stationSushi" | "stationFront"> = {

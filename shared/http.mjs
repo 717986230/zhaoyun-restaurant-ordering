@@ -15,7 +15,7 @@
  */
 import {
   CategoryRenameBody, CategoryVatBody, CheckoutBody, EmailCodeBody, EmailVerifyBody, PasswordResetBody, PasswordResetConfirmBody, MailTestBody, CreateOrderBody, StornoBody, StaffBody, DeviceBody, PosSignInBody, MoveTableBody, SettlementBody, DrawerOpenBody, DrawerMoveBody, DrawerCloseBody, OrderStatusBody, PrinterBody, ProductBody, ServiceRequestBody, ServiceStatusBody,
-  SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody, AvailabilityBody,
+  SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody,
   GuestOrderBody, CustomerRegisterBody, StaffMemberBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
   ReservationBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
@@ -62,7 +62,7 @@ const GUESS_MAX_PER_SOURCE = 10;
 const GUESS_MAX_PER_IDENTITY = 20;
 
 // Business fields worth keeping in the audit log; a request body is never stored whole.
-const AUDIT_FIELDS = ["status", "table", "sku", "price", "vatPercent", "published", "available", "name", "role", "enabled", "rotateToken"];
+const AUDIT_FIELDS = ["status", "table", "sku", "price", "vatPercent", "published", "name", "role", "enabled", "rotateToken"];
 // A booking's: never the guest's name or number, which the audit log would keep past the booking's own retention.
 const RESERVATION_AUDIT_FIELDS = ["status", "table", "date", "time", "party"];
 // At most one owner alert per this long, so a burst of 500s is one email, not
@@ -1226,12 +1226,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const product = await store.setStock(path[3], value);
           return product ? json({ product }) : fail("No such dish on the menu", 404);
         }
-        if (path.length === 5 && path[2] === "products" && path[4] === "availability" && method === "PUT") {
-          const { value, invalid } = await body(request, AvailabilityBody);
-          if (invalid) return invalid;
-          const product = await store.setAvailable(path[3], value.available);
-          return product ? json({ product }) : fail("No such dish on the menu", 404);
-        }
         // The cash drawer: open with a float, money in and out, counted at the end (shared/drawer.mjs).
         if (path[2] === "drawer") {
           const drawerFailed = (error) => (error.code === "DRAWER_OPEN" || error.code === "NO_DRAWER" ? fail(error.message, 409) : fail(error.message, 400));
@@ -1450,14 +1444,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         } catch (error) {
           return fail(error.message, error.message === "No such tenant" ? 404 : 400);
         }
-      }
-      if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "GET") {
-        const { denied } = await gateOwner();
-        if (denied) return denied;
-        if (!(await store.getAccount(path[3]))) return fail("No such account", 404);
-        // Null when the password was set before any view key existed: a hash
-        // cannot be turned back into the password it came from.
-        return json({ password: await store.viewAccountPassword(path[3]) });
       }
       if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "PUT") {
         const { denied } = await gateOwner();
