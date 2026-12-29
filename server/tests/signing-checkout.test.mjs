@@ -90,3 +90,13 @@ test("a sale and its storno are each signed once, receipt numbers stay continuou
   assert.deepEqual(keys, ["sale", "storno"]);
   assert.equal(storno.receiptNo, sale.receiptNo + 1);
 });
+
+test("DEP7: no signer, nothing to export; with one, the export goes through the store for this restaurant only", async (context) => {
+  const asked = [];
+  const database = open(context, { exportDep7: async (config, env, tenantId, query) => { asked.push({ config, tenantId, query }); return { ok: true }; } });
+  await assert.rejects(database.exportDep7({}), (error) => error.status === 409);
+  await useSigner(database);
+  assert.deepEqual(await database.exportDep7({ startNumber: "1" }), { ok: true });
+  assert.equal(asked[0].tenantId, "t_default");
+  assert.equal(asked[0].config.signer, "fiskaly");
+});

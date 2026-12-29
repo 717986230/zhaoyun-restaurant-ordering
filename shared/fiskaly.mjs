@@ -132,3 +132,43 @@ export function createFiskalySigner(fetcher = (...args) => fetch(...args)) {
     }
   };
 }
+
+/** An ISO day or time to Unix seconds; a bare day means its start, or its last second as an end. */
+function seconds(value, end) {
+  const text = String(value);
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T${end ? "23:59:59" : "00:00:00"}Z`) : Date.parse(text);
+  if (!Number.isFinite(time)) throw Object.assign(new Error("from and to are dates (YYYY-MM-DD) or ISO times"), { status: 400 });
+  return Math.floor(time / 1000);
+}
+
+/**
+ * The DEP7 export (what the tax office asks for in an audit) for this
+ * restaurant's cash register, straight from fiskaly: all of it, or a part by
+ * receipt number (`startNumber`, `endNumber`) or time (`from`, `to`). The
+ * answer is fiskaly's JSON, unchanged — it is their signed data, not ours.
+ */
+export async function exportDep7(config, env, tenantId, query = {}, { fetcher = (...args) => fetch(...args), timeoutMs = 30_000 } = {}) {
+  if (!config.cashRegisterId) throw Object.assign(new Error("The signer's register id is not set"), { status: 409 });
+  const credentials = credentialsFor(env, tenantId);
+  if (!credentials) throw Object.assign(new Error("No signer credentials are set up"), { status: 409 });
+  const params = new URLSearchParams();
+  for (const [name, key] of [["startNumber", "start_receipt_number"], ["endNumber", "end_receipt_number"]]) {
+    if (query[name] === undefined || query[name] === null || query[name] === "") continue;
+    if (!/^\d+$/.test(String(query[name]))) throw Object.assign(new Error("Receipt numbers are digits"), { status: 400 });
+    params.set(key, String(query[name]));
+  }
+  if (query.from) params.set("start_time_signature", String(seconds(query.from, false)));
+  if (query.to) params.set("end_time_signature", String(seconds(query.to, true)));
+  const base = String(env.FISKALY_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const signal = AbortSignal.timeout(timeoutMs);
+  const get = (token) => fetcher(`${base}/api/v1/cash-register/${config.cashRegisterId}/export${params.size ? `?${params}` : ""}`, { headers: { authorization: `Bearer ${token}` }, signal });
+  try {
+    let response = await get(await accessToken(fetcher, base, credentials, signal));
+    if (response.status === 401) response = await get(await accessToken(fetcher, base, credentials, signal, true));
+    if (!response.ok) throw Object.assign(new Error(`The signer answered ${response.status}`), { status: 502 });
+    return await response.json();
+  } catch (error) {
+    if (error.status) throw error;
+    throw Object.assign(new Error("The signer could not be reached"), { status: 502 });
+  }
+}

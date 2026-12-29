@@ -95,3 +95,29 @@ test("a signer that hangs is aborted at the timeout", async () => {
   assert.equal(outcome.reason, "timeout");
   assert.ok(aborted);
 });
+
+import { exportDep7 } from "../../shared/fiskaly.mjs";
+
+test("the DEP7 export asks fiskaly for this register, with the range, and returns their JSON as is", async () => {
+  const dep = { "Belege-Gruppe": [{ Signaturzertifikat: "c", Zertifizierungsstellen: [], "Belege-kompakt": ["a.b.c"] }] };
+  const { fetcher, calls } = fake({ sign: () => ({ status: 200, body: dep }) });
+  const data = await exportDep7(CONFIG, { ...ENV, FISKALY_API_KEY: "key-g" }, "t_g", { startNumber: "5", from: "2026-12-01", to: "2026-12-31" }, { fetcher });
+  assert.deepEqual(data, dep);
+  const url = new URL(calls.find((call) => call.url.includes("/export")).url);
+  assert.equal(url.pathname, `/api/v1/cash-register/${CONFIG.cashRegisterId}/export`);
+  assert.equal(url.searchParams.get("start_receipt_number"), "5");
+  assert.equal(url.searchParams.get("start_time_signature"), String(Date.UTC(2026, 11, 1) / 1000));
+  assert.equal(url.searchParams.get("end_time_signature"), String(Date.UTC(2026, 11, 31, 23, 59, 59) / 1000));
+  const whole = fake({ sign: () => ({ status: 200, body: dep }) });
+  await exportDep7(CONFIG, { ...ENV, FISKALY_API_KEY: "key-g" }, "t_g", {}, { fetcher: whole.fetcher });
+  assert.ok(!whole.calls.at(-1).url.includes("?"), "no range means the complete export");
+});
+
+test("the DEP7 export refuses clearly: no credentials, bad input, the signer down", async () => {
+  await assert.rejects(exportDep7(CONFIG, {}, "t_h", {}, { fetcher: fake().fetcher }), /credentials/);
+  await assert.rejects(exportDep7({ ...CONFIG, cashRegisterId: "" }, ENV, "t_h", {}, { fetcher: fake().fetcher }), /register id/);
+  await assert.rejects(exportDep7(CONFIG, { ...ENV, FISKALY_API_KEY: "key-i" }, "t_i", { startNumber: "x" }, { fetcher: fake().fetcher }), /digits/);
+  await assert.rejects(exportDep7(CONFIG, { ...ENV, FISKALY_API_KEY: "key-j" }, "t_j", { from: "nope" }, { fetcher: fake().fetcher }), /dates/);
+  const down = fake({ sign: () => ({ status: 503, body: {} }) });
+  await assert.rejects(exportDep7(CONFIG, { ...ENV, FISKALY_API_KEY: "key-k" }, "t_k", {}, { fetcher: down.fetcher }), (error) => error.status === 502);
+});

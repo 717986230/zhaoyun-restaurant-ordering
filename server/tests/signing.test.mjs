@@ -57,3 +57,15 @@ test("the owner sets signing per restaurant; it stays on that restaurant, and re
   assert.equal(list.find((row) => row.id === "t_default").config.signing, undefined, "the other restaurant is untouched");
   assert.equal(list.find((row) => row.id === "t_other").config.signing.kassenId, "K-OTHER");
 });
+
+test("GET /api/admin/dep7 is for managers and says plainly when there is no signer", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-dep7-"));
+  const app = await buildServer({
+    databasePath: path.join(directory, "restaurant.sqlite"), uploadDir: path.join(directory, "media"),
+    adminToken: "dep7-admin-token-dep7-admin-token-dep7", mail: { provider: "outbox" }, logger: false
+  });
+  context.after(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/dep7" })).statusCode, 401);
+  const none = await app.inject({ method: "GET", url: "/api/admin/dep7", headers: { "x-admin-token": "dep7-admin-token-dep7-admin-token-dep7" } });
+  assert.equal(none.statusCode, 409, none.body);
+});
