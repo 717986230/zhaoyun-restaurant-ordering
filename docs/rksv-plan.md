@@ -14,6 +14,8 @@
 
 - 第 3 步（已做）：`shared/fiskaly.mjs` 真实的 fiskaly SIGN AT 签名器（按官方 OpenAPI 规格写，用假 fetch 测过，**还没连过真实服务**）。每店配置加 `cashRegisterId`（fiskaly 的收银机 UUID）；密钥是环境变量 `FISKALY_API_KEY/SECRET`（可按店用 `FISKALY_API_KEY__<TENANT>` 覆盖），不入库。收据 id 由我们的幂等键派生 UUID，PUT 天然幂等。税率映射 20→STANDARD、10→REDUCED_1、13→REDUCED_2、0→ZERO，其他税率不签。**在小票二维码（下一步）上线前，不要给任何真实店启用 fiskaly。**
 
+- 第 4 步（已做）：小票印签名二维码。只有「状态 signed 且带签名器给的 QR 数据」才去掉 TESTBELEG；签名后票面的 Beleg 号和 Kasse 号用签名器返回的（二维码里就是这些），我们自己的流水号印成「Interne Nr.」；加 RKSV-Datum 行。签名单元故障但签名器仍回了故障二维码时，印 `Sicherheitseinrichtung ausgefallen` 加该二维码（RKSV § 17 (4)），状态仍是 unsigned。没有签名器的店票面只多不了任何东西，仍是 TESTBELEG。**二维码在真实打印机上的扫码率还没测，需要真机。**
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |

@@ -887,14 +887,14 @@ export function createStore(driver, options = {}) {
       vat: receipt.vat, payments: receipt.payments.map((payment) => ({ type: payment.type, amountCents: payment.amountCents })), refersTo: receipt.refersTo
     }, options.env ?? {}, undefined, undefined, tenantId);
     return outcome.status === "signed"
-      ? { status: "signed", json: { signature: outcome.signature, detail: outcome.detail ?? null } }
-      : { status: "unsigned", json: { outage: true, reason: outcome.reason, at: receipt.createdAt } };
+      ? { status: "signed", json: { signature: outcome.signature, ...(outcome.detail ?? {}) } }
+      : { status: "unsigned", json: { outage: true, reason: outcome.reason, at: receipt.createdAt, ...(outcome.detail ?? {}) } };
   }
   /** The statement that records the outcome on the receipt just inserted, and the view with it. */
   const fiscalStatements = (receipt, fiscal) => fiscal
     ? [sql("UPDATE receipts SET fiscal_status = ?, fiscal_json = ? WHERE tenant_id = ? AND id = ?", fiscal.status, JSON.stringify(fiscal.json), tenantId, receipt.id)]
     : [];
-  const fiscalView = (view, fiscal) => (fiscal ? { ...view, fiscalStatus: fiscal.status, ...(fiscal.status === "unsigned" ? { fiscal: fiscal.json } : {}) } : view);
+  const fiscalView = (view, fiscal) => (fiscal ? { ...view, fiscalStatus: fiscal.status, fiscal: fiscal.json } : view);
 
   /** A sale at the register (planCheckout): the receipt, and the table freed once it is all paid. */
   async function checkout(input, role, pos = null) {
