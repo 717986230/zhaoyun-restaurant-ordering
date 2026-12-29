@@ -27,7 +27,7 @@ export const labels = {
     bill: "账单", total: "合计", net: "净额", vat: "增值税", rate: "税率",
     disclaimer: "内部账单，不是税务收据",
     kitchen: "后厨单 · 不是收据",
-    unsigned: "测试小票 · 未签名（RKSV）", receipt: "小票", register: "收银机", storno: "冲销", stornoOf: "冲销小票 {no}",
+    unsigned: "测试小票 · 未签名（RKSV）", outage: "Sicherheitseinrichtung ausgefallen", internalNo: "内部编号", rksvDate: "RKSV-Datum", receipt: "小票", register: "收银机", storno: "冲销", stornoOf: "冲销小票 {no}",
     sum: "合计", cash: "现金", card: "银行卡", voucher: "代金券", balance: "储值", balanceLeft: "储值余额", topUpBonus: "赠送", tendered: "收", change: "找零", gross: "含税",
     voucherCode: "代金券码", closing: "日结", sales: "销售", stornos: "冲销", receipts: "小票", vouchersSold: "售出代金券", topUpsSold: "会员充值", uid: "UID",
     waiter: "服务员", pickup: "外带 取餐号", settlement: "跑堂结算", discount: "折扣", tip: "小费", tips: "小费（不计营业额）", handIn: "应交现金",
@@ -44,7 +44,7 @@ export const labels = {
     bill: "Rechnung", total: "Gesamt", net: "Netto", vat: "MwSt", rate: "Satz",
     disclaimer: "Interne Rechnung, kein Kassenbeleg",
     kitchen: "KÜCHENBON – KEIN BELEG",
-    unsigned: "TESTBELEG – NICHT SIGNIERT", receipt: "Beleg", register: "Kasse", storno: "STORNO", stornoOf: "Storno zu Beleg {no}",
+    unsigned: "TESTBELEG – NICHT SIGNIERT", outage: "Sicherheitseinrichtung ausgefallen", internalNo: "Interne Nr.", rksvDate: "RKSV-Datum", receipt: "Beleg", register: "Kasse", storno: "STORNO", stornoOf: "Storno zu Beleg {no}",
     sum: "SUMME", cash: "Bar", card: "Karte", voucher: "Gutschein", balance: "Guthaben", balanceLeft: "Guthaben neu", topUpBonus: "Bonus", tendered: "gegeben", change: "Rückgeld", gross: "Brutto",
     voucherCode: "Gutschein-Code", closing: "TAGESABSCHLUSS", sales: "Verkäufe", stornos: "Stornos", receipts: "Belege", vouchersSold: "Gutscheine verkauft", topUpsSold: "Guthaben-Aufladungen", uid: "UID",
     waiter: "Kellner", pickup: "ABHOLUNG Nr.", settlement: "KELLNERABRECHNUNG", discount: "Rabatt", tip: "Trinkgeld", tips: "Trinkgeld (kein Umsatz)", handIn: "Abzugeben bar",
@@ -61,7 +61,7 @@ export const labels = {
     bill: "Bill", total: "Total", net: "Net", vat: "VAT", rate: "Rate",
     disclaimer: "Internal bill, not a fiscal receipt",
     kitchen: "Kitchen ticket – not a receipt",
-    unsigned: "TEST RECEIPT – NOT SIGNED", receipt: "Receipt", register: "Register", storno: "CANCELLATION", stornoOf: "Cancels receipt {no}",
+    unsigned: "TEST RECEIPT – NOT SIGNED", outage: "Sicherheitseinrichtung ausgefallen", internalNo: "Internal no.", rksvDate: "RKSV-Datum", receipt: "Receipt", register: "Register", storno: "CANCELLATION", stornoOf: "Cancels receipt {no}",
     sum: "TOTAL", cash: "Cash", card: "Card", voucher: "Voucher", balance: "Balance", balanceLeft: "Balance now", topUpBonus: "Bonus", tendered: "given", change: "change", gross: "Gross",
     voucherCode: "Voucher code", closing: "DAY CLOSING", sales: "sales", stornos: "cancellations", receipts: "Receipts", vouchersSold: "Vouchers sold", topUpsSold: "Member top-ups", uid: "UID",
     waiter: "Waiter", pickup: "TAKEAWAY No.", settlement: "WAITER SETTLEMENT", discount: "Discount", tip: "Tip", tips: "Tips (not takings)", handIn: "Cash to hand in",
@@ -154,6 +154,22 @@ const SIZE = { normal: 0x00, tall: 0x01, big: 0x11 };
 const FS = 0x1c;
 const MODE = { gb18030: [FS, 0x26], cp437: [FS, 0x2e, ESC, 0x74, 0x00] };
 
+/** A centred QR code (ESC/POS GS ( k, model 2, error correction M), then back to left. */
+export function qrCode(data, moduleSize = 4) {
+  const bytes = Buffer.from(String(data), "latin1");
+  const length = bytes.length + 3;
+  return Buffer.concat([
+    Buffer.from([ESC, 0x61, 0x01]),
+    Buffer.from([GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]),
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, moduleSize]),
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31]),
+    Buffer.from([GS, 0x28, 0x6b, length & 0xff, length >> 8, 0x31, 0x50, 0x30]), bytes,
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
+    Buffer.from("\n", "latin1"),
+    Buffer.from([ESC, 0x61, 0x00])
+  ]);
+}
+
 function encodeLines(lines, { width, encoding }) {
   const chunks = [];
   const text = (value) => chunks.push(iconv.encode(value, encoding));
@@ -164,6 +180,10 @@ function encodeLines(lines, { width, encoding }) {
       continue;
     }
     const line = typeof entry === "string" ? { text: entry } : entry;
+    if (line.qr !== undefined) {
+      chunks.push(qrCode(line.qr, width >= 48 ? 5 : 4));
+      continue;
+    }
     if (line.left !== undefined) {
       text(`${amountRows(forEncoding(line.left, encoding), forEncoding(line.right, encoding), width).join("\n")}\n`);
       continue;
@@ -292,13 +312,25 @@ function billLines(payload, context) {
 function receiptLines(payload, context) {
   const { copy, rule, language } = context;
   const receipt = payload.receipt;
-  const unsigned = receipt.fiscalStatus !== "signed";
+  // Signed only when the signer said so AND gave the QR data the paper must carry; anything less is a test receipt.
+  const fiscal = receipt.fiscal && typeof receipt.fiscal.qrCodeData === "string" ? receipt.fiscal : null;
+  const signed = receipt.fiscalStatus === "signed" && Boolean(fiscal);
+  // The signer was down but still answered with its outage QR: RKSV § 17 (4) wants that text and QR on the paper.
+  const outage = !signed && Boolean(fiscal) && fiscal.reason === "scu-outage";
+  const unsigned = !signed && !outage;
+  const banner = unsigned ? [copy.unsigned] : outage ? [copy.outage] : [];
+  const rksvDate = fiscal && Number.isFinite(fiscal.timeSignature)
+    ? [`${copy.rksvDate}: ${new Date(fiscal.timeSignature * 1000).toLocaleString("sv-SE", { timeZone: TIME_ZONE })}`]
+    : [];
   const lines = [
     ...(payload.copy ? [copy.receiptCopy] : []),
-    ...(unsigned ? [copy.unsigned] : []),
+    ...banner,
     ...companyLines(payload.company, copy),
     rule,
-    `${copy.receipt} ${receipt.receiptNo}  ${copy.register} ${receipt.cashRegisterId}`,
+    // The Belegnummer and Kassen-ID on the paper are the signer's: they are what the QR code carries.
+    ...(fiscal && fiscal.receiptNumber !== undefined
+      ? [`${copy.receipt} ${fiscal.receiptNumber}  ${copy.register} ${fiscal.serialNumber ?? receipt.cashRegisterId}`, `${copy.internalNo} ${receipt.receiptNo}`]
+      : [`${copy.receipt} ${receipt.receiptNo}  ${copy.register} ${receipt.cashRegisterId}`]),
     `${at(receipt.createdAt)}${receipt.table ? `  ${copy.table} ${receipt.table}` : ""}`,
     ...(receipt.staffName ? [`${copy.waiter}: ${receipt.staffName}`] : [])
   ];
@@ -328,7 +360,7 @@ function receiptLines(payload, context) {
     lines.push({ left: copy.balanceLeft, right: euros(payload.memberBalance.afterCents) });
   }
   for (const line of receipt.lines) if (line.kind === "voucher" && receipt.type === "sale") lines.push(rule, `${copy.voucherCode}: ${line.code}`, { left: copy.voucher, right: euros(line.totalCents) });
-  lines.push(rule, ...(unsigned ? [copy.unsigned] : []), "\n");
+  lines.push(rule, ...rksvDate, ...(fiscal && !unsigned ? [{ qr: fiscal.qrCodeData }] : []), ...banner, "\n");
   return lines;
 }
 

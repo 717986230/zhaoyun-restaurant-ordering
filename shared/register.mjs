@@ -797,6 +797,8 @@ export function receiptView(row, { cancelledBy = null, referredNo = null, orderN
     reason: row.reason,
     cancelledBy,
     fiscalStatus: row.fiscal_status,
+    // What the signer answered (QR data, its receipt number…), only where there is something: a receipt without a signer reads as before.
+    ...(row.fiscal_json ? { fiscal: parseJson(row.fiscal_json, null) } : {}),
     staffRole: row.staff_role,
     staffId: row.staff_id ?? null,
     staffName: row.staff_name ?? null,

@@ -89,7 +89,7 @@ export function fiscalOutcome(result) {
   if (result && result.ok === true && typeof result.signature === "string" && result.signature) {
     return { status: "signed", signature: result.signature, detail: result.detail ?? null };
   }
-  return { status: "unsigned", signature: null, reason: String(result?.reason ?? "unsigned") };
+  return { status: "unsigned", signature: null, reason: String(result?.reason ?? "unsigned"), detail: result?.detail ?? null };
 }
 
 /** How long the till waits for a signer before it gives up and prints an unsigned receipt. */

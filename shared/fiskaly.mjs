@@ -122,15 +122,13 @@ export function createFiskalySigner(fetcher = (...args) => fetch(...args)) {
       if (response.status === 401) response = await put(await accessToken(fetcher, base, credentials, signal, true));
       if (!response.ok) return { ok: false, reason: `http-${response.status}` };
       const answer = await response.json();
-      if (answer?.signed !== true || !answer.qr_code_data) return { ok: false, reason: "scu-outage" };
-      return {
-        ok: true,
-        signature: answer.qr_code_data,
-        detail: {
-          qrCodeData: answer.qr_code_data, receiptNumber: answer.receipt_number,
-          timeSignature: answer.time_signature, serialNumber: answer.cash_register_serial_number
-        }
-      };
+      const detail = answer?.qr_code_data
+        ? { qrCodeData: answer.qr_code_data, receiptNumber: answer.receipt_number, timeSignature: answer.time_signature, serialNumber: answer.cash_register_serial_number }
+        : null;
+      // signed:false is fiskaly's own "Sicherheitseinrichtung ausgefallen": the receipt exists on their side
+      // with an outage QR, which the paper must carry (RKSV § 17 (4)) — but it is not signed.
+      if (answer?.signed !== true || !detail) return { ok: false, reason: "scu-outage", detail };
+      return { ok: true, signature: answer.qr_code_data, detail };
     }
   };
 }
