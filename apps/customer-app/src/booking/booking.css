@@ -40,15 +40,15 @@ html.bk-root body {
 
 .bk-form {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .bk-card {
   background: var(--panel);
   border: 1px solid var(--line-soft);
   border-radius: 14px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .bk-card h2 {
   margin: 0;
@@ -109,7 +109,7 @@ html.bk-root body {
 .bk-tabs {
   display: flex;
   gap: 4px;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--line);
   border-radius: 999px;
   width: fit-content;
@@ -117,7 +117,7 @@ html.bk-root body {
 .bk-tabs button {
   border: 0;
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 4px 12px;
   background: none;
   color: var(--muted);
   font: inherit;
@@ -151,7 +151,7 @@ html.bk-root body {
 }
 .bk-mine {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -159,7 +159,7 @@ html.bk-root body {
 .bk-mine li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .bk-mine li span {
   display: grid;
@@ -186,7 +186,7 @@ html.bk-root body {
   justify-items: center;
   gap: 4px;
   min-height: 84px;
-  padding: 10px 6px;
+  padding: 8px 4px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel-2);
@@ -258,7 +258,7 @@ html.bk-root body {
 
 .bk-field {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   font-size: 14px;
 }
 .bk-field span {
@@ -272,7 +272,7 @@ html.bk-root body {
 .bk-field textarea {
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg-2);
@@ -283,7 +283,7 @@ html.bk-root body {
 .bk-field select {
   width: 100%;
   min-height: 52px;
-  padding: 10px 40px 10px 14px;
+  padding: 8px 40px 8px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 18px;
@@ -316,7 +316,7 @@ html.bk-root body {
 
 .bk-note {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: var(--accent-wash);
   font-size: 14px;
@@ -330,7 +330,7 @@ html.bk-root body {
 
 .bk-error {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: var(--panel-2);
   border: 1px solid var(--danger);
@@ -342,7 +342,7 @@ html.bk-root body {
 .bk-secondary,
 .bk-danger {
   min-height: 48px;
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-radius: 12px;
   font: inherit;
   font-weight: 600;
@@ -416,7 +416,7 @@ html.bk-root body {
 .bk-link input {
   width: 100%;
   min-height: 40px;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg-2);
@@ -427,7 +427,7 @@ html.bk-root body {
 .bk-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* ————————————————————————————————————————————————————————————————
@@ -452,11 +452,11 @@ html.bk-root body {
      read as one restaurant. The quieter serif text keeps --bk-serif. */
   --bk-display: var(--font-display);
   --bk-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  gap: 14px;
+  gap: 12px;
 }
 
 .bk-head {
-  padding: 12px 0 6px;
+  padding: 12px 0 4px;
 }
 .bk-head h1 {
   font-family: var(--bk-display);
@@ -485,7 +485,7 @@ html.bk-root body {
 .bk-form > .bk-card > h2 {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   font-size: 17px;
   letter-spacing: 0.01em;
 }
@@ -505,7 +505,7 @@ html.bk-root body {
 
 .bk-card {
   border-radius: 18px;
-  padding: 16px 18px 18px;
+  padding: 16px 16px 16px;
   gap: 12px;
   transition: border-color 0.25s var(--bk-ease, ease);
 }
@@ -533,7 +533,7 @@ html.bk-root body {
    fading out at its edge where more days wait to be scrolled to. */
 .bk-days {
   gap: 8px;
-  padding: 2px 2px 6px;
+  padding: 2px 2px 4px;
   margin: 0 -2px;
 }
 @media (max-width: 719px) {
@@ -546,7 +546,7 @@ html.bk-root body {
 .bk-days button {
   flex-basis: 66px;
   border-radius: 14px;
-  padding: 10px 4px 9px;
+  padding: 8px 4px 8px;
   transition: background 0.2s var(--bk-ease), border-color 0.2s var(--bk-ease), color 0.2s, transform 0.2s var(--bk-ease), box-shadow 0.2s;
 }
 .bk-days strong {
@@ -663,12 +663,12 @@ html.bk-root body {
 .bk-booking {
   position: relative;
   gap: 16px;
-  padding: 22px 20px 20px;
+  padding: 20px 20px 20px;
 }
 .bk-status {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -705,7 +705,7 @@ html.bk-root body {
   color: var(--ink-2);
 }
 .bk-summary {
-  gap: 10px;
+  gap: 8px;
   padding-top: 16px;
   border-top: 1px dashed var(--line);
 }
@@ -748,7 +748,7 @@ html.bk-root body {
 .bk-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 /* The guest's other bookings: the day and time first, the rest on a line. */
@@ -767,7 +767,7 @@ html.bk-root body {
 }
 .bk-mine .bk-danger {
   min-height: 40px;
-  padding: 8px 14px;
+  padding: 8px 12px;
   font-size: 14px;
 }
 
@@ -781,7 +781,7 @@ html.bk-root body {
     gap: 16px;
   }
   .bk-card {
-    padding: 20px 24px 22px;
+    padding: 20px 24px 20px;
   }
 }
 
@@ -832,7 +832,7 @@ html.bk-root body {
 #bookingVerify > h2 {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   font-size: 17px;
 }
 #bookingSignIn > h2::before,
@@ -954,7 +954,7 @@ html.bk-root body {
   display: grid;
   justify-items: center;
   gap: 2px;
-  padding: 18px 16px 16px;
+  padding: 16px 16px 16px;
   border-radius: 14px;
   background: var(--light-panel);
   color: var(--light-ink);
@@ -987,7 +987,7 @@ html.bk-root body {
   color: var(--light-ink);
 }
 .bk-pass .bk-pass-scan {
-  margin-top: 6px;
+  margin-top: 4px;
   font-family: inherit;
   font-size: 14px;
   color: var(--ink-2);
@@ -1008,8 +1008,8 @@ html.bk-root body {
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 6px;
-  padding: 18px 16px;
+  gap: 4px;
+  padding: 16px 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
   text-align: center;
@@ -1028,7 +1028,7 @@ html.bk-root body {
    white around it, like the booking's own code. */
 .bk-member-rule {
   margin: 0 0 12px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   font-size: 14px;
@@ -1037,8 +1037,8 @@ html.bk-root body {
 }
 .bk-member {
   display: grid;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 .bk-member-short {
   margin: 0;
@@ -1115,7 +1115,7 @@ html.bk-root body {
   color: var(--muted);
 }
 .bk-more {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 /* The step brought up the screen lands a little below the top edge. */
 .bk-card,
@@ -1124,7 +1124,7 @@ html.bk-root body {
 }
 .bk-finish {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
   .bk-choices button {
@@ -1135,7 +1135,7 @@ html.bk-root body {
 /* Compact (2026-10): the party, day and time as three controls on one card;
    the guest's other bookings and account behind two round buttons. */
 .bk-pick {
-  padding: 14px;
+  padding: 12px;
 }
 .bk-selects {
   display: grid;
@@ -1147,7 +1147,7 @@ html.bk-root body {
 }
 .bk-selects .bk-field select {
   min-height: 48px;
-  padding: 8px 26px 8px 10px;
+  padding: 8px 24px 8px 8px;
   background-position: right 8px center;
   background-size: 14px;
   font-size: 15px;
@@ -1158,7 +1158,7 @@ html.bk-root body {
 
 /* The member code, short of points: one line and two buttons. */
 .bk-member {
-  padding: 14px;
+  padding: 12px;
 }
 .bk-member .bk-member-short {
   font-size: 15px;
@@ -1190,7 +1190,7 @@ html.bk-root body {
 /* The party, typed by the guest: as tall and as bold as the two dropdowns beside it. */
 .bk-selects .bk-field input#bookingParty {
   min-height: 48px;
-  padding: 8px 10px;
+  padding: 8px 8px;
   font-family: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -1227,7 +1227,7 @@ html.bk-root body {
   justify-items: end;
   gap: 12px;
   width: max-content;
-  margin: 14px 0 0 auto;
+  margin: 12px 0 0 auto;
   pointer-events: none;
 }
 
@@ -1270,7 +1270,7 @@ html.bk-root body {
   right: -3px;
   min-width: 20px;
   height: 20px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-ink);
@@ -1298,7 +1298,7 @@ html.bk-root body {
 }
 
 .bk-pill {
-  padding: 0 18px;
+  padding: 0 16px;
   border: 1px solid var(--accent-line);
   border-radius: 999px;
   background: var(--accent-wash);
@@ -1311,7 +1311,7 @@ html.bk-root body {
 }
 
 .bk-text-button {
-  padding: 0 6px;
+  padding: 0 4px;
   border: 0;
   background: none;
   color: var(--accent);
@@ -1401,7 +1401,7 @@ html.bk-root body {
 /* Signing up at a table brings points: said on the sign-in card, in the accent. */
 .bk-signup-bonus {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--accent-line);
   border-radius: 12px;
   background: var(--accent-wash);
@@ -1414,7 +1414,7 @@ html.bk-root body {
 .bk-add-cal {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .bk-add-cal svg {
   width: 17px;
@@ -1433,8 +1433,8 @@ html.bk-root body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel-2);
@@ -1458,7 +1458,7 @@ html.bk-root body {
 .bk-party-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .bk-party-btn {
   width: 44px;
@@ -1556,7 +1556,7 @@ html.bk-root body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 .bk-cal-title {
   font-family: var(--bk-display);
@@ -1590,8 +1590,8 @@ html.bk-root body {
 .bk-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-  margin-top: 10px;
+  gap: 4px;
+  margin-top: 8px;
 }
 .bk-cal-wd {
   text-align: center;
@@ -1655,7 +1655,7 @@ html.bk-root body {
 
 .bk-submit-summary {
   margin: 2px 0 0;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   background: var(--wash);
@@ -1680,7 +1680,7 @@ html.bk-root body {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .bk-account-name {
@@ -1692,7 +1692,7 @@ html.bk-root body {
 
 .bk-account-tier {
   flex: none;
-  padding: 3px 10px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--accent-line);
   background: var(--accent-wash);
@@ -1723,19 +1723,19 @@ html.bk-root body {
 
 .bk-restaurant { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: var(--ink); }
 .bk-cal-foot { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
-.bk-signin-first { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
+.bk-signin-first { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--accent-wash); color: var(--ink); }
 .bk-signin-first { display: flex; justify-content: center; }
 .bk-signin-first .bk-link { display: inline; min-height: 0; padding: 4px 0; }
 .bk-cal-nav { min-width: 44px; min-height: 44px; }
 .bk-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 .bk-forgot.forgot-link { color: var(--accent); }
-.bk-forgot.forgot-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel-2); }
+.bk-forgot.forgot-box { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel-2); }
 .bk-forgot .forgot-actions button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; }
 .bk-forgot .forgot-actions .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .bk-forgot input { min-height: 44px; }
 .bk-forgot.forgot-link { min-height: 44px; margin-top: 4px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
-.bk-forgot.forgot-box, .bk-forgot form { display: grid; gap: 10px; margin-top: 8px; }
+.bk-forgot.forgot-box, .bk-forgot form { display: grid; gap: 8px; margin-top: 8px; }
 .bk-forgot label { display: grid; gap: 4px; font-size: 14px; }
 .bk-forgot .forgot-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bk-forgot .forgot-note { margin: 0; font-size: 14px; color: var(--muted); }
