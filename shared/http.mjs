@@ -998,6 +998,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("staff");
         if (denied) return denied;
       }
+      // The bridge's way into its restaurant's live channel, as the staff devices have theirs.
+      if (path.length === 3 && path[2] === "live-ticket" && method === "GET") return quiet(json(await store.liveTicket()));
       if (path.length === 3 && path[2] === "printers" && method === "GET") {
         return json({ printers: (await store.listPrinters()).filter((printer) => printer.enabled) });
       }
