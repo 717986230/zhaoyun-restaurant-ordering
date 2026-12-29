@@ -327,6 +327,54 @@ export function waitlistReadyMessage(entry, { language = "de", restaurant = "" }
   };
 }
 
+const CLOSING_COPY = {
+  zh: { subject: "{restaurant}：日结 Z-Bon #{no} · {date}", lead: "{restaurant} 刚完成日结（Z-Bon #{no}，{at}）：", receipts: "销售 {sales} 张，冲销 {stornos} 张（小票 {first}–{last}）", gross: "合计：€{gross}", dishes: "其中菜品消费：€{dishes}", topUp: "会员充值：€{topUp}", voucher: "售券：€{voucher}", discount: "折扣：€{discount}", vat: "税率 {percent}%：含税 €{gross}", payments: "按付款方式", cash: "现金", card: "刷卡", voucherPay: "券", balance: "储值", tips: "小费：现金 €{cash}，刷卡 €{card}", drawer: "钱箱应有现金：€{cash}（不含小费）" },
+  de: { subject: "{restaurant}: Tagesabschluss Z-Bon #{no} · {date}", lead: "Tagesabschluss von {restaurant} (Z-Bon #{no}, {at}):", receipts: "{sales} Verkäufe, {stornos} Stornos (Belege {first}–{last})", gross: "Gesamt: €{gross}", dishes: "davon Speisen & Getränke: €{dishes}", topUp: "Guthaben-Aufladungen: €{topUp}", voucher: "Gutschein-Verkauf: €{voucher}", discount: "Rabatte: €{discount}", vat: "USt {percent}%: brutto €{gross}", payments: "Nach Zahlungsart", cash: "Bar", card: "Karte", voucherPay: "Gutschein", balance: "Guthaben", tips: "Trinkgeld: bar €{cash}, Karte €{card}", drawer: "Soll-Bargeld in der Lade: €{cash} (ohne Trinkgeld)" },
+  en: { subject: "{restaurant}: day closing Z-Bon #{no} · {date}", lead: "{restaurant} has closed the day (Z-Bon #{no}, {at}):", receipts: "{sales} sales, {stornos} stornos (receipts {first}–{last})", gross: "Total: €{gross}", dishes: "of which food & drink: €{dishes}", topUp: "Member top-ups: €{topUp}", voucher: "Vouchers sold: €{voucher}", discount: "Discounts: €{discount}", vat: "VAT {percent}%: gross €{gross}", payments: "By payment type", cash: "Cash", card: "Card", voucherPay: "Voucher", balance: "Balance", tips: "Tips: cash €{cash}, card €{card}", drawer: "Cash that should be in the drawer: €{cash} (tips excluded)" }
+};
+
+/**
+ * 日结邮件: the day's closing (Z-Bon) as a short summary for the owner, sent
+ * once the manager has closed the day. The same numbers the closing prints:
+ * the takings, with dishes apart from top-ups and vouchers, VAT per rate, the
+ * payment types, tips, and the cash the drawer should hold.
+ */
+export function closingMessage(closing, { language = "de", restaurant = "", timeZone = "Europe/Vienna" } = {}) {
+  const copy = CLOSING_COPY[language] ?? CLOSING_COPY.de;
+  const totals = closing.totals ?? {};
+  const eur = (cents) => {
+    const value = Math.round(Number(cents) || 0);
+    const abs = Math.abs(value);
+    return `${value < 0 ? "-" : ""}${Math.floor(abs / 100)}${language === "de" ? "," : "."}${String(abs % 100).padStart(2, "0")}`;
+  };
+  const when = new Date(closing.createdAt);
+  const stamp = (options) => new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : language === "en" ? "en-GB" : "de-AT", { timeZone, ...options }).format(when);
+  const values = { restaurant: restaurant || "Restaurant", no: closing.closingNo, date: stamp({ dateStyle: "medium" }), at: stamp({ dateStyle: "medium", timeStyle: "short" }), sales: totals.sales ?? 0, stornos: totals.stornos ?? 0, first: totals.firstReceiptNo ?? "", last: totals.lastReceiptNo ?? "" };
+  const dishes = (totals.grossCents ?? 0) - (totals.topUpsSoldCents ?? 0) - (totals.vouchersSoldCents ?? 0);
+  const lines = [
+    fill(copy.receipts, values),
+    fill(copy.gross, { gross: eur(totals.grossCents) }),
+    fill(copy.dishes, { dishes: eur(dishes) }),
+    ...(totals.topUpsSoldCents ? [fill(copy.topUp, { topUp: eur(totals.topUpsSoldCents) })] : []),
+    ...(totals.vouchersSoldCents ? [fill(copy.voucher, { voucher: eur(totals.vouchersSoldCents) })] : []),
+    ...(totals.discountCents ? [fill(copy.discount, { discount: eur(Math.abs(totals.discountCents)) })] : []),
+    ...(totals.vat ?? []).map((group) => fill(copy.vat, { percent: group.percent, gross: eur(group.grossCents) }))
+  ];
+  const payments = totals.payments ?? {};
+  const paid = [["cash", copy.cash], ["card", copy.card], ["voucher", copy.voucherPay], ["balance", copy.balance]].filter(([type]) => payments[type]).map(([type, label]) => `${label}: €${eur(payments[type])}`);
+  const tail = [
+    ...(totals.tipsCents ? [fill(copy.tips, { cash: eur(totals.tips?.cash), card: eur(totals.tips?.card) })] : []),
+    fill(copy.drawer, { cash: eur(totals.cashCents) })
+  ];
+  const lead = fill(copy.lead, values);
+  const list = (items) => `<ul>${items.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`;
+  return {
+    subject: fill(copy.subject, values),
+    text: `${lead}\n\n${lines.join("\n")}\n${paid.length ? `\n${copy.payments}\n${paid.join("\n")}\n` : ""}\n${tail.join("\n")}\n`,
+    html: `<p>${escapeHtml(lead)}</p>${list(lines)}${paid.length ? `<p><b>${escapeHtml(copy.payments)}</b></p>${list(paid)}` : ""}${list(tail)}`
+  };
+}
+
 /** A message the owner sends themselves from the console, to see mail arrive. */
 export function testMessage({ language = "de", restaurant = "" } = {}) {
   const copy = COPY[language] ?? COPY.de;
