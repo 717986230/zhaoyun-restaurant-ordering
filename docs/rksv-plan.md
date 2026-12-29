@@ -9,6 +9,9 @@
 
 - 第 1 步（已做）：签名器接口 `shared/signing.mjs` + 每店签名配置（`tenants.config_json.signing`，仅 signer 类型和 Kassen-ID，不存密钥；所有者通过 `PATCH /api/admin/tenants/:id` 设置）。**目前没有任何能真正签名的签名器**，所有小票仍是 `unsigned`、印 TESTBELEG；`fiscalOutcome` 保证只有「ok 且带签名值」才算 signed。结账流程尚未调用签名器，下一步再接。
 
+- 第 2 步（已做）：结账、冲销、充值开票时调用该店的签名器（`store.fiscalFor`）。没选签名器的店完全不走这条路（不多一次查询、不等待）。签名器报错、返回不完整或超过 4 秒，小票照常开出，状态 `unsigned`，原因写进小票 `fiscal_json` 和 DEP 日志；已签名时签名值存 `fiscal_json`。签名器用「客户端请求号」作幂等键，同一笔结账重试不会签两次。
+- 核对官方文档（2026-12-29）得到的事实，供后续步骤：fiskaly SIGN AT 签小票是 `PUT /cash-register/{id}/receipt/{receipt_id}`（自带幂等），返回 `qr_code_data`；Start/Monats/Jahresbeleg 由 fiskaly 自动生成，签名单元故障由 fiskaly 上报 FinanzOnline 并出零额小票；收银机自身故障要由我们在 48 小时内置 `OUTAGE`。因此后续不自建四种特殊票模板，改为展示 fiskaly 生成的票。
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |

@@ -36,7 +36,7 @@ import {
   normalizeTenantSlug,
   tenantView,
 } from "./tenant.mjs";
-import { normalizeSigningConfig } from "./signing.mjs";
+import { normalizeSigningConfig, signReceipt, signingConfigOf, signingEnabled } from "./signing.mjs";
 import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { assertPassword, auditView, hashPassword, hashSessionToken, newSessionToken, PASSWORD_ITERATIONS, verifyPassword } from "./auth.mjs";
 import { bundleComponentIds, duplicateInput, mapProduct, normalizeProduct, normalizeVatPercent } from "./products.mjs";
@@ -872,11 +872,36 @@ export function createStore(driver, options = {}) {
 
   const printStatement = (payload, at) => sql("INSERT INTO print_jobs (tenant_id, id, order_id, printer_role, payload_json, status, created_at, updated_at) VALUES (?, ?, NULL, 'front', ?, 'queued', ?, ?)", tenantId, uuid(), JSON.stringify(payload), at, at);
 
+  /**
+   * The receipt's signature, when this restaurant has a signer (shared/signing.mjs); null when it
+   * has none, and then nothing here costs a query or a wait. `key` is the signer's idempotency key
+   * (stable across the retries of one checkout). A signer that is down, slow or wrong gives an
+   * unsigned receipt with the reason, never a failed checkout.
+   */
+  async function fiscalFor(receipt, key) {
+    const tenant = (await listTenants()).find((row) => row.id === tenantId);
+    const config = signingConfigOf(tenant?.config);
+    if (!signingEnabled(config)) return null;
+    const outcome = await (options.signReceipt ?? signReceipt)(config, {
+      key, type: receipt.type, receiptNo: receipt.receiptNo, createdAt: receipt.createdAt, totalCents: receipt.totalCents,
+      vat: receipt.vat, payments: receipt.payments.map((payment) => ({ type: payment.type, amountCents: payment.amountCents })), refersTo: receipt.refersTo
+    }, options.env ?? {});
+    return outcome.status === "signed"
+      ? { status: "signed", json: { signature: outcome.signature, detail: outcome.detail ?? null } }
+      : { status: "unsigned", json: { outage: true, reason: outcome.reason, at: receipt.createdAt } };
+  }
+  /** The statement that records the outcome on the receipt just inserted, and the view with it. */
+  const fiscalStatements = (receipt, fiscal) => fiscal
+    ? [sql("UPDATE receipts SET fiscal_status = ?, fiscal_json = ? WHERE tenant_id = ? AND id = ?", fiscal.status, JSON.stringify(fiscal.json), tenantId, receipt.id)]
+    : [];
+  const fiscalView = (view, fiscal) => (fiscal ? { ...view, fiscalStatus: fiscal.status, ...(fiscal.status === "unsigned" ? { fiscal: fiscal.json } : {}) } : view);
+
   /** A sale at the register (planCheckout): the receipt, and the table freed once it is all paid. */
   async function checkout(input, role, pos = null) {
     const requestId = String(input.clientRequestId || uuid());
     const existing = await first("SELECT * FROM receipts WHERE tenant_id = ? AND client_request_id = ?", tenantId, requestId);
     if (existing) return receiptDetail(existing);
+    let fiscal; // signed once per checkout: a retry after a receipt-number clash must not sign twice
     return retrying(async () => {
       const last = await lastJournal();
       const ids = [...new Set((Array.isArray(input.items) ? input.items : []).map((item) => String(item.orderItemId)))];
@@ -896,7 +921,8 @@ export function createStore(driver, options = {}) {
         itemRows, voucherRows, memberRows, receiptNo: ((await first("SELECT MAX(receipt_no) AS no FROM receipts WHERE tenant_id = ?", tenantId))?.no ?? 0) + 1, settings, role, staff: pos?.staff ?? null
       });
       const at = plan.receipt.createdAt;
-      const view = plannedReceiptView(plan.receipt);
+      fiscal ??= await fiscalFor(plan.receipt, requestId);
+      const view = fiscalView(plannedReceiptView(plan.receipt), fiscal);
       const table = plan.receipt.table;
       // Who ordered each dish, for the points (a table can hold several guests' dishes).
       const guestOfItem = new Map();
@@ -923,6 +949,7 @@ export function createStore(driver, options = {}) {
       const spentFrom = spentDebit ? memberRows.find((row) => String(row.id) === String(plan.balanceDebits[0].memberId)) : null;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
+        ...fiscalStatements(plan.receipt, fiscal),
         ...plan.receiptItems.map((item) => sql("INSERT INTO receipt_items (tenant_id, receipt_id, order_item_id, quantity) VALUES (?, ?, ?, ?)", tenantId, plan.receipt.id, item.orderItemId, item.quantity)),
         ...plan.vouchers.map((voucher) => sql(INSERT_VOUCHER_TENANT_SQL, tenantId, voucher.code, voucher.valueCents, voucher.valueCents, plan.receipt.id, at, at)),
         ...plan.voucherDebits.map((debit) => sql(DEBIT_VOUCHER_TENANT_SQL, debit.amountCents, at, tenantId, debit.code)),
@@ -953,6 +980,8 @@ export function createStore(driver, options = {}) {
 
   /** Cancels a receipt with a storno receipt (planStorno). Null when there is no such receipt. */
   async function stornoReceipt(id, reason, role, pos = null) {
+    let fiscal;
+    const signKey = uuid();
     return retrying(async () => {
       const last = await lastJournal();
       const original = await first("SELECT * FROM receipts WHERE tenant_id = ? AND id = ?", tenantId, String(id));
@@ -967,10 +996,12 @@ export function createStore(driver, options = {}) {
         staff: pos?.staff ?? null
       });
       const at = plan.receipt.createdAt;
-      const view = plannedReceiptView(plan.receipt, original.receipt_no);
+      fiscal ??= await fiscalFor(plan.receipt, signKey);
+      const view = fiscalView(plannedReceiptView(plan.receipt, original.receipt_no), fiscal);
       try {
         await batch([
           sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
+          ...fiscalStatements(plan.receipt, fiscal),
           ...plan.refunds.map((refund) => sql(CREDIT_VOUCHER_TENANT_SQL, refund.amountCents, at, tenantId, refund.code)),
           ...plan.voided.map((code) => sql(VOID_VOUCHER_TENANT_SQL, at, at, tenantId, code)),
           sql(REOPEN_ORDERS_SQL, at, original.id),
@@ -1000,6 +1031,7 @@ export function createStore(driver, options = {}) {
     const requestId = String(input.clientRequestId || uuid());
     const existing = await first("SELECT * FROM receipts WHERE tenant_id = ? AND client_request_id = ?", tenantId, requestId);
     if (existing) return topUpResult(existing);
+    let fiscal;
     return retrying(async () => {
       const last = await lastJournal();
       const member = await first("SELECT * FROM customers WHERE tenant_id = ? AND id = ?", tenantId, String(input.memberId ?? ""));
@@ -1009,13 +1041,15 @@ export function createStore(driver, options = {}) {
         settings, membership: settings.membership, role, staff: pos?.staff ?? null
       });
       const at = plan.receipt.createdAt;
-      const view = plannedReceiptView(plan.receipt);
+      fiscal ??= await fiscalFor(plan.receipt, requestId);
+      const view = fiscalView(plannedReceiptView(plan.receipt), fiscal);
       // The balance printed is a snapshot read just before the batch: a concurrent
       // top-up or spend in the same instant could make the paper differ by that amount
       // (the ledger is the truth; the receipt is a convenience line).
       const before = (await first("SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?", tenantId, plan.credit.memberId))?.balance_cents ?? 0;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
+        ...fiscalStatements(plan.receipt, fiscal),
         ...(topUpBalanceStatements(tenantId, plan.credit.memberId, plan.credit.principalCents, plan.credit.bonusCents, plan.receipt.id, at, plan.credit.reason, plan.credit.operator)),
         printStatement(receiptPrintPayload(view, settings, { memberBalance: { afterCents: before + plan.credit.principalCents + plan.credit.bonusCents, bonusCents: plan.credit.bonusCents } }), at),
         await journalStatement(last, "receipt.issued", plan.receipt.id, view, at)

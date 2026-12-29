@@ -76,8 +76,8 @@ const SIGNERS = { none: noneSigner, fiskaly: fiskalySigner };
  * The signer for a restaurant's settings. `env` is where a real signer will
  * find its secrets; the stubs ignore it.
  */
-export function signerFor(config) {
-  return SIGNERS[normalizeSigningConfig(config).signer] ?? noneSigner;
+export function signerFor(config, signers = SIGNERS) {
+  return signers[normalizeSigningConfig(config).signer] ?? noneSigner;
 }
 
 /**
@@ -92,14 +92,33 @@ export function fiscalOutcome(result) {
   return { status: "unsigned", signature: null, reason: String(result?.reason ?? "unsigned") };
 }
 
-/** Signs a receipt through the restaurant's signer and returns the outcome. A signer that throws is `unsigned`, never a failed checkout. */
-export async function signReceipt(config, receipt, env = {}) {
+/** How long the till waits for a signer before it gives up and prints an unsigned receipt. */
+export const SIGN_TIMEOUT_MS = 4000;
+
+/**
+ * Signs a receipt through the restaurant's signer and returns the outcome.
+ * A signer that throws, answers badly or takes longer than `timeoutMs` is
+ * `unsigned` — it can never fail or hold up a checkout. A signer that answers
+ * late has still signed on its side: the receipt stays unsigned and is never
+ * signed afterwards (docs/rksv-plan.md §5), so the chain is not touched twice.
+ */
+export async function signReceipt(config, receipt, env = {}, timeoutMs = SIGN_TIMEOUT_MS, signers = SIGNERS) {
+  let timer;
   try {
-    return fiscalOutcome(await signerFor(config).sign(receipt, { config: normalizeSigningConfig(config), env }));
+    const answer = await Promise.race([
+      Promise.resolve().then(() => signerFor(config, signers).sign(receipt, { config: normalizeSigningConfig(config), env })),
+      new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, reason: "timeout" }), timeoutMs); })
+    ]);
+    return fiscalOutcome(answer);
   } catch {
     return fiscalOutcome({ ok: false, reason: "signer-error" });
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/** True when a restaurant has chosen a signer at all; with `none` the till does no signing work. */
+export const signingEnabled = (config) => normalizeSigningConfig(config).signer !== "none";
 
 /**
  * What the console's status card shows. `live` is true only when a working
