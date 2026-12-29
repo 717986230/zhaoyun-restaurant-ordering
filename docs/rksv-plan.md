@@ -12,6 +12,8 @@
 - 第 2 步（已做）：结账、冲销、充值开票时调用该店的签名器（`store.fiscalFor`）。没选签名器的店完全不走这条路（不多一次查询、不等待）。签名器报错、返回不完整或超过 4 秒，小票照常开出，状态 `unsigned`，原因写进小票 `fiscal_json` 和 DEP 日志；已签名时签名值存 `fiscal_json`。签名器用「客户端请求号」作幂等键，同一笔结账重试不会签两次。
 - 核对官方文档（2026-12-29）得到的事实，供后续步骤：fiskaly SIGN AT 签小票是 `PUT /cash-register/{id}/receipt/{receipt_id}`（自带幂等），返回 `qr_code_data`；Start/Monats/Jahresbeleg 由 fiskaly 自动生成，签名单元故障由 fiskaly 上报 FinanzOnline 并出零额小票；收银机自身故障要由我们在 48 小时内置 `OUTAGE`。因此后续不自建四种特殊票模板，改为展示 fiskaly 生成的票。
 
+- 第 3 步（已做）：`shared/fiskaly.mjs` 真实的 fiskaly SIGN AT 签名器（按官方 OpenAPI 规格写，用假 fetch 测过，**还没连过真实服务**）。每店配置加 `cashRegisterId`（fiskaly 的收银机 UUID）；密钥是环境变量 `FISKALY_API_KEY/SECRET`（可按店用 `FISKALY_API_KEY__<TENANT>` 覆盖），不入库。收据 id 由我们的幂等键派生 UUID，PUT 天然幂等。税率映射 20→STANDARD、10→REDUCED_1、13→REDUCED_2、0→ZERO，其他税率不签。**在小票二维码（下一步）上线前，不要给任何真实店启用 fiskaly。**
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |
