@@ -1,5 +1,5 @@
 import type { AdminApi } from "@zhaoyun/api-client";
-import type { ApiTenant, ApiTenantInvite } from "@zhaoyun/contracts";
+import type { ApiTenant, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { askConfirm } from "../../components/Confirm";
 import { formatMoney, useI18n } from "../../app/i18n";
@@ -16,6 +16,7 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
   const [opening, setOpening] = useState(false);
   const [invite, setInvite] = useState<(ApiTenantInvite & { menu: string }) | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signingFor, setSigningFor] = useState<ApiTenant | null>(null);
 
   const load = useCallback(() => api.tenants().then(({ tenants: rows }) => setTenants(rows)).catch(failed), [api, failed]);
   useEffect(() => { void load(); }, [load]);
@@ -42,6 +43,21 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
       const result = await api.openTenant({ slug, name: String(form.get("name") ?? "").trim(), login: String(form.get("login") ?? "").trim(), email: String(form.get("email") ?? "").trim() || undefined });
       setInvite({ ...result, menu: `${window.location.origin}/?restaurant=${slug}` });
       setOpening(false);
+      await load();
+    } catch (error) { failed(error); } finally { setBusy(false); }
+  };
+
+  const saveSigning = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!signingFor) return;
+    const form = new FormData(event.currentTarget);
+    const signer = String(form.get("signer")) === "fiskaly" ? "fiskaly" : "none";
+    const signing: ApiTenantSigning = { signer, kassenId: String(form.get("kassenId") ?? "").trim(), cashRegisterId: String(form.get("cashRegisterId") ?? "").trim() };
+    setBusy(true);
+    try {
+      await api.setTenantSigning(signingFor.id, signing);
+      notify(t("ownerSigningSaved", { name: signingFor.name }));
+      setSigningFor(null);
       await load();
     } catch (error) { failed(error); } finally { setBusy(false); }
   };
@@ -74,6 +90,22 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
         <button type="button" className="ghost-action" onClick={() => setInvite(null)}>{t("close")}</button>
       </section>}
 
+      {signingFor && <section className="report-card">
+        <h2>{t("ownerSigningTitle", { name: signingFor.name })}</h2>
+        <p className="settings-hint">{t("ownerSigningHint")}</p>
+        <form className="editor-form" key={signingFor.id} onSubmit={saveSigning}>
+          <label><span>{t("ownerSigner")}</span>
+            <select name="signer" defaultValue={signingFor.config?.signing?.signer ?? "none"}>
+              <option value="none">{t("ownerSignerNone")}</option>
+              <option value="fiskaly">fiskaly SIGN AT</option>
+            </select></label>
+          <label><span>{t("signingKassen")}</span><input name="kassenId" maxLength={36} pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,35}" defaultValue={signingFor.config?.signing?.kassenId ?? ""} autoComplete="off" /></label>
+          <label><span>{t("ownerCashRegisterId")}</span><input name="cashRegisterId" maxLength={36} pattern="[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}" defaultValue={signingFor.config?.signing?.cashRegisterId ?? ""} autoComplete="off" /></label>
+          <button className="primary-action" type="submit" disabled={busy}>{t("save")}</button>
+          <button type="button" className="ghost-action" onClick={() => setSigningFor(null)}>{t("close")}</button>
+        </form>
+      </section>}
+
       <section className="report-card">
         <table className="report-table">
           <thead><tr><th>{t("ownerColRestaurant")}</th><th>{t("ownerColStatus")}</th><th>{t("ownerColOrders")}</th><th>{t("ownerColSales")}</th><th>{t("ownerColLast")}</th><th>{t("ownerColDishes")}</th><th>{t("ownerColAccounts")}</th><th>{t("ownerColGuests")}</th><th /></tr></thead>
@@ -86,7 +118,7 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
             <td>{tenant.stats.products}</td>
             <td>{tenant.stats.accounts}</td>
             <td>{tenant.stats.guests}</td>
-            <td>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</td>
+            <td><button type="button" className="ghost-action" onClick={() => setSigningFor(tenant)}>{t("ownerSigning")}</button>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</td>
           </tr>)}</tbody>
         </table>
       </section>
