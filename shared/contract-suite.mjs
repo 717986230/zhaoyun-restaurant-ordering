@@ -1145,6 +1145,37 @@ export function contractChecks(rawCall, assert, { liveBase } = {}) {
       for (const product of [noodles, tea]) await call("DELETE", `/api/admin/products/${product.id}`, { admin: true });
     }],
 
+    ["the day's closing is emailed to the owner's address, and only when one is set", async () => {
+      const staff = { role: "staff" };
+      await call("POST", "/api/admin/day-closings", { admin: true });
+      const save = (closingEmail) => call("PUT", "/api/admin/settings", { admin: true, body: { closingEmail } });
+      assert.equal((await save("not an address")).status, 400);
+      assert.equal((await save("a@x.com, b@x.com")).status, 400, "one address");
+      const dish = (await call("POST", "/api/admin/products", { admin: true, body: { sku: "CLM-N", names: { zh: "CLM-N", de: "CLM-N", en: "CLM-N" }, kind: "food", category: "CLMTEST", price: 10, printStation: "kitchen", published: true, available: true } })).json.product;
+      const token = (await call("POST", "/api/admin/tables", { admin: true, body: { table: "CL1" } })).json.table.token;
+      const sell = async (id) => {
+        const placed = await call("POST", "/api/orders", { tableToken: token, body: { clientRequestId: `closing-mail-${id}`, table: "CL1", note: "", items: [{ id: dish.id, qty: 1 }] } });
+        assert.equal(placed.status, 201, JSON.stringify(placed.json));
+        const line = (await call("GET", "/api/admin/tables/CL1/bill", staff)).json.bill.items[0];
+        const paid = await call("POST", "/api/admin/checkout", { ...staff, body: { table: "CL1", items: [{ orderItemId: line.orderItemId, quantity: 1 }], payments: [{ type: "cash", amount: 10 }] } });
+        assert.equal(paid.status, 201);
+      };
+      const mails = async () => (await call("GET", "/api/admin/mail/outbox?limit=100", { admin: true })).json.messages.filter((entry) => entry.to === "owner-closing@example.com");
+      const before = (await mails()).length;
+      await sell("a");
+      assert.equal((await call("POST", "/api/admin/day-closings", { admin: true })).status, 201);
+      assert.equal((await mails()).length, before, "no address, no mail");
+      assert.equal((await save("owner-closing@example.com")).json.closingEmail, "owner-closing@example.com");
+      await sell("b");
+      const closed = await call("POST", "/api/admin/day-closings", { admin: true });
+      assert.equal(closed.status, 201);
+      const sent = (await mails())[0];
+      assert.ok(sent, "the closing's summary reached the owner");
+      assert.match(sent.subject, new RegExp(`Z-Bon #${closed.json.closing.closingNo}`));
+      assert.match(sent.text, /10[.,]00/, "the day's takings");
+      assert.equal((await save("")).json.closingEmail, "");
+    }],
+
     ["staff open a member for a guest without a smartphone: no password, no bonus, once per number", async () => {
       const staff = { role: "staff" };
       const open = (body, auth = staff) => call("POST", "/api/admin/members", { ...auth, body });

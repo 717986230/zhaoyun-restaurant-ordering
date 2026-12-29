@@ -71,6 +71,7 @@ export function withSettingDefaults(settings: Partial<ApiSettings>): ApiSettings
     navPinned: [],
     navLabels: {},
     reviewUrl: "",
+    closingEmail: "",
     companyName: "",
     companyAddress: "",
     companyUid: "",

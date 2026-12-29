@@ -28,7 +28,7 @@ import {
 
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
 import { MEMBER_CODES_PER_WINDOW, MEMBER_CODE_WINDOW_MS } from "./customer-store.mjs";
-import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
+import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, closingMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
 import { isTakeaway } from "./pos.mjs";
@@ -1899,6 +1899,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         if (path.length === 3 && method === "GET") return json({ closings: await store.listClosings(limit) });
         if (path.length === 3 && method === "POST") {
           const closing = await store.closeDay(role);
+          // The owner's copy of the closing, best-effort: the day is already closed, so a mail that fails changes nothing.
+          if (closing && mail) {
+            try {
+              const settings = await store.getSettings();
+              if (settings.closingEmail) await sendMail({ to: settings.closingEmail, ...closingMessage(closing, { language: settings.menuLanguages?.[0] ?? "de", restaurant: settings.restaurantName, timeZone: settings.timeZone }) });
+            } catch (error) {
+              console.error(JSON.stringify({ level: "error", msg: "closing email not sent", error: String(error?.message ?? error) }));
+            }
+          }
           return closing ? json({ closing }, 201) : fail("No receipts since the last closing", 409);
         }
       }

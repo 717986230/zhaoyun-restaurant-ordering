@@ -641,6 +641,8 @@ export interface ApiSettings {
   /** Who issues the receipts (§ 132a BAO); an empty name is the restaurant's. */
   /** The review page (Google) guests are asked to rate the restaurant on once paid; empty: never asked. */
   reviewUrl: string;
+  /** Where the day's closing summary is emailed after a Z-Bon; empty: not sent. */
+  closingEmail: string;
   companyName: string;
   companyAddress: string;
   /** ATU and eight digits, or empty. */

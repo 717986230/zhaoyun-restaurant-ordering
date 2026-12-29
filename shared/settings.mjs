@@ -254,6 +254,14 @@ function normalizeReviewUrl(value) {
   return url.href;
 }
 
+/** Where the day's closing summary is emailed: one address, or empty for never. */
+function normalizeClosingEmail(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (text.length > 120 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(text)) throw new Error("The closing email must be one email address");
+  return text;
+}
+
 function normalizeCashRegisterId(value) {
   const id = String(value ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(id)) throw new Error("A register id is letters, digits, - or _");
@@ -317,6 +325,7 @@ export const APP_SETTINGS = {
   // one. Empty name: the restaurant's name.
   // The review page guests are asked to rate the restaurant on, once their order is paid.
   reviewUrl: { key: "review_url", fallback: () => "", normalize: normalizeReviewUrl },
+  closingEmail: { key: "closing_email", fallback: () => "", normalize: normalizeClosingEmail },
   companyName: { key: "company_name", fallback: () => "", normalize: optionalText("Company name", 80) },
   companyAddress: { key: "company_address", fallback: () => "", normalize: optionalText("Company address", 160) },
   companyUid: { key: "company_uid", fallback: () => "", normalize: normalizeUid },
