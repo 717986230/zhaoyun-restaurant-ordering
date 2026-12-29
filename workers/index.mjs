@@ -55,7 +55,7 @@ function adminToken(env) {
 
 /** The store and the API over this deployment's D1, as a request or the cron sees them. */
 function buildApi(env, ctx) {
-  const store = createStore(d1Driver(env.DB), { cache: menuCache });
+  const store = createStore(d1Driver(env.DB), { cache: menuCache, env });
   const api = createApi({
     store,
     state,
@@ -138,7 +138,7 @@ export default {
     if (at.getUTCHours() === 9) {
       ctx.waitUntil((async () => {
         try {
-          const store = createStore(d1Driver(env.DB), { cache: menuCache });
+          const store = createStore(d1Driver(env.DB), { cache: menuCache, env });
           const reminded = await remindReservations({ store, mail: mailConfig(env) });
           console.log(JSON.stringify({ level: "info", msg: "reservation reminders", ...reminded }));
         } catch (error) {
@@ -153,7 +153,7 @@ export default {
     if (at.getUTCHours() === 3) {
       ctx.waitUntil((async () => {
         try {
-          const store = createStore(d1Driver(env.DB), { cache: menuCache });
+          const store = createStore(d1Driver(env.DB), { cache: menuCache, env });
           const purged = {};
           for (const tenant of await store.listTenants()) {
             const counts = await store.withTenant(tenant.id).purgeExpired();

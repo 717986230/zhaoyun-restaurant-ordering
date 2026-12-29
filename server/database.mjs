@@ -22,7 +22,7 @@ import { createStore, PRODUCT_INSERT_SQL, productInsertParams } from "../shared/
 const SCHEMA_VERSION = 12;
 const BUSY_TIMEOUT_MS = Number(process.env.SQLITE_BUSY_TIMEOUT_MS || 5000);
 
-export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS } = {}) {
+export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, ...storeOptions } = {}) {
   mkdirSync(path.dirname(databasePath), { recursive: true });
   const db = new DatabaseSync(databasePath);
   // The API server and every print agent open the same file from separate processes.
@@ -1073,7 +1073,7 @@ export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS }
 
   const driver = sqliteDriver(db);
   seed(driver.sync, db);
-  return { ...createStore(driver), close: () => db.close() };
+  return { ...createStore(driver, storeOptions), close: () => db.close() };
 }
 
 /**
