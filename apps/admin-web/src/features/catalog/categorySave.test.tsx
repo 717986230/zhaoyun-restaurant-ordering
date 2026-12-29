@@ -19,7 +19,7 @@ function dish(id: string, category: string): Product {
 function open(products: Product[], onSave: ReturnType<typeof vi.fn>, navLabels = {}) {
   return render(<CatalogPanel
     products={products} printers={[]} editing={products[0]!} filter="all" mediaUrl={(path) => path}
-    onFilter={() => undefined} onEdit={() => undefined}
+    onFilter={() => undefined} query="" onQuery={() => undefined} onEdit={() => undefined}
     onSave={onSave as never} onBulkSave={async () => undefined}
     onDelete={async () => undefined} onRefresh={async () => undefined} onDuplicate={async () => undefined}
     featuredIds={[]} navLabels={navLabels} onToggleFeatured={() => undefined}

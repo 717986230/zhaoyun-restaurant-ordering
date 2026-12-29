@@ -96,4 +96,42 @@ describe("choosing a table for a booking", () => {
     fireEvent.click(within(await screen.findByRole("alertdialog")).getAllByRole("button").at(-1)!);
     await waitFor(() => expect(updateReservation).toHaveBeenCalledWith("a", { status: "seated" }));
   });
+
+  it("offers the same free tables while a phone booking is taken, and drops a pick that is taken at the new time", async () => {
+    const api = {
+      reservations: vi.fn().mockResolvedValue({ reservations: [{ ...booking("b", "confirmed"), time: "12:00", table: "B1" }], durationMinutes: 120 }),
+      createReservation: vi.fn().mockResolvedValue({ reservation: { date: "2026-12-02" } }),
+      reservationSlots: vi.fn().mockResolvedValue({ slots: [] })
+    };
+    render(<ReservationsPanel api={api as unknown as AdminApi} role="staff" settings={{ timeZone: "Europe/Vienna", reservations: { enabled: true, tables, durationMinutes: 120 } } as never} notify={vi.fn()} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} />);
+    await waitFor(() => expect(document.querySelector('[data-reference="b"]')).toBeTruthy());
+    const form = document.querySelector("#resNewForm") as HTMLFormElement;
+    const field = (name: string) => form.querySelector(`[name="${name}"]`) as HTMLInputElement;
+    fireEvent.change(field("party"), { target: { value: "4" } });
+    fireEvent.change(field("table"), { target: { value: "B1" } });
+    expect(field("table").value).toBe("B1");
+    fireEvent.change(field("time"), { target: { value: "13:00" } });
+    expect(field("table").value).toBe("");
+    fireEvent.change(field("table"), { target: { value: "A1" } });
+    fireEvent.change(field("name"), { target: { value: "Anruf" } });
+    fireEvent.change(field("phone"), { target: { value: "0660" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(api.createReservation).toHaveBeenCalledWith(expect.objectContaining({ table: "A1", time: "13:00", party: 4 })));
+  });
+});
+
+describe("erasing a guest's booking", () => {
+  it("is not among the day's buttons, but in the manager's booking record", async () => {
+    const deleteReservation = vi.fn().mockResolvedValue({});
+    const row = { ...booking("a", "confirmed"), updatedAt: "2026-12-01T10:00:00Z" };
+    const api = { reservations: vi.fn().mockResolvedValue({ reservations: [row] }), deleteReservation, mailStatus: vi.fn().mockRejectedValue(new Error("off")) } as unknown as AdminApi;
+    render(<><ConfirmHost /><ReservationsPanel api={api} role="manager" settings={{ timeZone: "Europe/Vienna" } as never} notify={vi.fn()} failed={() => undefined} onSaveSettings={async () => undefined} liveTick={0} /></>);
+    await waitFor(() => expect(document.querySelector('[data-reference="a"]')).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "彻底删除" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "预约单据" }));
+    fireEvent.click(await screen.findByRole("button", { name: "预约单据" }));
+    fireEvent.click(await screen.findByRole("button", { name: "彻底删除" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getAllByRole("button").at(-1)!);
+    await waitFor(() => expect(deleteReservation).toHaveBeenCalledWith("a"));
+  });
 });
