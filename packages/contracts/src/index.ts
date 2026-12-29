@@ -476,7 +476,9 @@ export interface ApiJournalExport { entries: ApiJournalEntry[]; verification: { 
 export interface ApiAccount { id: string; login: string; name: string; createdAt: string; /** "owner" for the platform owner, "admin" for a restaurant's own. */ role?: string; tenantId?: string }
 /** One restaurant as the platform owner sees it: its numbers only, never its orders, guests or prices. */
 export interface ApiTenantStats { orders24h: number; salesCents24h: number; ordersTotal: number; lastOrderAt: string | null; products: number; accounts: number; guests: number }
-export interface ApiTenant { id: string; slug: string; name: string; status: "active" | "disabled"; createdAt: string; stats: ApiTenantStats }
+/** A restaurant's signing settings: which signer, and the register's ids. No secret is ever kept here. */
+export interface ApiTenantSigning { signer: "none" | "fiskaly"; kassenId: string; cashRegisterId: string }
+export interface ApiTenant { id: string; slug: string; name: string; status: "active" | "disabled"; createdAt: string; stats: ApiTenantStats; config?: { signing?: Partial<ApiTenantSigning> } }
 export interface ApiTenantInvite { inviteUrl: string; /** Present only when no email was sent: the link is the owner's to hand over. */ token?: string }
 export interface AccountSession { token: string; expiresInMs: number; account: ApiAccount }
 export interface RegisterCommand { login: string; name?: string; password: string }

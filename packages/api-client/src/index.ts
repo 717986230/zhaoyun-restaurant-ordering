@@ -7,7 +7,7 @@ import type { ApiMailStatus, ApiMemberVisit, ApiAppIcons, ApiToday, AppIconFiles
   ApiDeliveryOrder, ApiDeliveryPlatform, ApiDeliveryTotals, DeliveryProvider, DeliveryRejectReason, DeliveryStatus,
   ApiBookingInfo, ApiGuestReservation, ApiReservation, ApiReservationSettings, ApiReservationSlot, ApiTableChoice, HeldTable, ReservationCommand, ReservationUpdateCommand, StaffReservationCommand,
   ApiWaitlist, ApiWaitlistEntry, WaitlistCommand, WaitlistUpdateCommand,
-  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift, ApiTenant, ApiTenantInvite
+  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift, ApiTenant, ApiTenantInvite, ApiTenantSigning
 } from "@zhaoyun/contracts";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product } from "@zhaoyun/domain";
 import { DEFAULT_FEATURED_TEMPLATE, DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME } from "@zhaoyun/domain";
@@ -595,6 +595,10 @@ export class AdminApi {
   tenants(): Promise<{ tenants: ApiTenant[] }> { return this.#request("/api/admin/tenants"); }
   setTenantStatus(id: string, status: "active" | "disabled"): Promise<unknown> {
     return this.#request(`/api/admin/tenants/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
+  }
+  /** One restaurant's receipt-signing settings (the owner's; never a secret). */
+  setTenantSigning(id: string, signing: ApiTenantSigning): Promise<unknown> {
+    return this.#request(`/api/admin/tenants/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ signing }) });
   }
   /** Opens a restaurant (empty menu) and invites its admin; the invite link comes back. */
   async openTenant(command: { slug: string; name: string; login: string; email?: string | undefined }): Promise<ApiTenantInvite> {
