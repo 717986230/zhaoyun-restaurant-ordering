@@ -5,6 +5,21 @@
 - **本文档只做设计，不接 fiskaly / fiskaltrust，不接 Stripe / SumUp，不含任何密钥。** 密钥只放 Cloudflare secrets / 服务器环境变量，绝不进仓库、聊天记录或本文档。
 - **先请税务顾问确认，再动手接签名服务。** 为什么、确认什么，见第 7、8 节。
 
+## 0. 实施进度
+
+- 第 1 步（已做）：签名器接口 `shared/signing.mjs` + 每店签名配置（`tenants.config_json.signing`，仅 signer 类型和 Kassen-ID，不存密钥；所有者通过 `PATCH /api/admin/tenants/:id` 设置）。**目前没有任何能真正签名的签名器**，所有小票仍是 `unsigned`、印 TESTBELEG；`fiscalOutcome` 保证只有「ok 且带签名值」才算 signed。结账流程尚未调用签名器，下一步再接。
+
+- 第 2 步（已做）：结账、冲销、充值开票时调用该店的签名器（`store.fiscalFor`）。没选签名器的店完全不走这条路（不多一次查询、不等待）。签名器报错、返回不完整或超过 4 秒，小票照常开出，状态 `unsigned`，原因写进小票 `fiscal_json` 和 DEP 日志；已签名时签名值存 `fiscal_json`。签名器用「客户端请求号」作幂等键，同一笔结账重试不会签两次。
+- 核对官方文档（2026-12-29）得到的事实，供后续步骤：fiskaly SIGN AT 签小票是 `PUT /cash-register/{id}/receipt/{receipt_id}`（自带幂等），返回 `qr_code_data`；Start/Monats/Jahresbeleg 由 fiskaly 自动生成，签名单元故障由 fiskaly 上报 FinanzOnline 并出零额小票；收银机自身故障要由我们在 48 小时内置 `OUTAGE`。因此后续不自建四种特殊票模板，改为展示 fiskaly 生成的票。
+
+- 第 3 步（已做）：`shared/fiskaly.mjs` 真实的 fiskaly SIGN AT 签名器（按官方 OpenAPI 规格写，用假 fetch 测过，**还没连过真实服务**）。每店配置加 `cashRegisterId`（fiskaly 的收银机 UUID）；密钥是环境变量 `FISKALY_API_KEY/SECRET`（可按店用 `FISKALY_API_KEY__<TENANT>` 覆盖），不入库。收据 id 由我们的幂等键派生 UUID，PUT 天然幂等。税率映射 20→STANDARD、10→REDUCED_1、13→REDUCED_2、0→ZERO，其他税率不签。**在小票二维码（下一步）上线前，不要给任何真实店启用 fiskaly。**
+
+- 第 4 步（已做）：小票印签名二维码。只有「状态 signed 且带签名器给的 QR 数据」才去掉 TESTBELEG；签名后票面的 Beleg 号和 Kasse 号用签名器返回的（二维码里就是这些），我们自己的流水号印成「Interne Nr.」；加 RKSV-Datum 行。签名单元故障但签名器仍回了故障二维码时，印 `Sicherheitseinrichtung ausgefallen` 加该二维码（RKSV § 17 (4)），状态仍是 unsigned。没有签名器的店票面只多不了任何东西，仍是 TESTBELEG。**二维码在真实打印机上的扫码率还没测，需要真机。**
+
+- 第 5 步（已做）：DEP7 导出入口 `GET /api/admin/dep7`（经理权限，写审计，不缓存；可按票号 `startNumber/endNumber` 或时间 `from/to`，不带参数就是完整导出）。直接转发 fiskaly 的导出 JSON，不改动。没选签名器的店返回 409「还没签过任何东西」。**还没连过真实 fiskaly，管理端尚无下载按钮。**
+
+- 第 6 步（已做）：管理端「设置 → 收银签名（RKSV）」只读状态卡（`GET /api/admin/signing/status`）：off / incomplete / waiting / ok / problem 五态，只有最近一张小票已签名才算 `mayTrade`；带 DEP7 下载按钮。签名由总控账户开通，店里不能自己改。
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |

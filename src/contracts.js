@@ -167,6 +167,7 @@ export const SettingsBody = Type.Object({
   menuTitle: Type.Optional(Type.String({ minLength: 1, maxLength: 24 })),
   // Who issues the receipts, and the register's id (shared/settings.mjs checks the form).
   reviewUrl: Type.Optional(Type.String({ maxLength: 500 })),
+  closingEmail: Type.Optional(Type.String({ maxLength: 120 })),
   companyName: Type.Optional(Type.String({ maxLength: 80 })),
   companyAddress: Type.Optional(Type.String({ maxLength: 160 })),
   companyUid: Type.Optional(Type.String({ maxLength: 16 })),
@@ -442,8 +443,6 @@ export const UrgeBody = Type.Object({
 export const FireBody = Type.Object({
   orderItemId: Type.String({ minLength: 1, maxLength: 64 })
 }, { additionalProperties: false });
-// Sold out (沽清), or back on.
-export const AvailabilityBody = Type.Object({ available: Type.Boolean() }, { additionalProperties: false });
 /** A dish's portions (每日限量; shared/stock.mjs): each day's, today's, or both; null for no limit. */
 const Portions = Type.Union([Type.Integer({ minimum: 0, maximum: 9999 }), Type.Null()]);
 export const StockBody = Type.Object({ dailyLimit: Type.Optional(Portions), leftToday: Type.Optional(Portions) }, { additionalProperties: false, minProperties: 1 });
@@ -549,6 +548,9 @@ export const SetPasswordBody = Type.Object({ token: Type.String({ minLength: 1, 
 export const ForgotPasswordBody = Type.Object({ login: Type.String({ maxLength: 64 }) }, { additionalProperties: false });
 // The owner changing a user's password directly.
 export const OwnerPasswordBody = Type.Object({ password: AdminPassword }, { additionalProperties: false });
+// The owner turns a restaurant off or on, or renames it.
+export const TenantUpdateBody = Type.Object({ status: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("disabled")])), name: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })), signing: Type.Optional(Type.Object({ signer: Type.Optional(Type.String({ maxLength: 20 })), kassenId: Type.Optional(Type.String({ maxLength: 36 })), cashRegisterId: Type.Optional(Type.String({ maxLength: 36 })) }, { additionalProperties: false })) }, { additionalProperties: false });
+
 // A new restaurant: its slug, name and per-tenant config (shared/tenant.mjs).
 export const TenantBody = Type.Object({ slug: Type.String({ minLength: 1, maxLength: 64 }), name: Type.Optional(Type.String({ maxLength: 40 })), config: Type.Optional(Type.Any()) }, { additionalProperties: false });
 

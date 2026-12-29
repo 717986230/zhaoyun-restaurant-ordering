@@ -16,6 +16,7 @@ import { PrintersPanel } from "../features/printers/PrintersPanel";
 import { SettingsPanel } from "../features/settings/SettingsPanel";
 import { MembersPanel } from "../features/members/MembersPanel";
 import { LinksPanel } from "../features/links/LinksPanel";
+import { OwnerPanel } from "../features/owner/OwnerPanel";
 import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { OrdersPanel } from "../features/orders/OrdersPanel";
 import { StockPanel } from "../features/stock/StockPanel";
@@ -46,7 +47,7 @@ const initialState: AdminState = {
   gate: { checking: true, registered: false, busy: false, error: null, reachable: true },
   auditEntries: [],
   connected: false, connectionError: null, products: [], printers: [], printBridges: [], printQueue: null, printFound: [],
-  orders: [], requests: [], failedJobs: [], deliveryOrders: [], bill: null, tables: [], tableOverview: [], todayBookings: [], staffActivity: [], boardBusy: false,
+  orders: [], requests: [], failedJobs: [], deliveryOrders: [], deliveryNew: 0, bill: null, tables: [], tableOverview: [], todayBookings: [], staffActivity: [], boardBusy: false,
   discoveredPrinters: [], editingProduct: null, editingPrinter: null, productFilter: "all", settings: null, toast: null
 };
 
@@ -62,7 +63,13 @@ const LIVE_SETTLE_MS = 250;
  * appear once ordering is switched on: while the menu is view-only they would
  * be three empty screens.
  */
-function tabsFor(role: StaffRole, showOrdering: boolean): AdminTab[] {
+function tabsFor(role: StaffRole, showOrdering: boolean, owner = false): AdminTab[] {
+  const tabs = managerTabs(role, showOrdering);
+  // 总控 is the platform owner's own page: only their account sees it.
+  return owner && role === "manager" ? [...tabs, "owner"] : tabs;
+}
+
+function managerTabs(role: StaffRole, showOrdering: boolean): AdminTab[] {
   if (role === "kitchen") return ["board"];
   if (role === "staff") return ["board", "tables", "reservations", "delivery", "links"];
   // 报表 (the money view) and 桌位 (table status — who is seated, which bills are
@@ -88,7 +95,8 @@ const TAB_KEYS: Record<AdminTab, CopyKey> = {
   members: "tabMembers",
   system: "tabSettings",
   links: "tabLinks",
-  today: "tabToday"
+  today: "tabToday",
+  owner: "tabOwner"
 };
 
 const ROLE_KEYS: Record<StaffRole, CopyKey> = { manager: "roleManager", staff: "roleStaff", kitchen: "roleKitchen" };
@@ -103,7 +111,8 @@ const TAB_GROUPS: Array<{ label: CopyKey; tabs: AdminTab[] }> = [
   { label: "navGroupFloor", tabs: ["today", "members", "tables", "reservations", "board", "delivery"] },
   { label: "navGroupMenu", tabs: ["catalog", "stock", "printers"] },
   { label: "navGroupBusiness", tabs: ["reports", "orders", "promos", "system"] },
-  { label: "navGroupGuests", tabs: ["links"] }
+  { label: "navGroupGuests", tabs: ["links"] },
+  { label: "navGroupPlatform", tabs: ["owner"] }
 ];
 
 /**
@@ -186,7 +195,7 @@ export function App() {
         ])
         : [{ products: [] }, { printers: [] }, null, { orders: [] }, { requests: [] }, { tables: [] }];
       setState((current) => {
-        const tabs = tabsFor(role, settings?.showOrdering ?? false);
+        const tabs = tabsFor(role, settings?.showOrdering ?? false, account?.role === "owner");
         return {
           ...current,
           role,
@@ -357,6 +366,22 @@ export function App() {
     const timer = window.setInterval(() => void loadBoard(true), live ? BOARD_REFRESH_LIVE_MS : BOARD_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [floorTab, live, loadBoard]);
+
+  // Platform orders nobody has accepted yet print no kitchen ticket until someone does:
+  // their count rides on the 外卖 menu entry, on whatever page the console is open.
+  const loadDeliveryNew = useCallback(async () => {
+    if (!adminApi.storage.token || roleRef.current === "kitchen") return;
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const deliveryNew = await adminApi.deliveryOrders(weekAgo, tomorrow, { status: "new" }).then(({ orders: waiting }) => waiting?.length ?? 0).catch(() => 0);
+    setState((current) => (current.deliveryNew === deliveryNew ? current : { ...current, deliveryNew }));
+  }, []);
+  useEffect(() => {
+    if (!state.role) return undefined;
+    void loadDeliveryNew();
+    const timer = window.setInterval(() => void loadDeliveryNew(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [state.role, state.tab, reservationTick, loadDeliveryNew]);
 
   const reportFailed = useCallback((error: unknown) => failed(error, "genericFailed"), [failed]);
   // A panel's load effect lists `failed` among its dependencies: a function made anew on every render would
@@ -629,7 +654,7 @@ export function App() {
         for (const key of Object.keys(change) as Array<keyof ApiSettings>) {
           if (current.settings[key] === optimistic[key]) (merged as Record<string, unknown>)[key] = saved[key];
         }
-        const tabs = current.role ? tabsFor(current.role, merged.showOrdering) : [];
+        const tabs = current.role ? tabsFor(current.role, merged.showOrdering, current.account?.role === "owner") : [];
         return { ...current, settings: merged, tab: current.role && !tabs.includes(current.tab) ? "system" : current.tab };
       });
       notify(t(done));
@@ -697,6 +722,10 @@ export function App() {
     window.location.href = "index.html";
   }
 
+  // The booking 今日 pointed at, for the bookings page to bring into view.
+  const [focusReservation, setFocusReservation] = useState<string | null>(null);
+  const clearFocusReservation = useCallback(() => setFocusReservation(null), []);
+
   function setTab(tab: AdminTab) {
     setState((current) => ({ ...current, tab }));
     try { if (location.hash.replace(/^#/, "") !== tab) location.hash = tab; } catch { /* no history in this environment */ }
@@ -753,7 +782,7 @@ export function App() {
     </div>;
   }
 
-  const tabs = state.role ? tabsFor(state.role, state.settings?.showOrdering ?? false) : (["system"] as AdminTab[]);
+  const tabs = state.role ? tabsFor(state.role, state.settings?.showOrdering ?? false, state.account?.role === "owner") : (["system"] as AdminTab[]);
 
   return <><div className="admin-shell">
     {/* Who, where and the way out stay on screen however far down a page is. */}
@@ -779,12 +808,12 @@ export function App() {
             className={state.tab === tab ? "active" : ""}
             aria-current={state.tab === tab ? "page" : undefined}
             onClick={() => { setMoreOpen(false); setTab(tab); }}
-          >{t(TAB_KEYS[tab])}</button>)}
+          >{t(TAB_KEYS[tab])}{tab === "delivery" && state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>)}
           <button
             className={`nav-more${moreOpen || !PRIMARY_TABS.includes(state.tab) ? " active" : ""}`}
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((open) => !open)}
-          >{t("navMore")}</button>
+          >{t("navMore")}{state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>
         </>
         : TAB_GROUPS.map((group) => {
           const visibleTabs = group.tabs.filter((tab) => tabs.includes(tab));
@@ -796,7 +825,7 @@ export function App() {
               className={state.tab === tab ? "active" : ""}
               aria-current={state.tab === tab ? "page" : undefined}
               onClick={() => setTab(tab)}
-            >{t(TAB_KEYS[tab])}</button>)}
+            >{t(TAB_KEYS[tab])}{tab === "delivery" && state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>)}
           </div>;
         })}
     </nav>
@@ -812,7 +841,7 @@ export function App() {
               className={state.tab === tab ? "active" : ""}
               aria-current={state.tab === tab ? "page" : undefined}
               onClick={() => { setMoreOpen(false); setTab(tab); }}
-            >{t(TAB_KEYS[tab])}</button>)}
+            >{t(TAB_KEYS[tab])}{tab === "delivery" && state.deliveryNew > 0 && <b className="tab-badge" aria-label={t("navNewCount", { n: state.deliveryNew })}>{state.deliveryNew}</b>}</button>)}
           </div>;
         })}
       </div>
@@ -867,7 +896,7 @@ export function App() {
       />}
       {state.tab === "printers" && <PrintersPanel printers={state.printers} bridges={state.printBridges} queue={state.printQueue} found={state.printFound} dishesPerStation={dishesPerStation} apiBase={adminApi.storage.baseUrl} onDelete={deletePrinter} onTestRemote={testPrinterRemote} onPairBridge={pairPrintBridge} discovered={state.discoveredPrinters} editing={state.editingPrinter} native={nativePrinter.isNative()} onEdit={(editingPrinter) => setState((current) => ({ ...current, editingPrinter }))} onDiscover={discoverPrinters} onDiscoverNetwork={discoverNetworkPrinters} onSave={savePrinter} onTest={testPrinter} />}
       {state.tab === "delivery" && <DeliveryPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
-      {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} />}
+      {state.tab === "reservations" && <ReservationsPanel api={adminApi} role={state.role} settings={state.settings} notify={notify} failed={reportFailed} onSaveSettings={saveSettings} liveTick={reservationTick} focusReference={focusReservation} onFocusDone={clearFocusReservation} />}
       {state.tab === "reports" && state.settings && <ReportsPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "orders" && state.settings && <OrdersPanel api={adminApi} timeZone={state.settings.timeZone} failed={reportFailed} notify={notify} />}
       {state.tab === "stock" && <StockPanel api={adminApi} products={state.products} navLabels={state.settings?.navLabels} onRefresh={async () => { await connect(); }} notify={notify} failed={reportFailed} />}
@@ -877,6 +906,8 @@ export function App() {
         failed={reportFailed}
         liveTick={reservationTick + state.orders.length}
         onNavigate={setTab}
+        onOpenBooking={(reference) => { setFocusReservation(reference); setTab("reservations"); }}
+        role={state.role}
         failedPrintsCount={state.failedJobs.length}
         openCallsCount={state.requests.filter((request) => request.status !== "completed" && request.status !== "cancelled").length}
         deliveryCount={state.deliveryOrders.length}
@@ -886,6 +917,7 @@ export function App() {
         tablesCount={realTableCount(state.tables)}
         printersReady={state.printers.length > 0 || state.printBridges.length > 0}
       />}
+      {state.tab === "owner" && <OwnerPanel api={adminApi} notify={notify} failed={saveFailed} />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
       {state.tab === "members" && <MembersPanel api={adminApi} products={state.products} settings={state.settings} notify={notify} failed={saveFailed} onSaveSettings={saveSettings} />}
       {state.tab === "system" && <SettingsPanel

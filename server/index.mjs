@@ -19,14 +19,14 @@ export async function buildServer(overrides = {}) {
 
   mkdirSync(settings.uploadDir, { recursive: true });
   const app = Fastify({ logger: overrides.logger ?? true, bodyLimit: 2 * 1024 * 1024, requestIdHeader: "x-request-id", trustProxy: settings.trustProxy ?? false });
-  const database = createDatabase(settings.databasePath, { passwordViewKey: settings.passwordViewKey });
+  const database = createDatabase(settings.databasePath);
   const realtime = createRealtimeHub();
 
   await app.register(cors, {
     origin: settings.isProduction ? settings.corsOrigin : true,
     // The same as the Worker's: @fastify/cors allows only GET, HEAD and POST by default.
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["content-type", "x-admin-token", "x-table-token", "x-device-token", "x-customer-token", "x-reservation-token"]
+    allowedHeaders: ["content-type", "x-admin-token", "x-table-token", "x-device-token", "x-customer-token", "x-reservation-token", "x-restaurant"]
   });
   await app.register(websocket);
   await app.register(fastifyStatic, {

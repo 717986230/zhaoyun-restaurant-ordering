@@ -15,11 +15,11 @@
  */
 import {
   CategoryRenameBody, CategoryVatBody, CheckoutBody, EmailCodeBody, EmailVerifyBody, PasswordResetBody, PasswordResetConfirmBody, MailTestBody, CreateOrderBody, StornoBody, StaffBody, DeviceBody, PosSignInBody, MoveTableBody, SettlementBody, DrawerOpenBody, DrawerMoveBody, DrawerCloseBody, OrderStatusBody, PrinterBody, ProductBody, ServiceRequestBody, ServiceStatusBody,
-  SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody, AvailabilityBody,
+  SettingsBody, TableBody, TableLockBody, RegisterBody, AccountSignInBody, AccountUpdateBody, AccountRecoverBody, VoidBody, UrgeBody, FireBody,
   GuestOrderBody, CustomerRegisterBody, StaffMemberBody, CustomerSignInBody, CustomerUpdateBody, CustomerDeleteBody, BirthdayBody, PointsAdjustBody, BalanceAdjustBody, TopUpBody, CustomerPasswordBody, TableOrderingBody,
   PrintBridgeClaimBody, PrintBridgeDoneBody, PrintBridgeFailBody, PrintBridgeReportBody, NumberedTablesBody, LetteredTablesBody, TableRenameBody, ClientErrorBody,
   ReservationBody, StaffReservationBody, ReservationUpdateBody, WaitlistBody, WaitlistUpdateBody, DeliveryActionBody, StockBody,
-  InviteBody, SetPasswordBody, ForgotPasswordBody, OwnerPasswordBody, TenantBody, PromotionBody, BroadcastBody, SegmentBody, MarketingBody, ShiftBody
+  TenantUpdateBody, InviteBody, SetPasswordBody, ForgotPasswordBody, OwnerPasswordBody, TenantBody, PromotionBody, BroadcastBody, SegmentBody, MarketingBody, ShiftBody
 } from "../src/contracts.js";
 import {
   SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent,
@@ -28,7 +28,7 @@ import {
 
 export { SECURITY_HEADERS, body, coded, deliveryRefusal, fail, json, platformEvent, reservationRefusal, segments, tableRefusal, tokenMatches } from "./http-response.mjs";
 import { MEMBER_CODES_PER_WINDOW, MEMBER_CODE_WINDOW_MS } from "./customer-store.mjs";
-import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
+import { alertMessage, birthdayMessage, bookingMessage, broadcastMessage, closingMessage, codeMessage, createMailer, passwordCodeMessage, inviteMessage, mailFailureHint, mailStatus, resetMessage, testMessage, waitlistReadyMessage } from "./mail.mjs";
 import { DEFAULT_TENANT_ID } from "./tenant.mjs";
 import { bestOrderPromotion, bestAmountPromotion, bestCategoryPromotions } from "./promotions.mjs";
 import { isTakeaway } from "./pos.mjs";
@@ -62,7 +62,7 @@ const GUESS_MAX_PER_SOURCE = 10;
 const GUESS_MAX_PER_IDENTITY = 20;
 
 // Business fields worth keeping in the audit log; a request body is never stored whole.
-const AUDIT_FIELDS = ["status", "table", "sku", "price", "vatPercent", "published", "available", "name", "role", "enabled", "rotateToken"];
+const AUDIT_FIELDS = ["status", "table", "sku", "price", "vatPercent", "published", "name", "role", "enabled", "rotateToken"];
 // A booking's: never the guest's name or number, which the audit log would keep past the booking's own retention.
 const RESERVATION_AUDIT_FIELDS = ["status", "table", "date", "time", "party"];
 // At most one owner alert per this long, so a burst of 500s is one email, not
@@ -119,7 +119,7 @@ const CATALOG_BODY_TTL_MS = 10_000;
  *    far as the host trusts them (the Worker drops a short ADMIN_TOKEN);
  *  - `state`: createApiState(), kept by the host across requests;
  *  - `uploads(productId, file)` → { product } or { error, status }: where a picture goes;
- *  - `publish(event)`: tells the live channel (shared/live.mjs);
+ *  - `publish(event, tenantId)`: tells that restaurant's live channel (shared/live.mjs);
  *  - `realtimeClients()`: how many are listening, for /api/health.
  *
  * `handle(request, { ip })` answers with a Response, or null for anything that
@@ -726,14 +726,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const budgetKey = String(value.email ?? value.phone ?? "").trim();
         const budget = await guessBudget(ctx, "customer", budgetKey, budgetKey ? `${ctx.ip || "unknown"}:${budgetKey.toLowerCase().slice(0, 64)}` : "");
         if (budget.denied) return budget.denied;
-        // This tenant first; a member whose email or phone belongs to exactly one
-        // other tenant signs in there instead, so a pickup guest who opens
-        // the menu without a table token still reaches their account.
-        let session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
-        if (!session && budgetKey) {
-          const emailTenant = await store.tenantForCustomerEmail(loginInput);
-          if (emailTenant && emailTenant !== ctx.tenantId) session = await store.withTenant(emailTenant).customers.signIn(loginInput, value.password);
-        }
+        // Only this restaurant's own members: the restaurant is named by the
+        // table card, the booking link or the menu's address, never guessed from
+        // an email (that would tell a guest, and sign them in to, another restaurant).
+        const session = budgetKey ? await customers.signIn(loginInput, value.password) : null;
         if (!session) {
           throttle.fail();
           await budget.fail();
@@ -859,7 +855,9 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (path[0] === "api" && path[1] === "delivery" && path.length === 4 && method === "POST" && (path[3] === "orders" || path[3] === "events")) {
       const provider = path[2];
       const secret = DELIVERY_PROVIDERS[provider] ? delivery[provider]?.webhookSecret : null;
-      if (!secret) return fail("Not found", 404);
+      // The secrets are this deployment's own, which is the default restaurant's:
+      // another restaurant has none yet, and must not receive orders on them.
+      if (!secret || ctx.tenantId !== DEFAULT_TENANT_ID) return fail("Not found", 404);
       const throttle = authThrottle(ctx, state.webhookFailures, `webhook:${provider}`);
       if (throttle.denied) return throttle.denied;
       if (!(await webhookAuthentic(request.headers, secret))) {
@@ -1000,6 +998,8 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied } = await gate("staff");
         if (denied) return denied;
       }
+      // The bridge's way into its restaurant's live channel, as the staff devices have theirs.
+      if (path.length === 3 && path[2] === "live-ticket" && method === "GET") return quiet(json(await store.liveTicket()));
       if (path.length === 3 && path[2] === "printers" && method === "GET") {
         return json({ printers: (await store.listPrinters()).filter((printer) => printer.enabled) });
       }
@@ -1024,7 +1024,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { value, invalid } = await body(request, PrintBridgeReportBody);
         if (invalid) return invalid;
         const reported = await store.recordBridgeReport(value);
-        if (value.discovered) defer(publish({ type: "print.discovered" }));
+        if (value.discovered) defer(publish({ type: "print.discovered" }, ctx.tenantId));
         const pendingScan = state.printerScanAt?.get(ctx.tenantId);
         let scanNow = false;
         if (pendingScan && Date.now() - pendingScan.at < 60_000 && !pendingScan.seen.has(value.bridgeId)) {
@@ -1226,12 +1226,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           const product = await store.setStock(path[3], value);
           return product ? json({ product }) : fail("No such dish on the menu", 404);
         }
-        if (path.length === 5 && path[2] === "products" && path[4] === "availability" && method === "PUT") {
-          const { value, invalid } = await body(request, AvailabilityBody);
-          if (invalid) return invalid;
-          const product = await store.setAvailable(path[3], value.available);
-          return product ? json({ product }) : fail("No such dish on the menu", 404);
-        }
         // The cash drawer: open with a float, money in and out, counted at the end (shared/drawer.mjs).
         if (path[2] === "drawer") {
           const drawerFailed = (error) => (error.code === "DRAWER_OPEN" || error.code === "NO_DRAWER" ? fail(error.message, 409) : fail(error.message, 400));
@@ -1403,6 +1397,11 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { denied, role, account } = await gate("kitchen");
         return denied || json(account ? { role, account } : { role });
       }
+      // A staff device's way into its restaurant's live channel (shared/live.mjs).
+      if (path.length === 3 && path[2] === "live-ticket" && method === "GET") {
+        const { denied } = await gate("kitchen");
+        return denied || json(await store.liveTicket());
+      }
       // The platform owner's tenant powers (phase 3's dashboard calls these):
       // list the restaurants, open a new one with the seed catalogue, and
       // view or change any account's password. A tenant admin is a manager
@@ -1410,7 +1409,22 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 3 && path[2] === "tenants" && method === "GET") {
         const { denied } = await gateOwner();
         if (denied) return denied;
-        return json({ tenants: await store.listTenants() });
+        // Each restaurant with its numbers: aggregates only, never its orders or guests.
+        const [tenants, stats] = await Promise.all([store.listTenants(), store.tenantStats()]);
+        return json({ tenants: tenants.map((tenant) => ({ ...tenant, stats: stats[tenant.id] ?? { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 0, accounts: 0, guests: 0 } })) });
+      }
+      if (path.length === 4 && path[2] === "tenants" && method === "PATCH") {
+        const { denied } = await gateOwner();
+        if (denied) return denied;
+        const { value, invalid } = await body(request, TenantUpdateBody);
+        if (invalid) return invalid;
+        try {
+          const tenant = await store.updateTenant(path[3], value);
+          await store.recordAudit({ role: "owner", ip: ctx.ip ?? "", method: "PATCH", route: `/api/admin/tenants/${path[3]}`, status: 200, detail: { tenantId: path[3], ...value } });
+          return json({ tenant });
+        } catch (error) {
+          return fail(error.message, error.message === "No such tenant" ? 404 : 400);
+        }
       }
       if (path.length === 3 && path[2] === "tenants" && method === "POST") {
         const { denied } = await gateOwner();
@@ -1418,9 +1432,10 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const { value, invalid } = await body(request, TenantBody);
         if (invalid) return invalid;
         try {
+          // A new restaurant starts with an empty menu: never a copy of another
+          // restaurant's dishes, prices and photos (provisionTenant is a test fixture).
           const tenant = await store.createTenant(value);
-          const provisioned = await store.provisionTenant(tenant.id);
-          return json({ tenant, provisioned }, 201);
+          return json({ tenant }, 201);
         } catch (error) {
           return fail(error.message);
         }
@@ -1430,6 +1445,11 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 5 && path[2] === "tenants" && path[4] === "export" && method === "GET") {
         const { denied } = await gateOwner();
         if (denied) return denied;
+        // The restaurant's guests and sales are theirs: the owner takes this
+        // export only once the restaurant has left (turned off), for them. The
+        // deployment's own restaurant is the owner's own.
+        const target = (await store.listTenants()).find((row) => row.id === path[3]);
+        if (target && target.status === "active" && target.id !== DEFAULT_TENANT_ID) return fail("Turn the restaurant off before exporting its data", 409);
         try {
           return json(await store.exportTenantData(path[3]));
         } catch (error) {
@@ -1450,14 +1470,6 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         } catch (error) {
           return fail(error.message, error.message === "No such tenant" ? 404 : 400);
         }
-      }
-      if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "GET") {
-        const { denied } = await gateOwner();
-        if (denied) return denied;
-        if (!(await store.getAccount(path[3]))) return fail("No such account", 404);
-        // Null when the password was set before any view key existed: a hash
-        // cannot be turned back into the password it came from.
-        return json({ password: await store.viewAccountPassword(path[3]) });
       }
       if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "PUT") {
         const { denied } = await gateOwner();
@@ -1889,6 +1901,15 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         if (path.length === 3 && method === "GET") return json({ closings: await store.listClosings(limit) });
         if (path.length === 3 && method === "POST") {
           const closing = await store.closeDay(role);
+          // The owner's copy of the closing, best-effort: the day is already closed, so a mail that fails changes nothing.
+          if (closing && mail) {
+            try {
+              const settings = await store.getSettings();
+              if (settings.closingEmail) await sendMail({ to: settings.closingEmail, ...closingMessage(closing, { language: settings.menuLanguages?.[0] ?? "de", restaurant: settings.restaurantName, timeZone: settings.timeZone }) });
+            } catch (error) {
+              console.error(JSON.stringify({ level: "error", msg: "closing email not sent", error: String(error?.message ?? error) }));
+            }
+          }
           return closing ? json({ closing }, 201) : fail("No receipts since the last closing", 409);
         }
       }
@@ -1897,6 +1918,29 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         const to = url.searchParams.get("to") ?? "";
         if (![from, to].every((day) => /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/.test(day))) return fail("from and to are dates (YYYY-MM-DD) or ISO times");
         return json(await store.exportJournal(from, to));
+      }
+
+      // The signing card (RKSV): is this till signing, and how did its latest receipt come out.
+      if (path.length === 4 && path[2] === "signing" && path[3] === "status" && method === "GET") {
+        const { denied } = await gate("manager");
+        if (denied) return denied;
+        return json(await store.signingOverview());
+      }
+
+      // DEP7 export (RKSV) for the tax office, from the restaurant's signer: GET /api/admin/dep7
+      // ?startNumber=&endNumber=&from=&to= (none = the complete export). Manager only, audited, never cached.
+      if (path.length === 3 && path[2] === "dep7" && method === "GET") {
+        const { denied, role, pos } = await gate("manager");
+        if (denied) return denied;
+        try {
+          const query = Object.fromEntries(["startNumber", "endNumber", "from", "to"].map((name) => [name, url.searchParams.get(name) ?? ""]));
+          const data = await store.exportDep7(query);
+          ctx.audited = true;
+          await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "dep7", ...query, ...auditActor(pos?.staff ?? ctx.staff) } });
+          return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="dep7-export.json"', "cache-control": "no-store" } });
+        } catch (error) {
+          return fail(error.message, error.status ?? 500);
+        }
       }
 
       // Guests' accounts, the manager's side: look a guest up, change their
@@ -1912,7 +1956,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           today: {
             date,
             receipts: report.totals.receipts,
-            grossCents: report.totals.grossCents,
+            grossCents: report.totals.salesCents,
             averageCents: report.totals.averageCents,
             top: [...report.items].sort((left, right) => right.quantity - left.quantity || right.grossCents - left.grossCents).slice(0, 5)
               .map((item) => ({ name: item.name, names: item.names, quantity: item.quantity, grossCents: item.grossCents })),
@@ -1928,6 +1972,21 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       if (path.length === 4 && path[2] === "reports" && path[3] === "sales" && method === "GET") {
         try {
           return json({ report: await store.salesReport(url.searchParams.get("from"), url.searchParams.get("to")) });
+        } catch (error) {
+          return coded(error);
+        }
+      }
+
+      // 账务导出 for the tax adviser: GET /api/admin/reports/accounting?from=&to=&kind=receipts|days&lang=de
+      // Manager only, this restaurant's receipts only; every export is audited and never cached.
+      if (path.length === 4 && path[2] === "reports" && path[3] === "accounting" && method === "GET") {
+        const { denied, role, pos } = await gate("manager");
+        if (denied) return denied;
+        try {
+          const { csv, count, fileName } = await store.accountingExport(url.searchParams.get("from"), url.searchParams.get("to"), url.searchParams.get("kind") || "receipts", exportLanguage(url.searchParams.get("lang")));
+          ctx.audited = true;
+          await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "accounting", kind: url.searchParams.get("kind") || "receipts", from: url.searchParams.get("from"), to: url.searchParams.get("to"), rows: count, ...auditActor(pos?.staff ?? ctx.staff) } });
+          return new Response(csv, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${fileName}"`, "cache-control": "no-store", "x-receipt-count": String(count) } });
         } catch (error) {
           return coded(error);
         }
@@ -2448,6 +2507,13 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     // methods (a test double) is the single default tenant.
     const scoped = url.pathname.startsWith("/api/") && typeof store.withTenant === "function" ? store.withTenant(await resolveRequestTenant(request)) : store;
     ctx.tenantId = scoped.tenantId ?? DEFAULT_TENANT_ID;
+    // A restaurant the owner turned off has no access at all: every call is
+    // refused, signed in or not, and nothing of its data is touched. The health
+    // check is the deployment's, not a restaurant's.
+    if (url.pathname.startsWith("/api/") && url.pathname !== "/api/health" && ctx.tenantId !== DEFAULT_TENANT_ID && typeof store.listTenants === "function") {
+      const tenant = (await store.listTenants()).find((row) => row.id === ctx.tenantId);
+      if (tenant && tenant.status !== "active") return json({ error: "This restaurant is not available", code: "TENANT_DISABLED" }, 403);
+    }
     let response;
     try {
       response = await handle(request, ctx, scoped);
@@ -2462,7 +2528,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (!response || !writing || QUIET.has(response)) return response;
     const event = liveEvent(request.method, url.pathname, response.status, sent?.table);
     if (event) {
-      try { await publish(event); } catch { /* The next poll catches up. */ }
+      try { await publish(event, ctx.tenantId); } catch { /* The next poll catches up. */ }
     }
     if (ctx.role && !ctx.audited) {
       const detail = {};

@@ -2,7 +2,7 @@ import type { PosStaffActivity, ApiAccount, ApiBill, ApiDeliveryOrder, ApiDiscov
 import type { AuditEntry, RestaurantTable, StaffRole, TableOverview } from "@zhaoyun/api-client";
 import type { DiscoveredPrinter, PrinterProfile, Product } from "@zhaoyun/domain";
 
-export type AdminTab = "catalog" | "stock" | "board" | "tables" | "reservations" | "delivery" | "reports" | "orders" | "promos" | "printers" | "members" | "system" | "links" | "today";
+export type AdminTab = "catalog" | "stock" | "board" | "tables" | "reservations" | "delivery" | "reports" | "orders" | "promos" | "printers" | "members" | "system" | "links" | "today" | "owner";
 /** "sets" is every dish that packages others, whatever its kind; "nophoto" every dish (not set) with no picture or video. */
 export type ProductFilter = "all" | "food" | "drink" | "sushi" | "sets" | "nophoto";
 
@@ -40,6 +40,8 @@ export interface AdminState {
   failedJobs: ApiPrintJob[];
   /** The delivery platforms' orders the kitchen is cooking or that wait for their rider. */
   deliveryOrders: ApiDeliveryOrder[];
+  /** Platform orders no one has accepted yet: the 外卖 menu badge. */
+  deliveryNew: number;
   bill: ApiBill | null;
   tables: RestaurantTable[];
   tableOverview: TableOverview[];

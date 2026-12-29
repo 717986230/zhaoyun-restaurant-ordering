@@ -29,14 +29,15 @@ import {
 } from "./guest-approval.mjs";
 import {
   ACCOUNT_TOKEN_TTL_MS,
-  decryptPasswordForOwner,
   DEFAULT_TENANT_ID,
-  encryptPasswordForOwner,
+  DEFAULT_TENANT_SLUG,
   normalizeTenantConfig,
   normalizeTenantName,
   normalizeTenantSlug,
   tenantView,
 } from "./tenant.mjs";
+import { normalizeSigningConfig, signReceipt, signingConfigOf, signingEnabled, signingStatus } from "./signing.mjs";
+import { exportDep7 as fiskalyExportDep7 } from "./fiskaly.mjs";
 import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { assertPassword, auditView, hashPassword, hashSessionToken, newSessionToken, PASSWORD_ITERATIONS, verifyPassword } from "./auth.mjs";
 import { bundleComponentIds, duplicateInput, mapProduct, normalizeProduct, normalizeVatPercent } from "./products.mjs";
@@ -53,7 +54,7 @@ import {
 } from "./register.mjs";
 import {
   assertClaim, claimView, CLAIM_TTL_MS, holdsClaim, CLAIM_UPSERT_SQL, CLAIM_WITH_META_SQL, CLAIM_META_UPSERT_SQL, LIVE_CLAIMS_SQL, deviceView, isTakeaway, NEXT_PICKUP_SQL, normalizeDeviceName,
-  normalizeStaffInput, OPEN_STAFF_RECEIPTS_SQL, POS_SESSION_TTL_MS, LIVE_POS_SESSIONS_SQL, OPEN_STAFF_VOIDS_SQL, SET_AVAILABLE_SQL, staffActivityView, settlementTotals, settlementView, staffView, TAKEAWAY_PREFIX
+  normalizeStaffInput, OPEN_STAFF_RECEIPTS_SQL, POS_SESSION_TTL_MS, LIVE_POS_SESSIONS_SQL, OPEN_STAFF_VOIDS_SQL, staffActivityView, settlementTotals, settlementView, staffView, TAKEAWAY_PREFIX
 } from "./pos.mjs";
 import {
   ACCOUNT_BY_ID_SQL, ACCOUNT_BY_LOGIN_SQL, ACCOUNT_COUNT_SQL, ACCOUNT_SESSION_SQL, ACCOUNT_TOKEN_SQL, ACCOUNT_SESSION_TTL_MS, accountView,
@@ -65,13 +66,13 @@ import {
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
-  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin, normalizeEmail as normalizeCustomerEmail,
-  normalizeLogin as normalizeCustomerLogin, normalizePhone as normalizeCustomerPhone,
+  customerView, earnPointsStatements, isOverdrawn, isPhoneLogin,
   refundBalanceStatements, refundPointsStatements, reverseBalanceStatements,
   pointsShares, reversePointsStatements, spendBalanceStatements, topUpBalanceStatements, welcomePointsStatements
 } from "./customer.mjs";
 import { createCustomerStore } from "./customer-store.mjs";
 import { createDeliveryStore } from "./delivery-store.mjs";
+import { LIVE_TICKET_MS, liveTicketValid, signLiveTicket } from "./live.mjs";
 import {
   CLOSE_DRAWER_SQL, countedOf, DRAWER_MOVEMENTS_SQL, DRAWER_RECEIPTS_SQL, drawerPrintPayload, drawerTotals, drawerView, floatOf, INSERT_DRAWER_SQL,
   INSERT_MOVEMENT_SQL, movementView, OPEN_DRAWER_SQL, planMovement
@@ -79,6 +80,7 @@ import {
 import { assertStock, normalizeStockInput, restaurantDay, RETURN_STOCK_SQL, setStockStatement, stockDemand, stockView, takeStockStatements } from "./stock.mjs";
 import { normalizePromotion, promotionView } from "./promotions.mjs";
 import { matchesSegment, normalizeSegment } from "./segments.mjs";
+import { ACCOUNTING_KINDS, accountingCsv, accountingFileName } from "./accounting-export.mjs";
 import { normalizeShift, shiftView } from "./roster.mjs";
 import { createReservationStore } from "./reservation-store.mjs";
 import { createWaitlistStore } from "./waitlist-store.mjs";
@@ -192,7 +194,6 @@ export function createStore(driver, options = {}) {
    */
   const tenantId = options.tenantId ?? DEFAULT_TENANT_ID;
   /** The key the owner's password view uses, when one is configured (base64 of 32 bytes, or a CryptoKey). */
-  const passwordViewKey = options.passwordViewKey ?? null;
   /**
    * The same store for another tenant: a cheap closure allocation, per request.
    * It must carry the same read cache, so a deployment's one cache is shared by
@@ -330,8 +331,7 @@ export function createStore(driver, options = {}) {
 
   /**
    * The dishes, each with its daily limit and what is left today. The guests'
-   * catalogue (`publishedOnly`) leaves out what is sold out, by hand or by
-   * count; the staff see it all, a dish counted out with `leftToday` 0.
+   * catalogue (`publishedOnly`) leaves out what is unpublished; the staff see it all, a dish counted out with `leftToday` 0.
    */
   /**
    * The menu, every guest's first request: the dishes, their pictures and
@@ -348,7 +348,7 @@ export function createStore(driver, options = {}) {
     if (!base || base.version !== version || Date.now() - base.at >= MENU_CACHE_TTL_MS) {
       const [rows, media] = await Promise.all([
         publishedOnly
-          ? all("SELECT * FROM products WHERE tenant_id = ? AND published = 1 AND available = 1 ORDER BY sort_order, created_at", tenantId)
+          ? all("SELECT * FROM products WHERE tenant_id = ? AND published = 1 ORDER BY sort_order, created_at", tenantId)
           : all("SELECT * FROM products WHERE tenant_id = ? ORDER BY sort_order, created_at", tenantId),
         mediaFor(null)
       ]);
@@ -873,11 +873,52 @@ export function createStore(driver, options = {}) {
 
   const printStatement = (payload, at) => sql("INSERT INTO print_jobs (tenant_id, id, order_id, printer_role, payload_json, status, created_at, updated_at) VALUES (?, ?, NULL, 'front', ?, 'queued', ?, ?)", tenantId, uuid(), JSON.stringify(payload), at, at);
 
+  /**
+   * The receipt's signature, when this restaurant has a signer (shared/signing.mjs); null when it
+   * has none, and then nothing here costs a query or a wait. `key` is the signer's idempotency key
+   * (stable across the retries of one checkout). A signer that is down, slow or wrong gives an
+   * unsigned receipt with the reason, never a failed checkout.
+   */
+  async function fiscalFor(receipt, key) {
+    const tenant = (await listTenants()).find((row) => row.id === tenantId);
+    const config = signingConfigOf(tenant?.config);
+    if (!signingEnabled(config)) return null;
+    const outcome = await (options.signReceipt ?? signReceipt)(config, {
+      key, type: receipt.type, receiptNo: receipt.receiptNo, lines: receipt.lines, createdAt: receipt.createdAt, totalCents: receipt.totalCents,
+      vat: receipt.vat, payments: receipt.payments.map((payment) => ({ type: payment.type, amountCents: payment.amountCents })), refersTo: receipt.refersTo
+    }, options.env ?? {}, undefined, undefined, tenantId);
+    return outcome.status === "signed"
+      ? { status: "signed", json: { signature: outcome.signature, ...(outcome.detail ?? {}) } }
+      : { status: "unsigned", json: { outage: true, reason: outcome.reason, at: receipt.createdAt, ...(outcome.detail ?? {}) } };
+  }
+  /**
+   * The DEP7 export (RKSV, for the tax office) of this restaurant's register, from its signer.
+   * A restaurant with no signer has nothing signed to export: say so rather than return an empty file.
+   */
+  async function exportDep7(query = {}) {
+    const tenant = (await listTenants()).find((row) => row.id === tenantId);
+    const config = signingConfigOf(tenant?.config);
+    if (!signingEnabled(config)) throw Object.assign(new Error("No signer is set up for this restaurant: nothing has been signed"), { status: 409 });
+    return (options.exportDep7 ?? fiskalyExportDep7)(config, options.env ?? {}, tenantId, query);
+  }
+  /** The signing card's facts: the restaurant's settings and how its latest receipt came out. */
+  async function signingOverview() {
+    const tenant = (await listTenants()).find((row) => row.id === tenantId);
+    const row = await first("SELECT fiscal_status, fiscal_json FROM receipts WHERE tenant_id = ? ORDER BY receipt_no DESC LIMIT 1", tenantId);
+    return signingStatus(signingConfigOf(tenant?.config), row ? { fiscalStatus: row.fiscal_status, fiscal: parseJson(row.fiscal_json, null) } : null);
+  }
+  /** The statement that records the outcome on the receipt just inserted, and the view with it. */
+  const fiscalStatements = (receipt, fiscal) => fiscal
+    ? [sql("UPDATE receipts SET fiscal_status = ?, fiscal_json = ? WHERE tenant_id = ? AND id = ?", fiscal.status, JSON.stringify(fiscal.json), tenantId, receipt.id)]
+    : [];
+  const fiscalView = (view, fiscal) => (fiscal ? { ...view, fiscalStatus: fiscal.status, fiscal: fiscal.json } : view);
+
   /** A sale at the register (planCheckout): the receipt, and the table freed once it is all paid. */
   async function checkout(input, role, pos = null) {
     const requestId = String(input.clientRequestId || uuid());
     const existing = await first("SELECT * FROM receipts WHERE tenant_id = ? AND client_request_id = ?", tenantId, requestId);
     if (existing) return receiptDetail(existing);
+    let fiscal; // signed once per checkout: a retry after a receipt-number clash must not sign twice
     return retrying(async () => {
       const last = await lastJournal();
       const ids = [...new Set((Array.isArray(input.items) ? input.items : []).map((item) => String(item.orderItemId)))];
@@ -897,7 +938,8 @@ export function createStore(driver, options = {}) {
         itemRows, voucherRows, memberRows, receiptNo: ((await first("SELECT MAX(receipt_no) AS no FROM receipts WHERE tenant_id = ?", tenantId))?.no ?? 0) + 1, settings, role, staff: pos?.staff ?? null
       });
       const at = plan.receipt.createdAt;
-      const view = plannedReceiptView(plan.receipt);
+      fiscal ??= await fiscalFor(plan.receipt, requestId);
+      const view = fiscalView(plannedReceiptView(plan.receipt), fiscal);
       const table = plan.receipt.table;
       // Who ordered each dish, for the points (a table can hold several guests' dishes).
       const guestOfItem = new Map();
@@ -924,6 +966,7 @@ export function createStore(driver, options = {}) {
       const spentFrom = spentDebit ? memberRows.find((row) => String(row.id) === String(plan.balanceDebits[0].memberId)) : null;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
+        ...fiscalStatements(plan.receipt, fiscal),
         ...plan.receiptItems.map((item) => sql("INSERT INTO receipt_items (tenant_id, receipt_id, order_item_id, quantity) VALUES (?, ?, ?, ?)", tenantId, plan.receipt.id, item.orderItemId, item.quantity)),
         ...plan.vouchers.map((voucher) => sql(INSERT_VOUCHER_TENANT_SQL, tenantId, voucher.code, voucher.valueCents, voucher.valueCents, plan.receipt.id, at, at)),
         ...plan.voucherDebits.map((debit) => sql(DEBIT_VOUCHER_TENANT_SQL, debit.amountCents, at, tenantId, debit.code)),
@@ -954,6 +997,8 @@ export function createStore(driver, options = {}) {
 
   /** Cancels a receipt with a storno receipt (planStorno). Null when there is no such receipt. */
   async function stornoReceipt(id, reason, role, pos = null) {
+    let fiscal;
+    const signKey = uuid();
     return retrying(async () => {
       const last = await lastJournal();
       const original = await first("SELECT * FROM receipts WHERE tenant_id = ? AND id = ?", tenantId, String(id));
@@ -968,10 +1013,12 @@ export function createStore(driver, options = {}) {
         staff: pos?.staff ?? null
       });
       const at = plan.receipt.createdAt;
-      const view = plannedReceiptView(plan.receipt, original.receipt_no);
+      fiscal ??= await fiscalFor(plan.receipt, signKey);
+      const view = fiscalView(plannedReceiptView(plan.receipt, original.receipt_no), fiscal);
       try {
         await batch([
           sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
+          ...fiscalStatements(plan.receipt, fiscal),
           ...plan.refunds.map((refund) => sql(CREDIT_VOUCHER_TENANT_SQL, refund.amountCents, at, tenantId, refund.code)),
           ...plan.voided.map((code) => sql(VOID_VOUCHER_TENANT_SQL, at, at, tenantId, code)),
           sql(REOPEN_ORDERS_SQL, at, original.id),
@@ -1001,6 +1048,7 @@ export function createStore(driver, options = {}) {
     const requestId = String(input.clientRequestId || uuid());
     const existing = await first("SELECT * FROM receipts WHERE tenant_id = ? AND client_request_id = ?", tenantId, requestId);
     if (existing) return topUpResult(existing);
+    let fiscal;
     return retrying(async () => {
       const last = await lastJournal();
       const member = await first("SELECT * FROM customers WHERE tenant_id = ? AND id = ?", tenantId, String(input.memberId ?? ""));
@@ -1010,13 +1058,15 @@ export function createStore(driver, options = {}) {
         settings, membership: settings.membership, role, staff: pos?.staff ?? null
       });
       const at = plan.receipt.createdAt;
-      const view = plannedReceiptView(plan.receipt);
+      fiscal ??= await fiscalFor(plan.receipt, requestId);
+      const view = fiscalView(plannedReceiptView(plan.receipt), fiscal);
       // The balance printed is a snapshot read just before the batch: a concurrent
       // top-up or spend in the same instant could make the paper differ by that amount
       // (the ledger is the truth; the receipt is a convenience line).
       const before = (await first("SELECT balance_cents FROM member_balances WHERE tenant_id = ? AND customer_id = ?", tenantId, plan.credit.memberId))?.balance_cents ?? 0;
       const statements = [
         sql(INSERT_RECEIPT_TENANT_SQL, tenantId, ...receiptRow(plan.receipt)),
+        ...fiscalStatements(plan.receipt, fiscal),
         ...(topUpBalanceStatements(tenantId, plan.credit.memberId, plan.credit.principalCents, plan.credit.bonusCents, plan.receipt.id, at, plan.credit.reason, plan.credit.operator)),
         printStatement(receiptPrintPayload(view, settings, { memberBalance: { afterCents: before + plan.credit.principalCents + plan.credit.bonusCents, bonusCents: plan.credit.bonusCents } }), at),
         await journalStatement(last, "receipt.issued", plan.receipt.id, view, at)
@@ -1155,11 +1205,8 @@ export function createStore(driver, options = {}) {
     const login = input.login === undefined ? row.login : normalizeLogin(input.login);
     const name = input.name === undefined ? row.name : normalizeAccountName(input.name, login);
     const stored = input.password === undefined ? storedPassword(row) : await hashPassword(assertPassword(input.password, ADMIN_PASSWORD_MIN));
-    // A new password replaces the owner's encrypted copy too (or clears it while no view key is configured);
-    // an unchanged password keeps the copy it already has.
-    const passwordEnc = input.password === undefined
-      ? (row.password_enc ?? null)
-      : (passwordViewKey ? await encryptPasswordForOwner(input.password, passwordViewKey) : null);
+    // No readable copy of a password is kept anywhere: password_enc stays NULL.
+    const passwordEnc = null;
     if (login !== row.login && (await first(ACCOUNT_BY_LOGIN_SQL, login))) throw new Error("That account name is taken");
     await run(UPDATE_ACCOUNT_SQL, login, name, row.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, now(), row.id);
     if (input.password !== undefined) await run(DELETE_ACCOUNT_SESSIONS_SQL, row.id);
@@ -1175,7 +1222,7 @@ export function createStore(driver, options = {}) {
     }
     const login = input?.login === undefined ? owner.login : normalizeLogin(input.login);
     const stored = await hashPassword(assertPassword(input?.password, ADMIN_PASSWORD_MIN));
-    const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(input.password, passwordViewKey) : null;
+    const passwordEnc = null;
     await run(UPDATE_ACCOUNT_SQL, login, normalizeAccountName(input?.name ?? owner.name, login), owner.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, now(), owner.id);
     await run(DELETE_ACCOUNT_SESSIONS_SQL, owner.id);
     return { account: accountView(await first(ACCOUNT_BY_ID_SQL, owner.id)) };
@@ -1246,56 +1293,6 @@ export function createStore(driver, options = {}) {
       if (row) return row.id;
     }
     return null;
-  }
-
-  /**
-   * The one tenant a guest email belongs to — for a returning guest signing
-   * in without a table or a slug to name the restaurant by. Null when the
-   * email is unknown, or when it belongs to members of more than one tenant
-   * (then only the table or the slug can tell them apart).
-   */
-  async function tenantForCustomerEmail(loginInput) {
-    const raw =
-      loginInput && typeof loginInput === "object"
-        ? loginInput
-        : { email: loginInput };
-    const keys = new Set();
-    const rawEmail = String(raw.email ?? "").trim();
-    const rawPhone = String(raw.phone ?? "").trim();
-    if (rawEmail) {
-      keys.add(rawEmail.toLowerCase());
-      try {
-        keys.add(
-          raw.phone !== undefined
-            ? normalizeCustomerEmail(rawEmail)
-            : normalizeCustomerLogin(rawEmail),
-        );
-      } catch {
-        /* Keep lowercase fallback above */
-      }
-    }
-    if (rawPhone) {
-      keys.add(rawPhone);
-      try {
-        keys.add(normalizeCustomerPhone(rawPhone));
-      } catch {
-        /* Keep raw fallback above */
-      }
-    }
-    const list = [...keys].filter(Boolean);
-    if (!list.length) return null;
-    const placeholders = list.map(() => "?").join(", ");
-    const rows = await all(
-      `SELECT DISTINCT tenant_id FROM (
-        SELECT tenant_id FROM customers WHERE email IN (${placeholders})
-        UNION
-        SELECT tenant_id FROM customer_contacts WHERE phone IN (${placeholders}) OR email IN (${placeholders})
-      )`,
-      ...list,
-      ...list,
-      ...list,
-    );
-    return rows.length === 1 ? rows[0].tenant_id : null;
   }
 
   // ——— The POS (shared/pos.mjs): devices, waiters, open tables, takeaway, settlement.
@@ -1525,11 +1522,6 @@ export function createStore(driver, options = {}) {
     const at = now();
     await batch([printStatement(receiptPrintPayload(view, await getSettings(), { copy: true }), at)]);
     return true;
-  }
-
-  async function setAvailable(id, available) {
-    if (!(await run(SET_AVAILABLE_SQL, available ? 1 : 0, now(), tenantId, String(id)))) return null;
-    return getProduct(String(id));
   }
 
   /**
@@ -1799,6 +1791,90 @@ export function createStore(driver, options = {}) {
     "orders",
   ];
 
+  /** This restaurant's secret for live tickets, made on first use. Never leaves the store. */
+  async function liveSecret(forTenant = tenantId) {
+    const read = () => first("SELECT value FROM app_settings WHERE tenant_id = ? AND key = 'live_secret'", forTenant);
+    let row = await read();
+    if (!row) {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const secret = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      await run("INSERT OR IGNORE INTO app_settings (tenant_id, key, value, updated_at) VALUES (?, 'live_secret', ?, ?)", forTenant, secret, now());
+      row = await read();
+    }
+    return row.value;
+  }
+
+  /** What a signed-in device needs to open its restaurant's live channel: the restaurant's address and a short-lived ticket. */
+  async function liveTicket() {
+    const tenant = tenantView(await first(TENANT_BY_ID_SQL, tenantId));
+    const expiresAt = Date.now() + LIVE_TICKET_MS;
+    return { restaurant: tenant?.slug ?? DEFAULT_TENANT_SLUG, ticket: await signLiveTicket(await liveSecret(), tenantId, expiresAt), expiresAt };
+  }
+
+  /**
+   * Which restaurant a live socket listens to, and whether it may hear the
+   * floor. The restaurant is named by its address; a staff socket proves it with
+   * a ticket. Without an address the socket is the default restaurant's, which
+   * is how devices from before tickets still connect while it is the only one. Null for a restaurant that
+   * is unknown or turned off.
+   */
+  async function resolveLiveSocket({ slug, ticket, role } = {}) {
+    const row = slug ? await first(TENANT_BY_SLUG_SQL, normalizeTenantSlug(slug)) : await first(TENANT_BY_ID_SQL, DEFAULT_TENANT_ID);
+    if (!row || row.status !== "active") return null;
+    // A device from before tickets names no restaurant: it is the default one's
+    // only while the deployment still has just that one. With a second restaurant
+    // it hears what guests hear, and the print helper falls back to polling.
+    const legacyStaff = !slug && !ticket && role === "staff" && (await listTenants()).length === 1;
+    const staff = role === "staff" && (legacyStaff || (Boolean(ticket) && await liveTicketValid(await liveSecret(row.id), row.id, ticket)));
+    return { tenantId: row.id, staff };
+  }
+
+  /**
+   * Turn a restaurant off or on (and rename it). A disabled restaurant keeps
+   * every row and loses all access: the HTTP layer answers 403 for it. The
+   * default restaurant is the deployment's own and cannot be turned off.
+   */
+  async function updateTenant(tenantIdArg, input = {}) {
+    const targetId = String(tenantIdArg ?? tenantId);
+    const row = await first(TENANT_BY_ID_SQL, targetId);
+    if (!row) throw new Error("No such tenant");
+    const status = input.status === undefined ? row.status : input.status;
+    if (!["active", "disabled"].includes(status)) throw new Error("Status is active or disabled");
+    if (targetId === DEFAULT_TENANT_ID && status !== "active") throw new Error("The default tenant cannot be disabled");
+    const name = input.name === undefined ? row.name : normalizeTenantName(input.name, row.name);
+    let configJson = row.config_json;
+    if (input.signing !== undefined) {
+      // Receipt signing settings (shared/signing.mjs): validated, merged into this tenant's config only.
+      const current = tenantView(row).config;
+      configJson = JSON.stringify({ ...current, signing: normalizeSigningConfig({ ...(current.signing ?? {}), ...input.signing }) });
+    }
+    await run("UPDATE tenants SET status = ?, name = ?, config_json = ?, updated_at = ? WHERE id = ?", status, name, configJson, now(), targetId);
+    cache.tenants = null;
+    return tenantView(await first(TENANT_BY_ID_SQL, targetId));
+  }
+
+  /**
+   * How each restaurant is doing, as numbers only — never an order, a guest or
+   * a price list: orders in the last 24 hours and in all, the sales of those
+   * 24 hours, the last order, how many dishes, accounts and guests it has.
+   * What the owner's dashboard shows; the restaurants' data stays theirs.
+   */
+  async function tenantStats() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const stats = new Map();
+    const row = (id) => {
+      if (!stats.has(id)) stats.set(id, { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 0, accounts: 0, guests: 0 });
+      return stats.get(id);
+    };
+    for (const r of await all("SELECT tenant_id, COUNT(*) AS n, MAX(created_at) AS last, SUM(CASE WHEN created_at >= ? AND status <> 'cancelled' THEN 1 ELSE 0 END) AS recent, SUM(CASE WHEN created_at >= ? AND status <> 'cancelled' THEN total_cents ELSE 0 END) AS sales FROM orders GROUP BY tenant_id", since, since)) {
+      Object.assign(row(r.tenant_id), { ordersTotal: r.n, lastOrderAt: r.last, orders24h: r.recent ?? 0, salesCents24h: r.sales ?? 0 });
+    }
+    for (const [table, key] of [["products", "products"], ["accounts", "accounts"], ["customers", "guests"]]) {
+      for (const r of await all(`SELECT tenant_id, COUNT(*) AS n FROM ${table} GROUP BY tenant_id`)) row(r.tenant_id)[key] = r.n;
+    }
+    return Object.fromEntries(stats);
+  }
+
   /**
    * The tenant's whole database, as plain rows — the export a restaurant
    * takes with it when it moves, or the owner keeps before a delete. Raw
@@ -1949,31 +2025,21 @@ export function createStore(driver, options = {}) {
   }
 
   /**
-   * The owner's view of a user's password (shared/tenant.mjs): the AES-GCM
-   * copy beside the PBKDF2 hash, decrypted only while a view key is
-   * configured. The account lookup is by id across tenants — the owner
-   * manages every tenant's accounts, and the HTTP layer gates these methods
-   * to the owner role — so they never leak through a tenant store on their
-   * own. Every view and change is audit-logged, without the password itself.
+   * The owner sets a user's password (never views it: passwords exist only as
+   * PBKDF2 hashes). The account lookup is by id across tenants — the HTTP layer
+   * gates this method to the owner role — so it never leaks through a tenant
+   * store on its own. Every change is audit-logged, without the password.
    */
   async function setAccountPassword(accountId, { password }) {
     const row = await first(ACCOUNT_BY_ID_SQL, String(accountId));
     if (!row) return null;
     const stored = await hashPassword(assertPassword(password, ADMIN_PASSWORD_MIN));
-    const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(password, passwordViewKey) : null;
+    const passwordEnc = null;
     const at = now();
     await run(UPDATE_ACCOUNT_SQL, row.login, row.name, row.email ?? "", stored.hash, stored.salt, stored.iterations, passwordEnc, at, row.id);
     await run(DELETE_ACCOUNT_SESSIONS_SQL, row.id);
     await recordAudit({ role: "owner", ip: "", method: "SET_PASSWORD", route: `/api/admin/accounts/${row.id}/password`, status: 200, detail: { accountId: row.id, login: row.login } }, row.tenant_id ?? DEFAULT_TENANT_ID);
     return accountView(await first(ACCOUNT_BY_ID_SQL, row.id));
-  }
-
-  async function viewAccountPassword(accountId) {
-    const row = await first(ACCOUNT_BY_ID_SQL, String(accountId));
-    if (!row) return null;
-    await recordAudit({ role: "owner", ip: "", method: "VIEW_PASSWORD", route: `/api/admin/accounts/${row.id}/password`, status: 200, detail: { accountId: row.id, login: row.login } }, row.tenant_id ?? DEFAULT_TENANT_ID);
-    if (!row.password_enc || !passwordViewKey) return null;
-    return decryptPasswordForOwner(row.password_enc, passwordViewKey);
   }
 
   /**
@@ -2016,7 +2082,7 @@ export function createStore(driver, options = {}) {
     const account = await first(ACCOUNT_BY_ID_SQL, row.account_id);
     if (!account) return null;
     const stored = await hashPassword(assertPassword(password, ADMIN_PASSWORD_MIN));
-    const passwordEnc = passwordViewKey ? await encryptPasswordForOwner(password, passwordViewKey) : null;
+    const passwordEnc = null;
     const at = now();
     // The token is marked used only while it still is unused and unexpired:
     // the loser of a race gets 0 changes and no password is set.
@@ -2296,7 +2362,6 @@ export function createStore(driver, options = {}) {
     signOut,
     roleForSession,
     resolveTenant,
-    tenantForCustomerEmail,
     pairDevice,
     deviceForToken,
     listDevices: async () => (await all("SELECT * FROM pos_devices WHERE tenant_id = ? ORDER BY created_at", tenantId)).map(deviceView),
@@ -2326,7 +2391,6 @@ export function createStore(driver, options = {}) {
     urgeItem,
     fireItem,
     reprintReceipt,
-    setAvailable,
     releaseTable: async (table, pos, force = false) => {
       const tableNo = String(table).trim().toUpperCase();
       const released = (await run("DELETE FROM table_claims WHERE tenant_id = ? AND table_no = ? AND (device_id = ? OR ? = 1)", tenantId, tableNo, pos.deviceId, force ? 1 : 0)) > 0;
@@ -2434,6 +2498,18 @@ export function createStore(driver, options = {}) {
       // The delivery platforms' orders beside the register's: their money is the platform's to collect, not in the receipts.
       report.delivery = await deliveryStore.totalsFor(range.readFrom, range.readTo, range.from, range.to);
       return report;
+    },
+    /** 账务导出 for the tax adviser: the receipts of the manager's days as one CSV (shared/accounting-export.mjs). */
+    accountingExport: async (from, to, kind, language) => {
+      if (!ACCOUNTING_KINDS.includes(kind)) {
+        const error = new Error("kind is receipts or days");
+        error.status = 400;
+        error.code = "BAD_KIND";
+        throw error;
+      }
+      const range = reportRange(from, to);
+      const rows = await all(REPORT_RECEIPTS_SQL, tenantId, range.readFrom, range.readTo);
+      return { ...accountingCsv(rows, range, (await getSettings()).timeZone, language, kind), fileName: accountingFileName(kind, range) };
     },
     /** 会员数据看板: read-only member analytics over the manager's days (shared/reports.mjs). */
     memberReport: async (from, to) => {
@@ -2705,6 +2781,8 @@ export function createStore(driver, options = {}) {
     stornoReceipt,
     closeDay,
     exportJournal,
+    exportDep7,
+    signingOverview,
     closingPreview: async () => closingTotals(await all(OPEN_RECEIPTS_TENANT_SQL, tenantId, tenantId)),
     drawer: {
       current: async () => drawerDetail(await first(OPEN_DRAWER_SQL, tenantId)),
@@ -2845,6 +2923,10 @@ export function createStore(driver, options = {}) {
     createTenant,
     exportTenantData,
     deleteTenant,
+    liveTicket,
+    resolveLiveSocket,
+    updateTenant,
+    tenantStats,
     provisionTenant,
     createTenantToken,
     tenantTokenFor,
@@ -2852,7 +2934,6 @@ export function createStore(driver, options = {}) {
     useAccountToken,
     requestPasswordReset,
     setAccountPassword,
-    viewAccountPassword,
     purgeExpired
   };
 }

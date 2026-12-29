@@ -59,7 +59,11 @@ export function apiSource({ baseUrl, token, staffToken = "", fetch = globalThis.
     return json;
   }
   return {
-    live: `${base.replace(/^http/, "ws")}/ws?role=staff`,
+    // A restaurant's live channel takes only a ticket from that restaurant, asked for at each connection.
+    live: async () => {
+      const { restaurant, ticket } = await call("GET", "/api/print-bridge/live-ticket");
+      return `${base.replace(/^http/, "ws")}/ws?${new URLSearchParams({ role: "staff", restaurant, ticket })}`;
+    },
     printers: async () => (await call("GET", "/api/print-bridge/printers")).printers,
     claim: async (roles, workerId, max) => (await call("POST", "/api/print-bridge/claim", { workerId, roles, max })).jobs,
     complete: async (id, workerId) => (await call("POST", `/api/print-bridge/jobs/${encodeURIComponent(id)}/complete`, { workerId })).ok,
@@ -452,7 +456,20 @@ export function run(bridge, { live = null, pollMs = 5_000, livePollMs = 20_000, 
 
   function connect() {
     if (!live || !WebSocketImpl || stopped) return;
-    socket = new WebSocketImpl(live);
+    void open();
+  }
+
+  async function open() {
+    let url;
+    try {
+      url = typeof live === "function" ? await live() : live;
+    } catch (error) {
+      log({ event: "live_ticket_error", error: error instanceof Error ? error.message : String(error) });
+      if (!stopped) setTimeout(connect, 5_000);
+      return;
+    }
+    if (stopped) return;
+    socket = new WebSocketImpl(url);
     socket.onopen = () => {
       socketOpen = true;
       log({ event: "live_connected" });

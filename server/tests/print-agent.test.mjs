@@ -115,8 +115,11 @@ test("a receipt prints who issued it, its number, each rate and the change — a
   // eslint-disable-next-line no-control-regex -- stripping the ESC/POS init/cut sequences to measure printable width.
   for (const line of printed.split("\n")) assert.ok(line.replace(/^\u001b@/, "").replace(/\u001dV\u0000$/, "").length <= 32, `too wide: ${line}`);
 
-  const signed = renderReceipt({ ...receipt, receipt: { ...receipt.receipt, fiscalStatus: "signed" } }, { capabilities: { printLanguage: "de", encoding: "utf8" } }).toString("utf8");
+  const signed = renderReceipt({ ...receipt, receipt: { ...receipt.receipt, fiscalStatus: "signed", fiscal: { qrCodeData: "_R1-AT0_KASSE-1_12" } } }, { capabilities: { printLanguage: "de", encoding: "utf8" } }).toString("utf8");
   assert.doesNotMatch(signed, /NICHT SIGNIERT/);
+  // "signed" without the signer's QR data is not enough to leave the test marking off (see receipt-signature-print.test.mjs).
+  const halfSigned = renderReceipt({ ...receipt, receipt: { ...receipt.receipt, fiscalStatus: "signed" } }, { capabilities: { printLanguage: "de", encoding: "utf8" } }).toString("utf8");
+  assert.match(halfSigned, /NICHT SIGNIERT/);
 });
 
 test("the kitchen reads Chinese and the pickup number; the guest's receipt reads German", () => {

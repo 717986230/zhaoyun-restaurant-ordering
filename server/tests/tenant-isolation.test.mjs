@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createDatabase } from "../database.mjs";
 import { buildServer } from "../index.mjs";
-import { createStore } from "../../shared/store.mjs";
 
 /**
  * Tenant isolation: two restaurants (t_default and t_second) over the one
@@ -181,12 +179,9 @@ test("settings and the journal are per tenant", async (context) => {
 
 test("owner password view/change, invites and tenant tokens", async (context) => {
   const { database, second } = await openDatabase(context);
-  const viewKey = randomBytes(32).toString("base64");
-  const keyed = createStore(database.driver, { passwordViewKey: viewKey });
+  const keyed = database;
 
   await database.registerAccount({ login: "owner", name: "Owner", password: "owner-pass-1" });
-  // No view key, no copy: nothing to see.
-  assert.equal(await database.viewAccountPassword("missing"), null);
 
   const invited = await keyed.inviteAccount({ tenantId: "t_second", login: "second-admin", name: "Second Admin", email: "second@example.com" });
   assert.equal(invited.account.tenantId, "t_second");
@@ -203,11 +198,11 @@ test("owner password view/change, invites and tenant tokens", async (context) =>
   assert.equal(await keyed.useAccountToken(invited.token, { password: "second-pass-1" }), null, "a link works once");
   assert.ok(await database.signInAccount("second-admin", "second-pass-1"), "the invite's password signs in");
 
-  // The owner sees the password only with the view key configured.
-  assert.equal(await keyed.viewAccountPassword(invited.account.id), "second-pass-1");
-  assert.equal(await database.viewAccountPassword(invited.account.id), null);
+  // No readable copy of any password is kept; the owner can only set a new one.
+  assert.equal((await database.driver.first("SELECT password_enc FROM accounts WHERE id = ?", invited.account.id)).password_enc, null);
+  assert.equal(database.viewAccountPassword, undefined);
   await keyed.setAccountPassword(invited.account.id, { password: "second-pass-2" });
-  assert.equal(await keyed.viewAccountPassword(invited.account.id), "second-pass-2");
+  assert.equal((await database.driver.first("SELECT password_enc FROM accounts WHERE id = ?", invited.account.id)).password_enc, null);
   assert.ok(await database.signInAccount("second-admin", "second-pass-2"));
   assert.equal(await database.signInAccount("second-admin", "second-pass-1"), null, "the old password dies");
 

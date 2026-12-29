@@ -23,6 +23,22 @@ function reportError(message) {
   return error;
 }
 
+/**
+ * What a receipt sold of food and drink: its total less the money that only
+ * changed form — a member's top-up and a voucher sold are not consumption (the
+ * guest's later meal on that balance or voucher is). A storno carries its
+ * lines negated, so it takes the same amount back out.
+ */
+export function dishCentsOf(row) {
+  let other = 0;
+  let dishLines = 0;
+  for (const line of parseJson(row.lines_json, [])) {
+    if (line.kind === "topup" || line.kind === "voucher") other += line.totalCents;
+    else dishLines += 1;
+  }
+  return { cents: row.total_cents - other, dish: dishLines > 0 };
+}
+
 /** A balance line that paid a booking, not a bill. */
 const isBookingFee = (row) => String(row.id ?? "").startsWith("bookingfee");
 
@@ -53,7 +69,7 @@ export function reportRange(fromInput, toInput) {
 }
 
 /** A moment as the restaurant's calendar day and hour. */
-function localParts(timeZone) {
+export function localParts(timeZone) {
   const format = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -110,14 +126,23 @@ export function salesReport(rows, range, timeZone) {
   }));
   const byItem = new Map();
   const byStaff = new Map();
+  // 营业额 here is what was consumed (dishes and drinks), so a member's top-up
+  // or a sold voucher is not counted once when paid in and again when spent.
+  // The register's own total (totals.grossCents) stays what the Z report prints.
+  let salesCents = 0;
+  let dishReceipts = 0;
   for (const { row, at } of inRange) {
+    const { cents: dishCents, dish } = dishCentsOf(row);
     // A storno takes its sale back out of the count as well as the money.
-    const count = row.type === "storno" ? -1 : 1;
+    // A receipt of nothing but a top-up or a voucher is no meal: not counted.
+    const count = dish ? (row.type === "storno" ? -1 : 1) : 0;
+    salesCents += dishCents;
+    dishReceipts += count;
     const day = byDay.get(at.date);
     day.receipts += count;
-    day.grossCents += row.total_cents;
+    day.grossCents += dishCents;
     byHour[at.hour].receipts += count;
-    byHour[at.hour].grossCents += row.total_cents;
+    byHour[at.hour].grossCents += dishCents;
 
     const staffName = row.staff_name || "";
     const staff = byStaff.get(staffName) ?? {
@@ -127,7 +152,7 @@ export function salesReport(rows, range, timeZone) {
       tipsCents: 0,
     };
     staff.receipts += count;
-    staff.grossCents += row.total_cents;
+    staff.grossCents += dishCents;
     // Each waiter's tips, for the owner who pays out the card tips.
     for (const payment of parseJson(row.payments_json, []))
       staff.tipsCents += payment.tipCents ?? 0;
@@ -149,15 +174,16 @@ export function salesReport(rows, range, timeZone) {
     }
   }
 
-  const netSales = totals.sales - totals.stornos;
+  const netSales = dishReceipts;
   return {
     from: range.from,
     to: range.to,
     timeZone,
     totals: {
       ...totals,
+      salesCents,
       receipts: netSales,
-      averageCents: netSales > 0 ? Math.round(totals.grossCents / netSales) : 0,
+      averageCents: netSales > 0 ? Math.round(salesCents / netSales) : 0,
     },
     days: [...byDay.values()],
     hours: byHour,

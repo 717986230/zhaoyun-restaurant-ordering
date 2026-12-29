@@ -12,6 +12,7 @@ import { SharedModifiersPanel, productToInput, sharedLibrary } from "../catalog/
 import { targetFields, targetOf, usualTarget } from "../catalog/printTarget";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
+import { SigningCard, signingSummaryKey, useSigningStatus } from "./SigningCard";
 import { AppIcons } from "./AppIcons";
 import { describeSchedule, ScheduleEditor } from "./ScheduleEditor";
 import { askConfirm } from "../../components/Confirm";
@@ -502,6 +503,7 @@ export function SettingsPanel(props: Props) {
   const { t, language } = useI18n();
   const [passwordNote, setPasswordNote] = useState("");
   const settings = props.settings;
+  const signing = useSigningStatus(props.api);
 
   function saveRestaurant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -510,7 +512,8 @@ export function SettingsPanel(props: Props) {
       restaurantName: String(data.get("restaurantName") || "").trim(),
       menuTitle: String(data.get("menuTitle") || "").trim(),
       timeZone: String(data.get("timeZone") || ""),
-      reviewUrl: String(data.get("reviewUrl") || "").trim()
+      reviewUrl: String(data.get("reviewUrl") || "").trim(),
+      closingEmail: String(data.get("closingEmail") || "").trim()
     }, "restaurantSaved");
   }
 
@@ -599,12 +602,13 @@ export function SettingsPanel(props: Props) {
       <Section id="restaurant" title={t("sectionRestaurant")} summary={`${settings.restaurantName} · ${settings.menuTitle}`}>
         {/* Keyed on the saved values so the fields show what the server kept
             (trimmed, spaces collapsed) once a save comes back. */}
-        <form key={`${settings.restaurantName}|${settings.menuTitle}|${settings.timeZone}|${settings.reviewUrl}`} className="editor-form" onSubmit={saveRestaurant}>
+        <form key={`${settings.restaurantName}|${settings.menuTitle}|${settings.timeZone}|${settings.reviewUrl}|${settings.closingEmail}`} className="editor-form" onSubmit={saveRestaurant}>
           <label><span>{t("restaurantName")}</span><input name="restaurantName" required maxLength={40} defaultValue={settings.restaurantName} /></label>
           <label><span>{t("menuTitle")}</span><input name="menuTitle" required maxLength={24} defaultValue={settings.menuTitle} /></label>
           <label><span>{t("timeZone")}</span><select name="timeZone" defaultValue={settings.timeZone}>{timeZoneOptions(settings.timeZone, language).map(([zone, name]) => <option key={zone} value={zone}>{name}</option>)}</select></label>
           {/* Guests are asked to rate the restaurant here once their order is paid; empty: never asked. */}
           <label><span>{t("reviewUrl")}</span><input id="reviewUrl" name="reviewUrl" type="url" inputMode="url" maxLength={500} placeholder="https://g.page/r/…/review" defaultValue={settings.reviewUrl ?? ""} /><small className="settings-hint">{t("reviewUrlHint")}</small></label>
+          <label><span>{t("closingEmail")}</span><input id="closingEmail" name="closingEmail" type="email" inputMode="email" maxLength={120} defaultValue={settings.closingEmail ?? ""} /><small className="settings-hint">{t("closingEmailHint")}</small></label>
           <button className="primary-action" type="submit">{t("save")}</button>
         </form>
       </Section>
@@ -776,6 +780,10 @@ export function SettingsPanel(props: Props) {
         {/* The ordering switch lives here now: one toggle in the business card
             instead of a card of its own. */}
         <Toggle checked={settings.showOrdering} label={t("showOrdering")} hint={t("showOrderingHint")} onChange={(showOrdering) => void props.onSaveSettings({ showOrdering }, "showOrderingSaved")} />
+      </Section>
+      {/* Whether this till signs its receipts (RKSV), and the DEP7 export. */}
+      <Section id="signing" title={t("sectionSigning")} summary={t(signingSummaryKey(signing))}>
+        <SigningCard api={props.api} notify={props.notify} status={signing} />
       </Section>
       {/* The shop's SEPA account for the POS pay-by-transfer GiroCode. */}
       <Section id="sepa" title={t("sectionSepa")} summary={settings.sepaPayment.enabled ? (settings.sepaPayment.iban || t("sepaNoIban")) : t("foldOff")}>

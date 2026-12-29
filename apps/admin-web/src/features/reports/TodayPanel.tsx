@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AdminApi } from "@zhaoyun/api-client";
-import type { ApiOrder, ApiSettings, ApiToday } from "@zhaoyun/contracts";
+import type { ApiClosingTotals, ApiOrder, ApiSettings, ApiToday } from "@zhaoyun/contracts";
+import type { StaffRole } from "@zhaoyun/api-client";
 import { formatMoney, useI18n } from "../../app/i18n";
 import type { CopyKey } from "../../app/i18n";
 import type { AdminTab } from "../../app/types";
@@ -31,13 +32,17 @@ export function realTableCount(tables: Array<{ table: string }>): number {
 }
 
 export function TodayPanel({
-  api, failed, liveTick, onNavigate, failedPrintsCount = 0, openCallsCount = 0, deliveryCount = 0, orders = [],
+  api, failed, liveTick, onNavigate, onOpenBooking, role = null, failedPrintsCount = 0, openCallsCount = 0, deliveryCount = 0, orders = [],
   settings = null, productsCount, tablesCount, printersReady
 }: {
   api: AdminApi;
   failed: (error: unknown) => void;
   liveTick: number;
   onNavigate?: (tab: AdminTab) => void;
+  /** One tap on a booking: the bookings page, at that booking. */
+  onOpenBooking?: (reference: string) => void;
+  /** Closing the day is the manager's: the line shows for them only. */
+  role?: StaffRole | null;
   failedPrintsCount?: number;
   openCallsCount?: number;
   /** Delivery orders the kitchen is cooking now. */
@@ -60,6 +65,16 @@ export function TodayPanel({
     }
   }, [api]);
   useEffect(() => { void load(); }, [load, liveTick]);
+  // When the day was last closed and what is still open since: for the 日结 line.
+  const [closing, setClosing] = useState<{ last: string | null; open: ApiClosingTotals } | null>(null);
+  useEffect(() => {
+    if (role !== "manager") return;
+    let alive = true;
+    void Promise.all([api.closings(1), api.closingPreview()]).then(([list, preview]) => {
+      if (alive) setClosing({ last: list.closings[0]?.createdAt ?? null, open: preview.totals });
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [api, role, liveTick]);
   useEffect(() => {
     const timer = window.setInterval(() => void load(), 30_000);
     return () => window.clearInterval(timer);
@@ -97,6 +112,9 @@ export function TodayPanel({
     { tab: "orders", name: "tabOrders", group: "navGroupBusiness", id: "todayReceipts", value: today.receipts, note: t("todayReceipts") },
     { tab: "reports", name: "tabReports", group: "navGroupBusiness", id: "todayGross", value: money(today.grossCents), note: `${t("todayTakings")} · ${t("todayAverage")} ${money(today.averageCents)}` }
   ];
+  const closingDate = closing?.last
+    ? new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : language === "de" ? "de-AT" : "en-GB", { timeZone, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(closing.last))
+    : null;
   return <section id="todayPanel" className="admin-panel active"><div className="settings-page">
     <h1 className="settings-title">{t("todayTitle")} <small className="today-date">{dateLabel}</small></h1>
     {(failedPrintsCount > 0 || openCallsCount > 0 || voidedToday > 0) && <div className="today-alerts">
@@ -111,6 +129,13 @@ export function TodayPanel({
         <small>{tile.note}</small>
       </button>)}
     </div>
+    {closing && <button type="button" className="today-closing" id="todayClosing" onClick={() => { onNavigate?.("reports"); jumpTo("reportClosing"); }}>
+      <span>
+        <b>{t("todayClosingTitle")}</b>
+        <small>{closingDate ? t("todayClosingLast", { date: closingDate }) : t("todayClosingNever")} · {closing.open.sales + closing.open.stornos > 0 ? t("todayClosingOpen", { count: closing.open.sales + closing.open.stornos, amount: money(closing.open.grossCents) }) : t("todayClosingNone")}</small>
+      </span>
+      <em>{t("todayClosingGo")}</em>
+    </button>}
     <div className="report-grid">
       <section className="report-card" id="todayTop">
         <h2>{t("todayTopTitle")}</h2>
@@ -123,10 +148,12 @@ export function TodayPanel({
       </section>
       <section className="report-card" id="todayBookings">
         <h2>{t("todayBookingsTitle")}</h2>
-        {today.bookings.length ? <ul className="today-list">{today.bookings.map((booking) => <li key={booking.id} data-status={booking.status}>
-          <span className="today-rank today-time">{booking.time}</span>
-          <span className="today-name">{booking.name}<small> · {t("todayParty", { n: booking.party })}{booking.table ? ` · ${t("todayTable", { table: booking.table })}` : ""}</small></span>
-          <small className={`today-status ${booking.status}`}>{t(STATUS_KEYS[booking.status] ?? "todayConfirmed")}</small>
+        {today.bookings.length ? <ul className="today-list">{today.bookings.map((booking) => <li key={booking.id} data-status={booking.status} className="today-booking">
+          <button type="button" className="today-open" data-reference={booking.reference} onClick={() => onOpenBooking?.(booking.reference)}>
+            <span className="today-rank today-time">{booking.time}</span>
+            <span className="today-name">{booking.name}<small> · {t("todayParty", { n: booking.party })}{booking.table ? ` · ${t("todayTable", { table: booking.table })}` : ""}</small></span>
+            <small className={`today-status ${booking.status}`}>{t(STATUS_KEYS[booking.status] ?? "todayConfirmed")}</small>
+          </button>
         </li>)}</ul> : <p className="settings-hint">{t("todayNoBookings")}</p>}
       </section>
     </div>

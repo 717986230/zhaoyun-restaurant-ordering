@@ -11,6 +11,7 @@
  */
 
 import { MENU_LANGUAGES } from "./settings.mjs";
+import { normalizeSigningConfig } from "./signing.mjs";
 
 /** The tenant the migration puts all existing data into. */
 export const DEFAULT_TENANT_ID = "t_default";
@@ -72,6 +73,8 @@ export function normalizeTenantConfig(input = {}) {
     if (!value.billing || typeof value.billing !== "object" || Array.isArray(value.billing)) throw new Error("Billing must be an object");
     config.billing = value.billing;
   }
+  // Receipt signing (RKSV): which signer, and the register's Kassen-ID. No secrets.
+  if (value.signing !== undefined) config.signing = normalizeSigningConfig(value.signing);
   if (value.features !== undefined) {
     if (!value.features || typeof value.features !== "object" || Array.isArray(value.features)) throw new Error("Features must be an object");
     config.features = value.features;
@@ -109,62 +112,4 @@ export function accountTokenView(row) {
     login: row.login, name: row.name, email: row.email,
     expiresAt: row.expires_at, usedAt: row.used_at, createdAt: row.created_at
   };
-}
-
-// ——— The owner's view of a user's password.
-//
-// Passwords are still checked the way they always were — PBKDF2, in
-// shared/auth.mjs — so signing in never depends on this. Beside the hash,
-// a password set while a view key is configured also keeps an AES-GCM copy
-// of itself, encrypted under a key that lives only in the server's
-// environment (PASSWORD_VIEW_KEY, base64 of 32 bytes, never in code or git).
-// The owner dashboard decrypts that copy to show a password, and writes a
-// new one the same way. A database on its own holds nothing readable; a
-// database and the key together hold every password — the user accepted
-// that trade for the owner's control, and it is why the key must be kept
-// apart from the database.
-//
-// A password set before any key existed, or while none was configured, has
-// no copy: the owner cannot see it until it is set again. That is not a
-// failure of the copy — a hash cannot be turned back into a password.
-
-function base64(bytes) {
-  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
-}
-
-function unbase64(value) {
-  return Uint8Array.from(atob(String(value)), (character) => character.charCodeAt(0));
-}
-
-export async function importPasswordViewKey(key) {
-  const raw = typeof key === "string" ? unbase64(key.trim()) : key;
-  if (!raw || raw.length !== 32) throw new Error("PASSWORD_VIEW_KEY must be base64 of 32 bytes");
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-
-/** An AES-GCM copy of a password: base64 of the 12-byte nonce and the ciphertext. */
-export async function encryptPasswordForOwner(password, key) {
-  if (!key) return null;
-  const cryptoKey = typeof key === "string" ? await importPasswordViewKey(key) : key;
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: nonce },
-    cryptoKey,
-    new TextEncoder().encode(String(password))
-  );
-  const combined = new Uint8Array(nonce.length + ciphertext.byteLength);
-  combined.set(nonce, 0);
-  combined.set(new Uint8Array(ciphertext), nonce.length);
-  return base64(combined);
-}
-
-export async function decryptPasswordForOwner(stored, key) {
-  if (!stored || !key) return null;
-  const cryptoKey = typeof key === "string" ? await importPasswordViewKey(key) : key;
-  const combined = unbase64(stored);
-  if (combined.length <= 12) throw new Error("Stored password is not readable");
-  const nonce = combined.slice(0, 12);
-  const ciphertext = combined.slice(12);
-  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, cryptoKey, ciphertext);
-  return new TextDecoder().decode(plaintext);
 }

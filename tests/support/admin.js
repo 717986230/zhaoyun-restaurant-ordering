@@ -38,12 +38,14 @@ export async function answerConfirm(page, { accept = true } = {}) {
 export async function openTab(page, name) {
   const nav = page.getByRole("navigation", { name: /管理模块|Sections|Bereiche/ });
   await nav.getByRole("button").first().waitFor();
-  const tab = nav.getByRole("button", { name, exact: true });
+  // A count may follow the name (the 外卖 badge), so match the name and what trails it.
+  const named = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s.*)?$`);
+  const tab = nav.getByRole("button", { name: named });
   if (await tab.count()) {
     await tab.click();
     return;
   }
   const more = /^(更多|More|Mehr)$/;
-  await nav.getByRole("button", { name: more }).click();
-  await page.getByRole("dialog", { name: more }).getByRole("button", { name, exact: true }).click();
+  await nav.getByRole("button", { name: /^(更多|More|Mehr)(\s.*)?$/ }).click();
+  await page.getByRole("dialog", { name: more }).getByRole("button", { name: named }).click();
 }

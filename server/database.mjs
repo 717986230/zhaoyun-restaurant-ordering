@@ -22,7 +22,7 @@ import { createStore, PRODUCT_INSERT_SQL, productInsertParams } from "../shared/
 const SCHEMA_VERSION = 12;
 const BUSY_TIMEOUT_MS = Number(process.env.SQLITE_BUSY_TIMEOUT_MS || 5000);
 
-export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, passwordViewKey = null } = {}) {
+export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, ...storeOptions } = {}) {
   mkdirSync(path.dirname(databasePath), { recursive: true });
   const db = new DatabaseSync(databasePath);
   // The API server and every print agent open the same file from separate processes.
@@ -1067,11 +1067,13 @@ export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, 
   // from the settings, and every row moved under it. A database already on
   // the new schema is untouched — each step checks before it writes.
   migrateToMultiTenant(db, SCHEMA_SQL);
+  // Migration 0125: the owner-viewable password copies are gone for good.
+  db.exec("UPDATE accounts SET password_enc = NULL WHERE password_enc IS NOT NULL");
   db.exec(SCHEMA_SQL.slice(indexesAt));
 
   const driver = sqliteDriver(db);
   seed(driver.sync, db);
-  return { ...createStore(driver, { passwordViewKey }), close: () => db.close() };
+  return { ...createStore(driver, { env: process.env, ...storeOptions }), close: () => db.close() };
 }
 
 /**

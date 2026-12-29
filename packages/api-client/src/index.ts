@@ -7,7 +7,7 @@ import type { ApiMailStatus, ApiMemberVisit, ApiAppIcons, ApiToday, AppIconFiles
   ApiDeliveryOrder, ApiDeliveryPlatform, ApiDeliveryTotals, DeliveryProvider, DeliveryRejectReason, DeliveryStatus,
   ApiBookingInfo, ApiGuestReservation, ApiReservation, ApiReservationSettings, ApiReservationSlot, ApiTableChoice, HeldTable, ReservationCommand, ReservationUpdateCommand, StaffReservationCommand,
   ApiWaitlist, ApiWaitlistEntry, WaitlistCommand, WaitlistUpdateCommand,
-  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift
+  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift, ApiTenant, ApiTenantInvite, ApiTenantSigning
 } from "@zhaoyun/contracts";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product } from "@zhaoyun/domain";
 import { DEFAULT_FEATURED_TEMPLATE, DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME } from "@zhaoyun/domain";
@@ -71,6 +71,7 @@ export function withSettingDefaults(settings: Partial<ApiSettings>): ApiSettings
     navPinned: [],
     navLabels: {},
     reviewUrl: "",
+    closingEmail: "",
     companyName: "",
     companyAddress: "",
     companyUid: "",
@@ -302,18 +303,27 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
  */
 export function openLive(
   baseUrl: string,
-  query: Record<string, string>,
+  query: Record<string, string> | (() => Promise<Record<string, string>>),
   onEvent: (event: RealtimeEnvelope) => void,
   onStatus?: (open: boolean) => void
 ): () => void {
   const base = baseUrl.replace(/^http/, "ws");
   if (!/^wss?:\/\//.test(base) || typeof WebSocket === "undefined") return () => undefined;
-  const search = new URLSearchParams(query).toString();
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let pause = 1000;
   let stopped = false;
-  const open = () => {
+  const open = async () => {
+    // A staff device asks its restaurant for a ticket each time it connects.
+    let params: Record<string, string>;
+    try { params = typeof query === "function" ? await query() : query; } catch {
+      // No ticket, no socket: never fall back to an address that names no restaurant.
+      onStatus?.(false);
+      if (!stopped) { retry = setTimeout(() => void open(), pause); pause = Math.min(pause * 2, 30_000); }
+      return;
+    }
+    if (stopped) return;
+    const search = new URLSearchParams(params).toString();
     socket = new WebSocket(`${base}/ws${search ? `?${search}` : ""}`);
     socket.addEventListener("open", () => { pause = 1000; onStatus?.(true); });
     socket.addEventListener("message", (event) => {
@@ -322,17 +332,20 @@ export function openLive(
     socket.addEventListener("close", () => {
       onStatus?.(false);
       if (stopped) return;
-      retry = setTimeout(open, pause);
+      retry = setTimeout(() => void open(), pause);
       pause = Math.min(pause * 2, 30_000);
     });
   };
-  open();
+  void open();
   return () => {
     stopped = true;
     if (retry) clearTimeout(retry);
     socket?.close();
   };
 }
+
+/** What the signing card shows (shared/signing.mjs signingStatus). */
+export interface SigningStatus { signer: "none" | "fiskaly"; kassenId: string; cashRegisterConfigured: boolean; state: "off" | "incomplete" | "waiting" | "ok" | "problem"; reason: string | null; mayTrade: boolean }
 
 export class AdminApi {
   get storage(): AdminStorage {
@@ -512,12 +525,30 @@ export class AdminApi {
   /** Current open shift Z-Report preview and day closing (manager). */
   closingPreview(): Promise<{ totals: ApiClosingTotals }> { return this.#request("/api/admin/day-closings/preview"); }
   closeDay(): Promise<{ closing: ApiClosing }> { return this.#request("/api/admin/day-closings", { method: "POST" }); }
+  /** The latest day closings, newest first (manager). */
+  closings(limit = 30): Promise<{ closings: ApiClosing[] }> { return this.#request(`/api/admin/day-closings?limit=${limit}`); }
   /** 会员数据导出: every member as one Excel-friendly CSV file (manager only). */
   async exportMembers(lang: string): Promise<{ blob: Blob; fileName: string; cardsPending: number }> {
     const response = await fetch(`${this.storage.baseUrl}/api/admin/members/export?lang=${encodeURIComponent(lang)}`, { headers: { "x-admin-token": this.storage.token } });
     if (!response.ok) throw new Error(`Export failed (${response.status})`);
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
     return { blob: await response.blob(), fileName: name ?? "members.csv", cardsPending: Number(response.headers.get("x-cards-pending")) || 0 };
+  }
+  /** 账务导出: the receipts of the days as a CSV for the tax adviser — one line per receipt, or one per day (manager only). */
+  async exportAccounting(from: string, to: string, kind: "receipts" | "days", lang: string): Promise<{ blob: Blob; fileName: string }> {
+    const response = await fetch(`${this.storage.baseUrl}/api/admin/reports/accounting?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&kind=${kind}&lang=${encodeURIComponent(lang)}`, { headers: { "x-admin-token": this.storage.token } });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { blob: await response.blob(), fileName: name ?? `accounting_${from}_${to}.csv` };
+  }
+  /** 收银签名 (RKSV) status: whether this till signs, and how its latest receipt came out (manager only). */
+  signingStatus(): Promise<SigningStatus> { return this.#request("/api/admin/signing/status"); }
+  /** The DEP7 export (RKSV) for the tax office, from the restaurant's signer (manager only). */
+  async exportDep7(): Promise<{ blob: Blob; fileName: string }> {
+    const response = await fetch(`${this.storage.baseUrl}/api/admin/dep7`, { headers: { "x-admin-token": this.storage.token } });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { blob: await response.blob(), fileName: name ?? "dep7-export.json" };
   }
   /** A guest's data, for a request that reached the restaurant by e-mail or at the counter. */
   exportCustomer(id: string): Promise<CustomerDataExport> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}/export`); }
@@ -560,9 +591,27 @@ export class AdminApi {
     return this.#request(`/api/admin/delivery/test/${provider}`, { method: "POST" });
   }
 
+  /** The platform owner's restaurants, with their numbers. */
+  tenants(): Promise<{ tenants: ApiTenant[] }> { return this.#request("/api/admin/tenants"); }
+  setTenantStatus(id: string, status: "active" | "disabled"): Promise<unknown> {
+    return this.#request(`/api/admin/tenants/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
+  }
+  /** One restaurant's receipt-signing settings (the owner's; never a secret). */
+  setTenantSigning(id: string, signing: ApiTenantSigning): Promise<unknown> {
+    return this.#request(`/api/admin/tenants/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ signing }) });
+  }
+  /** Opens a restaurant (empty menu) and invites its admin; the invite link comes back. */
+  async openTenant(command: { slug: string; name: string; login: string; email?: string | undefined }): Promise<ApiTenantInvite> {
+    const { tenant } = await this.#request<{ tenant: { id: string } }>("/api/admin/tenants", { method: "POST", body: JSON.stringify({ slug: command.slug, name: command.name }) });
+    return this.#request("/api/account/invite", { method: "POST", body: JSON.stringify({ tenantId: tenant.id, login: command.login, ...(command.email ? { email: command.email } : {}) }) });
+  }
+
   /** The console's live channel: every change on the floor and in the menu. */
   live(onEvent: (event: RealtimeEnvelope) => void, onStatus?: (open: boolean) => void): () => void {
-    return openLive(this.storage.baseUrl, { role: "staff" }, onEvent, onStatus);
+    return openLive(this.storage.baseUrl, async () => {
+      const { restaurant, ticket } = await this.#request<{ restaurant: string; ticket: string }>("/api/admin/live-ticket");
+      return { role: "staff", restaurant, ticket };
+    }, onEvent, onStatus);
   }
 
   /** The installed apps' icons: the owner's own, or null for the built one. */
@@ -654,10 +703,6 @@ export class PosApi {
   setStock(productId: string, stock: { dailyLimit?: number | null; leftToday?: number | null }): Promise<{ product: ApiCatalogProduct }> {
     return this.#request(`/api/pos/products/${encodeURIComponent(productId)}/stock`, { method: "PUT", body: JSON.stringify(stock) });
   }
-  /** 沽清: sold out, or back on. The guests' menus follow at once. */
-  setAvailable(productId: string, available: boolean): Promise<{ product: ApiCatalogProduct }> {
-    return this.#request(`/api/pos/products/${encodeURIComponent(productId)}/availability`, { method: "PUT", body: JSON.stringify({ available }) });
-  }
   /** 退菜: dishes sent to the kitchen taken off the bill, with a reason; the kitchen gets a void ticket. */
   voidItem(table: string, orderItemId: string, quantity: number, reason: string): Promise<{ void: PosVoid }> {
     return this.#request(`/api/pos/tables/${encodeURIComponent(table)}/void`, { method: "POST", body: JSON.stringify({ orderItemId, quantity, reason }) });
@@ -709,7 +754,10 @@ export class PosApi {
   retryPrint(id: string): Promise<{ ok: boolean; id: string }> { return this.#request(`/api/admin/print-jobs/${encodeURIComponent(id)}/retry`, { method: "POST" }); }
   /** The POS's live channel: every change on the floor, whoever made it. */
   live(onEvent: (event: RealtimeEnvelope) => void, onStatus?: (open: boolean) => void): () => void {
-    return openLive(this.baseUrl, { role: "staff" }, onEvent, onStatus);
+    return openLive(this.baseUrl, async () => {
+      const { restaurant, ticket } = await this.#request<{ restaurant: string; ticket: string }>("/api/admin/live-ticket");
+      return { role: "staff", restaurant, ticket };
+    }, onEvent, onStatus);
   }
   /** Open a table for its guests' phones (开台), or close it. */
   setTableOrdering(table: string, open: boolean): Promise<{ session: ApiTableSession | null }> {

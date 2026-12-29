@@ -128,10 +128,9 @@ export function batchSummary(columns: Array<{ station: PrintStationName; cards: 
     .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "zh-CN"));
 }
 
-/** Sold out, in red: switched off (available) or counted down to zero today
- *  (leftToday, shared/stock.mjs). A dish with no limit never lands here. */
+/** Sold out, in red: counted down to zero today (leftToday, shared/stock.mjs). A dish with no limit never lands here. */
 export function soldOutProducts(products: ApiCatalogProduct[]): ApiCatalogProduct[] {
-  return products.filter((product) => product.available === false || product.leftToday === 0);
+  return products.filter((product) => product.leftToday === 0);
 }
 
 const STATION_KEY: Record<PrintStationName, "stationKitchen" | "stationBar" | "stationSushi" | "stationFront"> = {
@@ -269,7 +268,12 @@ export function Kitchen() {
   useEffect(() => {
     if (!authed) return undefined;
     void load().catch(() => setError("liveOff"));
-    const stop = openLive(baseUrl(), { role: "staff" }, (event: RealtimeEnvelope) => {
+    const stop = openLive(baseUrl(), async () => {
+      const response = await fetch(`${baseUrl()}/api/admin/live-ticket`, { headers: { "x-admin-token": tokenRef.current } });
+      if (!response.ok) throw new Error("live ticket");
+      const { restaurant, ticket } = (await response.json()) as { restaurant: string; ticket: string };
+      return { role: "staff", restaurant, ticket };
+    }, (event: RealtimeEnvelope) => {
       if (event.type === "floor.changed" || event.type === "catalog.changed" || event.type === "connected") void load().catch(() => undefined);
     }, setLive);
     const clock = window.setInterval(() => setNowMs(Date.now()), 60_000);

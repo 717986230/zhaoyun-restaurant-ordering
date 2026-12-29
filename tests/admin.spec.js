@@ -380,6 +380,7 @@ test("a table card carries the entry link a guest phone will scan", async ({ pag
   await page.goto("/admin.html");
   // The cards live on the tables page now, not under settings.
   await openTab(page, "桌位");
+  await page.getByText("桌位设置").click();
   await page.getByRole("button", { name: /生成桌卡/ }).click();
 
   const cards = page.locator(".table-card");
@@ -541,6 +542,7 @@ test("the tables page filters by state, and its cards print from the room", asyn
   await expect(page.locator(".table-tile")).toHaveCount(3);
 
   // The cards live here now, not under settings.
+  await page.getByText("桌位设置").click();
   await page.getByRole("button", { name: /生成桌卡/ }).click();
   await expect(page.locator(".table-card")).toHaveCount(2);
   await expect(page.locator(".table-card").first()).toContainText("Table · Tisch 12");
@@ -806,6 +808,7 @@ test("the menu's QR code downloads as a PNG that a phone can scan", async ({ pag
   });
 
   // A table's code is downloaded from its card, in the room's edit mode.
+  await page.getByText("桌位设置").click();
   await page.getByRole("button", { name: "编辑桌台" }).click();
   const tile = page.locator(".table-tile", { hasText: "桌 12" });
   const table = await scan(() => tile.getByRole("button", { name: /二维码/ }).click());
@@ -1293,12 +1296,14 @@ test("tables 1–20 get their QR cards in one go, each with its own code, ready 
 
   // The defaults are set up once, from the Tables page's own edit button —
   // not from settings, where the one-click setup used to live.
+  await page.getByText("桌位设置").click();
   await page.getByRole("button", { name: "编辑桌台" }).click();
   dialogs.push(await answerConfirm(page));
   await expect.poll(() => asked).toEqual({ count: 20 });
   expect(dialogs[0]).toContain("1–20");
 
   // Registered now, the cards open from the same page.
+  await page.getByText("桌位设置").click();
   await page.getByRole("button", { name: /生成桌卡/ }).click();
   const cards = page.locator(".table-card");
   await expect(cards).toHaveCount(20);
@@ -1363,6 +1368,7 @@ test("the manager adds, renumbers and removes tables, and a table open on a POS 
   await expect(two.getByRole("button", { name: "开台扫码" })).toBeDisabled();
 
   // The defaults are set up once, then edited.
+  await page.getByText("桌位设置").click();
   await page.getByRole("button", { name: "编辑桌台" }).click();
   dialogs.push(await answerConfirm(page));
   await expect.poll(() => calls[0]).toEqual(["setUp", 3]);
@@ -1413,7 +1419,7 @@ test("the manager reads the takings for a period: totals, hours, dishes and wait
     const days = from === to ? [from] : ["2026-09-01", "2026-09-02"];
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ report: {
       from, to, timeZone: "Europe/Vienna",
-      totals: { sales: 3, stornos: 1, receipts, averageCents: 2450, firstReceiptNo: 1, lastReceiptNo: 4, grossCents: gross, vat: [{ percent: 10, grossCents: gross, netCents: 4455, vatCents: 445 }], payments: { ...empty, cash: 1500, card: 3400 }, vouchersSoldCents: 0, discountCents: 0, cashCents: 1500 },
+      totals: { sales: 3, stornos: 1, receipts, averageCents: 2450, firstReceiptNo: 1, lastReceiptNo: 4, grossCents: gross, salesCents: gross, vat: [{ percent: 10, grossCents: gross, netCents: 4455, vatCents: 445 }], payments: { ...empty, cash: 1500, card: 3400 }, vouchersSoldCents: 0, discountCents: 0, cashCents: 1500 },
       days: days.map((date, index) => ({ date, receipts: 1 + index, grossCents: 2000 + index * 900 })),
       hours: Array.from({ length: 24 }, (_, hour) => ({ hour, receipts: hour === 12 ? 2 : 0, grossCents: hour === 12 ? 4900 : 0 })),
       items: [
@@ -1458,6 +1464,30 @@ test("the console opens on today: takings, the best sellers, tables still eating
   await expect(panel.locator("#todayTop li").first()).toContainText("宫保鸡丁");
   await expect(panel.locator("#todayTop li")).toHaveCount(2);
   await expect(panel.locator("#todayBookings li")).toContainText(["18:30王先生 · 4 位 · 07 号桌已确认"]);
+});
+
+test("a record card opens with its own background and padding, not as loose text on the page", async ({ page }) => {
+  const order = { id: "d1", provider: "lieferando", providerName: "Lieferando", externalId: "x", reference: "6GEUT6", status: "accepted", type: "pickup", placedAt: null, dueAt: null, customerName: "Test", customerPhone: "", address: "", notes: "", items: [{ sku: "R2", name: "Ramen", quantity: 2, unitCents: 1450, options: [], note: "" }], totalCents: 2900, deliveryFeeCents: 0, paidOnline: true, test: true, prepMinutes: 20, rejectReason: null, sync: { status: "none", error: null, at: null }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  await page.route("**/api/admin/delivery/orders?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ from: "", to: "", totals: [], orders: [order] }) }));
+  await openTab(page, "外卖");
+  await page.getByRole("button", { name: "详情" }).click();
+  // Every popup's card must be opaque and padded: the dialog's own children are what the guest reads.
+  const card = page.locator(".res-dialog > *").first();
+  await expect(card).toBeVisible();
+  const look = await card.evaluate((el) => { const css = getComputedStyle(el); return { background: css.backgroundColor, padding: parseFloat(css.paddingLeft) }; });
+  expect(look.background).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  expect(look.padding).toBeGreaterThanOrEqual(12);
+  // More than one of a dish: the each-price is named, so the line's sum is not read as the price.
+  await expect(card).toContainText("2× Ramen (€14.50)");
+});
+
+test("a booking on today opens the bookings page at that booking, in one tap", async ({ page }) => {
+  const day = new Date().toISOString().slice(0, 10);
+  const row = { id: "r1", reference: "AB12", date: day, time: "18:30", party: 4, name: "王先生", phone: "", email: "", notes: "", diningType: null, status: "confirmed", table: null, source: "online", language: null, customerId: null, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
+  await page.route("**/api/admin/reservations?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ reservations: [row], today: day, from: day, to: day, capacity: 100, durationMinutes: 120 }) }));
+  await page.locator("#todayBookings .today-open").click();
+  await expect(page).toHaveURL(/#reservations$/);
+  await expect(page.locator('.res-row[data-reference="AB12"]')).toHaveClass(/res-flash/);
 });
 
 test("the dishes still without a photo are one tap away, and the tap goes once they all have one", async ({ page }) => {

@@ -424,7 +424,8 @@ export interface ApiSalesReport {
   from: string;
   to: string;
   timeZone: string;
-  totals: ApiClosingTotals & { receipts: number; averageCents: number };
+  /** salesCents: what was consumed (grossCents less top-ups and vouchers sold); receipts and averageCents count meals only. */
+  totals: ApiClosingTotals & { receipts: number; averageCents: number; salesCents: number };
   days: Array<{ date: string; receipts: number; grossCents: number }>;
   hours: Array<{ hour: number; receipts: number; grossCents: number }>;
   items: Array<{ name: string; names: { zh: string; de: string; en: string } | null; quantity: number; grossCents: number }>;
@@ -472,7 +473,13 @@ export interface ApiJournalExport { entries: ApiJournalEntry[]; verification: { 
 
 /** The POS (shared/pos.mjs). */
 /** The restaurant's account (shared/account.mjs): what the owner registers and signs in with. */
-export interface ApiAccount { id: string; login: string; name: string; createdAt: string }
+export interface ApiAccount { id: string; login: string; name: string; createdAt: string; /** "owner" for the platform owner, "admin" for a restaurant's own. */ role?: string; tenantId?: string }
+/** One restaurant as the platform owner sees it: its numbers only, never its orders, guests or prices. */
+export interface ApiTenantStats { orders24h: number; salesCents24h: number; ordersTotal: number; lastOrderAt: string | null; products: number; accounts: number; guests: number }
+/** A restaurant's signing settings: which signer, and the register's ids. No secret is ever kept here. */
+export interface ApiTenantSigning { signer: "none" | "fiskaly"; kassenId: string; cashRegisterId: string }
+export interface ApiTenant { id: string; slug: string; name: string; status: "active" | "disabled"; createdAt: string; stats: ApiTenantStats; config?: { signing?: Partial<ApiTenantSigning> } }
+export interface ApiTenantInvite { inviteUrl: string; /** Present only when no email was sent: the link is the owner's to hand over. */ token?: string }
 export interface AccountSession { token: string; expiresInMs: number; account: ApiAccount }
 export interface RegisterCommand { login: string; name?: string; password: string }
 /** Every change is made against the password in force. */
@@ -636,6 +643,8 @@ export interface ApiSettings {
   /** Who issues the receipts (§ 132a BAO); an empty name is the restaurant's. */
   /** The review page (Google) guests are asked to rate the restaurant on once paid; empty: never asked. */
   reviewUrl: string;
+  /** Where the day's closing summary is emailed after a Z-Bon; empty: not sent. */
+  closingEmail: string;
   companyName: string;
   companyAddress: string;
   /** ATU and eight digits, or empty. */

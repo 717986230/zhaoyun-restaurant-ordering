@@ -77,7 +77,7 @@ export function fullReportRows(
   const rows: Array<Array<string | number>> = [];
   rows.push([t("reportsTitle"), `${report.from} — ${report.to}`]);
   rows.push([]);
-  rows.push([t("reportGross"), euros(totals.grossCents)]);
+  rows.push([t("reportGross"), euros(totals.salesCents)]);
   rows.push([t("reportReceipts"), totals.receipts]);
   rows.push([t("reportAverage"), euros(totals.averageCents)]);
   rows.push([t("reportStornos"), totals.stornos]);
@@ -246,6 +246,22 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
     }
   }
 
+  /** The tax adviser's file for the days shown (manager only; the server writes it to the audit log). */
+  async function accountantFile(kind: "receipts" | "days") {
+    if (!report) return;
+    try {
+      const { blob, fileName } = await api.exportAccounting(report.from, report.to, kind, language);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { notify?.(t("reportAccountantFailed")); }
+  }
+
   const pick = (next: Preset) => { setRangeError(""); setPreset(next); setRange(rangeOf(next, timeZone)); };
   const itemName = (item: ApiSalesReport["items"][number]) => item.names?.[language] || item.name;
   const totals = report?.totals;
@@ -258,6 +274,8 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
         <h1>{t("reportsTitle")}</h1>
       </div>
       {report && (totals?.receipts !== 0 || totals?.stornos !== 0) && <div className="list-head-actions">
+        <button type="button" className="ghost-action" data-action="accountant-receipts" onClick={() => void accountantFile("receipts")}>⬇ {t("reportAccountantReceipts")}</button>
+        <button type="button" className="ghost-action" data-action="accountant-days" onClick={() => void accountantFile("days")}>⬇ {t("reportAccountantDays")}</button>
         <button type="button" className="ghost-action" data-action="report-csv" onClick={() => downloadCsv(`sales-report_${suffix}.csv`, fullReportRows(report, t, itemName))}>⬇ {t("reportExportAll")}</button>
       </div>}
     </div>
@@ -285,7 +303,7 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
 
     {report && totals && <>
       <div className="report-tiles">
-        <div className="report-tile"><small>{t("reportGross")}</small><b data-report="gross">{money(totals.grossCents)}</b><Delta pct={changePct(totals.grossCents, previous?.grossCents)} label={t("reportVsPrev")} /></div>
+        <div className="report-tile"><small>{t("reportGross")}</small><b data-report="gross">{money(totals.salesCents)}</b><Delta pct={changePct(totals.salesCents, previous?.salesCents)} label={t("reportVsPrev")} /></div>
         <div className="report-tile"><small>{t("reportReceipts")}</small><b data-report="receipts">{totals.receipts}</b><Delta pct={changePct(totals.receipts, previous?.receipts)} label={t("reportVsPrev")} /></div>
         <div className="report-tile"><small>{t("reportAverage")}</small><b>{money(totals.averageCents)}</b></div>
         <div className="report-tile"><small>{t("reportStornos")}</small><b>{totals.stornos}</b></div>
@@ -346,13 +364,13 @@ export function ReportsPanel({ api, timeZone, failed, notify }: Props) {
             <thead><tr><th>#</th><th>{t("reportDish")}</th><th>{t("reportQuantity")}</th><th>{t("reportGross")}</th><th>{t("reportShare")}</th></tr></thead>
             <tbody>{report.items.map((item, index) => <tr key={`${item.name}-${index}`}>
               <td>{index + 1}</td><td>{itemName(item)}</td><td>{item.quantity}</td><td>{money(item.grossCents)}</td>
-              <td>{totals.grossCents ? `${Math.round(item.grossCents / totals.grossCents * 1000) / 10}%` : "—"}</td>
+              <td>{totals.salesCents ? `${Math.round(item.grossCents / totals.salesCents * 1000) / 10}%` : "—"}</td>
             </tr>)}</tbody>
           </table>
         </section>
       </div>}
 
-      {closingTotals && <section className="report-card report-closing-card" aria-labelledby="closingTitle">
+      {closingTotals && <section className="report-card report-closing-card" id="reportClosing" aria-labelledby="closingTitle">
         <div className="report-card-head">
           <h2><span id="closingTitle">{t("closingTitle")}</span></h2>
           <div className="list-head-actions">

@@ -40,20 +40,11 @@ caller's tenant. There is no per-tenant database and no per-tenant Worker.
   (`account_tokens`, kind `invite` | `reset`, 7 days, `ACCOUNT_TOKEN_TTL_MS`).
   Only the SHA-256 of a token is stored. Forgot-password uses the same shape;
   a user changes its own password after verifying the old one.
-- The owner can also see and change a user's password directly — that is a
-  requirement, not a convenience. Beside the PBKDF2 hash, a password set while
-  a view key is configured keeps an AES-256-GCM copy (`password_enc`:
-  base64 of 12-byte nonce + ciphertext), keyed by `PASSWORD_VIEW_KEY`
-  (base64 of 32 bytes, in the server environment / a Worker secret, never in
-  code or git; `shared/tenant.mjs`: `importPasswordViewKey`,
-  `encryptPasswordForOwner`, `decryptPasswordForOwner`). Login never depends
-  on it, and a password set before any key existed has no copy — the owner
-  cannot see it until it is set again, because a hash cannot be decrypted.
-  Every owner view or change of a password is audit-logged, without recording
-  the password itself.
-  - The risk is accepted and on the record: if the database and the key leak
-    together, every customer password is exposed. The key is kept apart from
-    the database for exactly that reason.
+- Passwords exist only as PBKDF2 hashes. There is no readable copy anywhere
+  (the `password_enc` column stays but is always NULL; migration 0125 and the
+  Node start-up erase old copies). The platform owner cannot view a password
+  and the view route is gone; the owner can only set a new one
+  (`PUT /api/admin/accounts/:id/password`, audit-logged) or send a reset link.
 
 ## How a request finds its tenant
 
@@ -91,7 +82,7 @@ stay as the default tenant's legacy fallback.
 ## Scoping rules
 
 - `createStore(driver, options = {})`, `options = { tenantId = null,
-  passwordViewKey = null }`. A null tenantId resolves to the default tenant
+  }`. A null tenantId resolves to the default tenant
   (`t_default`) — fail-closed, not unscoped: the new schema cannot serve the
   old unscoped reads. `withTenant(tenantId)` returns a scoped store. The
   Worker builds a fresh store per request; Node builds one store per server
@@ -183,13 +174,12 @@ stay as the default tenant's legacy fallback.
 
 A standalone, key-gated page — not in the normal admin nav — mirroring the
 German handbook's `stats.html`: a key saved locally, an `X-Admin-Key`
-header. It opens new accounts (tenant + invite), shows any user's password
-on click and changes it directly, enables/disables accounts, and shows data
+header. It opens new accounts (tenant + invite), sets a new password for a user (never shows one), enables/disables accounts, and shows data
 as totals plus one row per restaurant (orders today/total, revenue, dishes,
 staff count, last active) — aggregates only, never another restaurant's
-order details. Every create, password view, password change and disable is
+order details. Every create, password change and disable is
 audit-logged. It builds on the store methods and HTTP routes from this phase
 (`createTenant` / `provisionTenant`, invite / set-password / forgot-password,
-owner password view/change, tenant list); the page itself is phase 3's work.
+owner password change, tenant list); the page itself is phase 3's work.
 The set-password page the invite and reset links point at
 (`/set-password?token=...`) does not exist yet either — phase 3 builds it.

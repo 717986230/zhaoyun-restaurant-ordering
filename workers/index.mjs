@@ -41,7 +41,7 @@ function corsHeaders(request, env) {
   return {
     "access-control-allow-origin": allow,
     "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "access-control-allow-headers": "content-type,x-admin-token,x-table-token,x-device-token,x-customer-token,x-reservation-token",
+    "access-control-allow-headers": "content-type,x-admin-token,x-table-token,x-device-token,x-customer-token,x-reservation-token,x-restaurant",
     "access-control-max-age": "86400",
     ...(allow === "*" ? {} : { vary: "origin" })
   };
@@ -55,7 +55,7 @@ function adminToken(env) {
 
 /** The store and the API over this deployment's D1, as a request or the cron sees them. */
 function buildApi(env, ctx) {
-  const store = createStore(d1Driver(env.DB), { passwordViewKey: env.PASSWORD_VIEW_KEY || null, cache: menuCache });
+  const store = createStore(d1Driver(env.DB), { cache: menuCache, env });
   const api = createApi({
     store,
     state,
@@ -67,7 +67,7 @@ function buildApi(env, ctx) {
       if (file.size > MAX_STORED_IMAGE_BYTES) return { error: "Picture exceeds 1.5 MB — make it smaller first", status: 413 };
       return { product: await store.storeMedia(productId, { contentType: file.type, extension, bytes: new Uint8Array(await file.arrayBuffer()) }) };
     },
-    publish: (event) => ctx?.waitUntil(publishLive(env, event)),
+    publish: (event, tenantId) => ctx?.waitUntil(publishLive(env, event, tenantId)),
     // VERSION is the commit, set by the deploy (wrangler deploy --var VERSION:<sha>).
     version: env.VERSION || null,
     // The delivery platforms' secrets (wrangler secret put LIEFERANDO_WEBHOOK_SECRET, …; docs/DELIVERY.md).
@@ -92,7 +92,12 @@ export default {
       return new Response(null, { status: 204, headers: { ...cors, ...SECURITY_HEADERS } });
     }
     const url = new URL(request.url);
-    if (url.pathname === "/ws") return openLive(request, env);
+    if (url.pathname === "/ws") {
+      const { store } = buildApi(env, ctx);
+      const live = await store.resolveLiveSocket({ slug: url.searchParams.get("restaurant"), ticket: url.searchParams.get("ticket"), role: url.searchParams.get("role") }).catch(() => null);
+      if (!live) return new Response("No such restaurant", { status: 404 });
+      return openLive(request, env, live);
+    }
 
     const { api } = buildApi(env, ctx);
 
@@ -133,7 +138,7 @@ export default {
     if (at.getUTCHours() === 9) {
       ctx.waitUntil((async () => {
         try {
-          const store = createStore(d1Driver(env.DB), { passwordViewKey: env.PASSWORD_VIEW_KEY || null, cache: menuCache });
+          const store = createStore(d1Driver(env.DB), { cache: menuCache, env });
           const reminded = await remindReservations({ store, mail: mailConfig(env) });
           console.log(JSON.stringify({ level: "info", msg: "reservation reminders", ...reminded }));
         } catch (error) {
@@ -148,7 +153,7 @@ export default {
     if (at.getUTCHours() === 3) {
       ctx.waitUntil((async () => {
         try {
-          const store = createStore(d1Driver(env.DB), { passwordViewKey: env.PASSWORD_VIEW_KEY || null, cache: menuCache });
+          const store = createStore(d1Driver(env.DB), { cache: menuCache, env });
           const purged = {};
           for (const tenant of await store.listTenants()) {
             const counts = await store.withTenant(tenant.id).purgeExpired();
