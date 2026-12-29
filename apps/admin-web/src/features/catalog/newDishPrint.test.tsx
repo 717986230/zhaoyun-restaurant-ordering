@@ -16,7 +16,7 @@ function open(products: Product[], editing: Product | null = null) {
   const onSave = vi.fn().mockResolvedValue(true);
   const { container } = render(<CatalogPanel
     products={products} printers={printers} editing={editing} filter="all" mediaUrl={(path) => path}
-    onFilter={() => undefined} onEdit={() => undefined} onSave={onSave as never} onBulkSave={async () => undefined}
+    onFilter={() => undefined} query="" onQuery={() => undefined} onEdit={() => undefined} onSave={onSave as never} onBulkSave={async () => undefined}
     onDelete={async () => undefined} onRefresh={async () => undefined} onDuplicate={async () => undefined}
     featuredIds={[]} navLabels={{}} onToggleFeatured={() => undefined}
   />);

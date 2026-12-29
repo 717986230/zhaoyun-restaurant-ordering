@@ -31,6 +31,9 @@ const DAY_LABELS: Record<AdminLanguage, string[]> = {
   de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 };
 const LOCALES: Record<AdminLanguage, string> = { zh: "zh-CN", en: "en-GB", de: "de-AT" };
+type SeatedTable = { table: string; seats: number };
+const NEW_TIME = "19:00";
+const NEW_PARTY = 2;
 const ACTIVE: ReservationStatus[] = ["pending", "confirmed", "seated"];
 
 function todayIn(timeZone: string) {
@@ -62,6 +65,9 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
   const [day, setDay] = useState(() => todayIn(timeZone));
   const [list, setList] = useState<ReservationList | null>(null);
   const [busy, setBusy] = useState(false);
+  // What the new booking asks for so far: its table list follows it.
+  const [wanted, setWanted] = useState({ date: "", time: NEW_TIME, party: NEW_PARTY });
+  const [created, setCreated] = useState(0);
   // The day's list for the floor, or the records across days.
   const [view, setView] = useState<"day" | "records">("day");
 
@@ -125,16 +131,6 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
     await change(reservation, { status });
   }
 
-  async function erase(reservation: ApiReservation) {
-    if (!await askConfirm({ message: t("resDeleteConfirm"), danger: true })) return;
-    setBusy(true);
-    try {
-      await api.deleteReservation(reservation.id);
-      notify(t("resDeleted"));
-      await load();
-    } catch (error) { failed(error); } finally { setBusy(false); }
-  }
-
   async function slotIsFull(date: string, time: string, party: number) {
     try {
       const { slots } = await api.reservationSlots(date, party);
@@ -161,6 +157,8 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
       });
       notify(t("resCreated"));
       form.reset();
+      setWanted({ date: "", time: NEW_TIME, party: NEW_PARTY });
+      setCreated((count) => count + 1);
       if (reservation.date !== day) setDay(reservation.date); else await load();
     } catch (error) { failed(error); } finally { setBusy(false); }
   }
@@ -170,6 +168,8 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
   const guests = holding.reduce((total, reservation) => total + reservation.party, 0);
   const dayLabel = new Intl.DateTimeFormat(LOCALES[language], { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
   const rules = settings?.reservations;
+  const duration = list?.durationMinutes ?? rules?.durationMinutes ?? 120;
+  const newDate = day < todayIn(timeZone) ? todayIn(timeZone) : day;
 
   return <section id="reservationsPanel" className="admin-panel active"><div className="settings-page">
     <div className="list-head">
@@ -184,7 +184,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
       {(["day", "records"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "on" : ""} onClick={() => setView(key)}>{t(key === "day" ? "resViewDay" : "resViewRecords")}</button>)}
     </div>
 
-    {view === "records" ? <ReservationRecords api={api} timeZone={timeZone} failed={failed} liveTick={liveTick} /> : <>
+    {view === "records" ? <ReservationRecords api={api} role={role} notify={notify} timeZone={timeZone} failed={failed} liveTick={liveTick} /> : <>
     <div className="res-day">
       <div className="res-day-nav">
         <button type="button" className="ghost-action" aria-label={t("resPrev")} onClick={() => setDay(shift(day, -1))}>‹</button>
@@ -214,10 +214,9 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
           <small>{t(reservation.source === "online" ? "resOnline" : "resByStaff")}</small>
         </div>
         <div className="res-controls">
-          <TablePicker reservation={reservation} day={reservations} seats={rules?.tables ?? []} duration={list?.durationMinutes ?? rules?.durationMinutes ?? 120} busy={busy} onPick={(table) => void change(reservation, { table })} />
+          <TablePicker reservation={reservation} day={reservations} seats={rules?.tables ?? []} duration={duration} busy={busy} onPick={(table) => void change(reservation, { table })} />
           <div className="res-actions">
             {nextSteps(reservation.status).map(([status, label, className]) => <button key={status} type="button" className={className} data-action={status} disabled={busy} onClick={() => void step(reservation, status)}>{t(label)}</button>)}
-            {role === "manager" && <button type="button" className="ghost-action danger" disabled={busy} onClick={() => void erase(reservation)}>{t("resDelete")}</button>}
           </div>
         </div>
       </article>)}
@@ -227,9 +226,9 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
       <summary><h2>{t("resNew")}</h2></summary>
       <form className="editor-form settings-body" id="resNewForm" onSubmit={(event) => void create(event)}>
         <div className="field-grid three">
-          <label><span>{t("reportDate")}</span><input name="date" type="date" required min={todayIn(timeZone)} defaultValue={day < todayIn(timeZone) ? todayIn(timeZone) : day} key={day} /></label>
-          <label><span>{t("resTime")}</span><input name="time" type="time" required step={300} defaultValue="19:00" /></label>
-          <label><span>{t("resParty")}</span><input name="party" type="number" min={1} max={100} required defaultValue={2} /></label>
+          <label><span>{t("reportDate")}</span><input name="date" type="date" required min={todayIn(timeZone)} defaultValue={newDate} key={day} onChange={(event) => { const date = event.target.value; setWanted((now) => ({ ...now, date })); }} /></label>
+          <label><span>{t("resTime")}</span><input name="time" type="time" required step={300} defaultValue={NEW_TIME} onChange={(event) => { const time = event.target.value; setWanted((now) => ({ ...now, time })); }} /></label>
+          <label><span>{t("resParty")}</span><input name="party" type="number" min={1} max={100} required defaultValue={NEW_PARTY} onChange={(event) => { const party = Number(event.target.value); setWanted((now) => ({ ...now, party })); }} /></label>
         </div>
         <div className="field-grid">
           <label><span>{t("resName")}</span><input name="name" required maxLength={80} /></label>
@@ -241,7 +240,7 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
         </div>
         <div className="field-grid">
           <label><span>{t("resNotes")}</span><input name="notes" maxLength={500} /></label>
-          <label><span>{t("resTable")}</span><input name="table" maxLength={8} /></label>
+          <NewBookingTable key={created} api={api} seats={rules?.tables ?? []} duration={duration} shown={{ day, reservations }} wanted={{ ...wanted, date: wanted.date || newDate }} />
         </div>
         <button type="submit" className="primary-action" disabled={busy}>{t("resCreate")}</button>
       </form>
@@ -266,6 +265,71 @@ export function ReservationsPanel({ api, role, settings, notify, failed, onSaveS
 const MANUAL = "__manual__";
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
+/** The room's tables for one booking: free and big enough, and the rest with what stands in the way. */
+function tableChoices(seats: SeatedTable[], day: ApiReservation[], booking: { id?: string; time: string; party: number }, duration: number) {
+  const start = minutesOf(booking.time);
+  const takenAt = new Map<string, string>();
+  for (const other of day) {
+    if (other.id === booking.id || !other.table || !ACTIVE.includes(other.status)) continue;
+    if (Math.abs(minutesOf(other.time) - start) < duration) takenAt.set(other.table, other.time);
+  }
+  const fits = seats.filter((entry) => entry.seats >= booking.party && !takenAt.has(entry.table));
+  return { fits, others: seats.filter((entry) => !fits.includes(entry)), takenAt };
+}
+
+function TableOptions({ fits, others, takenAt, current }: ReturnType<typeof tableChoices> & { current: string }) {
+  const { t } = useI18n();
+  return <>
+    {fits.length > 0 && <optgroup label={t("resTableFits")}>
+      {fits.map((entry) => <option key={entry.table} value={entry.table}>{entry.table} · {t("resSeatsShort", { n: entry.seats })}</option>)}
+    </optgroup>}
+    {others.length > 0 && <optgroup label={t("resTableOther")}>
+      {others.map((entry) => <option key={entry.table} value={entry.table} disabled={takenAt.has(entry.table) && entry.table !== current}>
+        {entry.table} · {t("resSeatsShort", { n: entry.seats })} · {takenAt.has(entry.table) ? t("resTableTaken", { time: takenAt.get(entry.table)! }) : t("resTableSmall")}
+      </option>)}
+    </optgroup>}
+  </>;
+}
+
+/**
+ * The table of a booking being taken by phone: the same list as on the day's
+ * bookings, for the date, time and party typed so far.
+ */
+function NewBookingTable({ api, seats, duration, shown, wanted }: {
+  api: AdminApi;
+  seats: SeatedTable[];
+  duration: number;
+  /** The day on screen, already loaded. */
+  shown: { day: string; reservations: ApiReservation[] };
+  wanted: { date: string; time: string; party: number };
+}) {
+  const { t } = useI18n();
+  const [picked, setPicked] = useState("");
+  const [other, setOther] = useState<{ day: string; reservations: ApiReservation[] } | null>(null);
+  const listed = seats.length > 0;
+  const elsewhere = listed && wanted.date !== shown.day ? wanted.date : "";
+  useEffect(() => {
+    if (!elsewhere) return;
+    let stale = false;
+    // Without that day's bookings the list still shows; the server refuses a table that is taken.
+    api.reservations(elsewhere, elsewhere).then(({ reservations }) => { if (!stale) setOther({ day: elsewhere, reservations }); }, () => undefined);
+    return () => { stale = true; };
+  }, [api, elsewhere]);
+
+  if (!listed || picked === MANUAL) return <label><span>{t("resTable")}</span><input name="table" maxLength={8} autoFocus={listed} /></label>;
+  const bookings = elsewhere ? (other?.day === elsewhere ? other.reservations : []) : shown.reservations;
+  const choices = tableChoices(seats, bookings, wanted, duration);
+  // Moved to a time when the table is taken: the choice is dropped where it can be seen, not at saving.
+  const value = choices.takenAt.has(picked) ? "" : picked;
+  return <label><span>{t("resTable")}</span>
+    <select name="table" value={value} onChange={(event) => setPicked(event.target.value)}>
+      <option value="">{t("resTableUnset")}</option>
+      <TableOptions {...choices} current={value} />
+      <option value={MANUAL}>{t("resTableManual")}</option>
+    </select>
+  </label>;
+}
+
 /**
  * The table of one booking. With the room's tables known (the manager's
  * settings) it is a list of the tables that are free for the booking's time
@@ -277,7 +341,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 function TablePicker({ reservation, day, seats, duration, busy, onPick }: {
   reservation: ApiReservation;
   day: ApiReservation[];
-  seats: Array<{ table: string; seats: number }>;
+  seats: SeatedTable[];
   duration: number;
   busy: boolean;
   onPick: (table: string) => void;
@@ -294,14 +358,7 @@ function TablePicker({ reservation, day, seats, duration, busy, onPick }: {
   </form>;
   if (!seats.length || typing) return box;
 
-  const start = minutesOf(reservation.time);
-  const takenAt = new Map<string, string>();
-  for (const other of day) {
-    if (other.id === reservation.id || !other.table || !ACTIVE.includes(other.status)) continue;
-    if (Math.abs(minutesOf(other.time) - start) < duration) takenAt.set(other.table, other.time);
-  }
-  const fits = seats.filter((entry) => entry.seats >= reservation.party && !takenAt.has(entry.table));
-  const others = seats.filter((entry) => !fits.includes(entry));
+  const choices = tableChoices(seats, day, reservation, duration);
   const known = new Set(seats.map((entry) => entry.table));
   return <div className="res-table"><label><span>{t("resTable")}</span>
     <select value={current} disabled={busy} aria-label={t("resTable")} onChange={(event) => {
@@ -310,14 +367,7 @@ function TablePicker({ reservation, day, seats, duration, busy, onPick }: {
     }}>
       <option value="">{t("resTableUnset")}</option>
       {current && !known.has(current) && <option value={current}>{current}</option>}
-      {fits.length > 0 && <optgroup label={t("resTableFits")}>
-        {fits.map((entry) => <option key={entry.table} value={entry.table}>{entry.table} · {t("resSeatsShort", { n: entry.seats })}</option>)}
-      </optgroup>}
-      {others.length > 0 && <optgroup label={t("resTableOther")}>
-        {others.map((entry) => <option key={entry.table} value={entry.table} disabled={takenAt.has(entry.table) && entry.table !== current}>
-          {entry.table} · {t("resSeatsShort", { n: entry.seats })} · {takenAt.has(entry.table) ? t("resTableTaken", { time: takenAt.get(entry.table)! }) : t("resTableSmall")}
-        </option>)}
-      </optgroup>}
+      <TableOptions {...choices} current={current} />
       <option value={MANUAL}>{t("resTableManual")}</option>
     </select>
   </label></div>;
@@ -328,7 +378,7 @@ function TablePicker({ reservation, day, seats, duration, busy, onPick }: {
  * the guest's name, phone or email, by status; each one's record to read or
  * print, and the lot as CSV.
  */
-function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi; timeZone: string; failed: (error: unknown) => void; liveTick: number }) {
+function ReservationRecords({ api, role, notify, timeZone, failed, liveTick }: { api: AdminApi; role: StaffRole | null; notify: Props["notify"]; timeZone: string; failed: (error: unknown) => void; liveTick: number }) {
   const { t, language } = useI18n();
   const today = todayIn(timeZone);
   const [filter, setFilter] = useState({ from: shift(today, -30), to: shift(today, 60), q: "", status: "" });
@@ -341,6 +391,17 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
     } catch (error) { failed(error); }
   }, [api, filter, failed]);
   useEffect(() => { void load(); }, [load, liveTick]);
+
+  /** For a guest who asks for their data to go: rare and final, so it sits in the record, not among the floor's buttons. */
+  async function erase(reservation: ApiReservation) {
+    if (!await askConfirm({ message: t("resDeleteConfirm"), danger: true })) return;
+    try {
+      await api.deleteReservation(reservation.id);
+      notify(t("resDeleted"));
+      setOpen(null);
+      await load();
+    } catch (error) { failed(error); }
+  }
 
   const stamp = (iso: string) => new Intl.DateTimeFormat(LOCALES[language], { timeZone, dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
   const records = list?.reservations ?? [];
@@ -389,7 +450,7 @@ function ReservationRecords({ api, timeZone, failed, liveTick }: { api: AdminApi
 
     {open && <Drawer label={t("resDetail")} onClose={() => setOpen(null)}
       title={<><b>{open.name || open.reference}</b><span className={`res-pill res-pill-${open.status}`}>{t(statusKey(open.status))}</span></>}
-      footer={<div className="board-actions"><button type="button" className="primary-action" onClick={print}>{t("resPrint")}</button></div>}>
+      footer={<div className="board-actions"><button type="button" className="primary-action" onClick={print}>{t("resPrint")}</button>{role === "manager" && <button type="button" className="ghost-action danger" onClick={() => void erase(open)}>{t("resDelete")}</button>}</div>}>
       <article className="res-print" id="resRecord">
         <h2>{t("resDetail")} · {open.reference}</h2>
         <dl>

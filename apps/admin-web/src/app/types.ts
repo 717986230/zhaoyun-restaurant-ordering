@@ -60,6 +60,8 @@ export interface AdminState {
   editingProduct: Product | null;
   editingPrinter: PrinterProfile | null;
   productFilter: ProductFilter;
+  /** What the dish search says: kept while the manager looks at another page. */
+  productQuery: string;
   /** Null until the console has loaded them, and for roles that cannot. */
   settings: ApiSettings | null;
   toast: { message: string; kind: "success" | "warning" | "error" } | null;

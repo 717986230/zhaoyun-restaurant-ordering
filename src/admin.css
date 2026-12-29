@@ -2002,6 +2002,11 @@ em.voided {
   background: var(--a-warn-solid);
 }
 
+/* "Back to list" is only for the narrow layout below, where the form replaces it. */
+.ghost-action.editor-back {
+  display: none;
+}
+
 @media (max-width: 800px), (min-width: 900px) and (max-width: 1000px) and (max-height: 559px) {
   .catalog-layout,
   .printer-layout,
@@ -2020,7 +2025,7 @@ em.voided {
     display: none;
   }
 
-  .editor-back {
+  .ghost-action.editor-back {
     display: inline-flex;
   }
 
@@ -2349,9 +2354,7 @@ em.voided {
   filter: none;
 }
 
-/* "Back to list" is only for the narrow layout, where the form replaces it. */
 .editor-back {
-  display: none;
   white-space: nowrap;
 }
 
@@ -3161,7 +3164,8 @@ em.voided {
   color: var(--a-ink-2);
 }
 
-.editor-form .bundle-search {
+.editor-form .bundle-search,
+.catalog-search {
   width: 100%;
 }
 
@@ -3601,6 +3605,11 @@ em.voided {
   display: grid;
   gap: 12px;
   padding: 0 16px 16px;
+}
+
+/* A card that does not fold has no summary above its body to hold the top edge. */
+.settings-card > .settings-body:first-child {
+  padding-top: 16px;
 }
 
 /* The dish editor's save, pinned to the foot of the form while it scrolls. */
@@ -5902,6 +5911,8 @@ button.report-tile-link:hover {
   .res-controls {
     display: flex;
     grid-column: 1 / -1;
+    /* Longer labels (German) take a line of their own instead of stacking. */
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
@@ -5922,14 +5933,16 @@ button.report-tile-link:hover {
   }
 
   .res-actions {
-    flex: 1;
+    flex: 1 0 auto;
+    max-width: 100%;
     justify-content: flex-end;
     gap: 8px;
   }
 
   .res-actions button {
+    min-width: 52px;
     min-height: 36px;
-    padding: 0 12px;
+    padding: 0 8px;
     font-size: 14px;
   }
 }

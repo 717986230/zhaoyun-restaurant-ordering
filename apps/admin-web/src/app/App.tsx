@@ -48,7 +48,7 @@ const initialState: AdminState = {
   auditEntries: [],
   connected: false, connectionError: null, products: [], printers: [], printBridges: [], printQueue: null, printFound: [],
   orders: [], requests: [], failedJobs: [], deliveryOrders: [], deliveryNew: 0, bill: null, tables: [], tableOverview: [], todayBookings: [], staffActivity: [], boardBusy: false,
-  discoveredPrinters: [], editingProduct: null, editingPrinter: null, productFilter: "all", settings: null, toast: null
+  discoveredPrinters: [], editingProduct: null, editingPrinter: null, productFilter: "all", productQuery: "", settings: null, toast: null
 };
 
 const BOARD_REFRESH_MS = 5000;
@@ -850,7 +850,7 @@ export function App() {
     {updateReady && <button type="button" className="admin-update-banner" onClick={() => window.location.reload()}>↻ {t("appUpdateReady")}</button>}
     </div>
     <main ref={mainRef}>
-      {state.tab === "catalog" && <CatalogPanel products={state.products} printers={state.printers} editing={state.editingProduct} filter={state.productFilter} mediaUrl={(path) => adminApi.mediaUrl(path)} onFilter={(productFilter: ProductFilter) => setState((current) => ({ ...current, productFilter }))} onEdit={(editingProduct) => setState((current) => ({ ...current, editingProduct }))} onSave={saveProduct} onBulkSave={bulkSaveProducts} onDelete={deleteProduct} onDuplicate={duplicateProduct} featuredIds={state.settings?.featuredProductIds ?? []} navLabels={state.settings?.navLabels} onToggleFeatured={toggleFeatured} onRefresh={async () => { await connect(); }} />}
+      {state.tab === "catalog" && <CatalogPanel products={state.products} printers={state.printers} editing={state.editingProduct} filter={state.productFilter} mediaUrl={(path) => adminApi.mediaUrl(path)} onFilter={(productFilter: ProductFilter) => setState((current) => ({ ...current, productFilter }))} query={state.productQuery} onQuery={(productQuery) => setState((current) => ({ ...current, productQuery }))} onEdit={(editingProduct) => setState((current) => ({ ...current, editingProduct }))} onSave={saveProduct} onBulkSave={bulkSaveProducts} onDelete={deleteProduct} onDuplicate={duplicateProduct} featuredIds={state.settings?.featuredProductIds ?? []} navLabels={state.settings?.navLabels} onToggleFeatured={toggleFeatured} onRefresh={async () => { await connect(); }} />}
       {state.tab === "board" && <BoardPanel
         orders={state.orders}
         requests={state.requests}
