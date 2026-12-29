@@ -15,7 +15,7 @@ const STATUS_KEYS: Record<string, CopyKey> = { pending: "todayPending", confirme
  * minute and whenever the live channel says something changed.
  */
 /** After a tab switch, bring a settings section into view (and open it if it is folded). */
-function jumpTo(id: string, tries = 20) {
+export function jumpTo(id: string, tries = 20) {
   const section = document.getElementById(id);
   if (!section) {
     // The tab is still rendering: look again shortly, a few times.

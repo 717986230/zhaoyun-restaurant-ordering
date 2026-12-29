@@ -467,7 +467,7 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-discount { grid-template-columns: 1fr 110px; align-items: center; }
 .pos-total { display: flex; justify-content: space-between; align-items: baseline; }
 .pos-total b { font-size: 30px; font-variant-numeric: tabular-nums; }
-.pos-pay-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; }
+.pos-pay-types { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .pos-pay-extras { display: flex; flex-wrap: wrap; gap: 4px; }
 .pos-pay-extras button { min-height: 36px; padding: 4px 12px; font-size: 13px; color: var(--p-muted); }
 .pos-pay-extras button.on { border-color: var(--p-accent); background: var(--p-accent-wash); color: var(--p-ink); font-weight: 600; }
@@ -506,6 +506,8 @@ label { display: grid; gap: 4px; color: var(--p-muted); font-size: 13px; }
 .pos-tip-total { margin: 0; color: var(--p-muted); font-weight: 600; }
 .pos-remaining { margin: 0; color: var(--p-warn); font-weight: 700; }
 .pos-issue { min-height: 60px; font-size: 18px; }
+/* Ready to take the payment: in reach at the foot of the screen, without a scroll. */
+.pos-issue:not(:disabled) { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2; }
 
 .pos-records { display: grid; gap: 16px; }
 .pos-records-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }

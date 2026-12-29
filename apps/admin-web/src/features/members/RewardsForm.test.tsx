@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiLoyalty } from "@zhaoyun/contracts";
 import type { Product } from "@zhaoyun/domain";
-import { RewardsForm } from "./MembersPanel";
+import { RewardsForm } from "./MemberSettings";
 
 afterEach(() => { cleanup(); });
 const dish = (id: string, zh: string, published = true) => ({ id, sku: id, kind: "food", published, names: { zh, de: zh, en: zh } }) as unknown as Product;
