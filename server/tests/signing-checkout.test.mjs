@@ -100,3 +100,17 @@ test("DEP7: no signer, nothing to export; with one, the export goes through the 
   assert.equal(asked[0].tenantId, "t_default");
   assert.equal(asked[0].config.signer, "fiskaly");
 });
+
+test("the signing overview follows the latest receipt", async (context) => {
+  let answer = { status: "signed", signature: "S", detail: { qrCodeData: "Q" } };
+  const database = open(context, { signReceipt: async () => answer });
+  assert.equal((await database.signingOverview()).state, "off");
+  await database.updateTenant("t_default", { signing: { signer: "fiskaly", kassenId: "K1", cashRegisterId: "1c81cb86-c2e8-4074-afc3-a0601b2bf063" } });
+  assert.equal((await database.signingOverview()).state, "waiting");
+  await sell(database, "A1", "ov1");
+  assert.equal((await database.signingOverview()).state, "ok");
+  answer = { status: "unsigned", reason: "timeout" };
+  await sell(database, "A2", "ov2");
+  const overview = await database.signingOverview();
+  assert.deepEqual([overview.state, overview.reason, overview.mayTrade], ["problem", "timeout", false]);
+});

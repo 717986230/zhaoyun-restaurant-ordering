@@ -31,11 +31,16 @@ test("no signer, the fiskaly stub, a throwing signer or a half answer never prod
   assert.equal(fiscalOutcome({ ok: true, signature: "abc" }).status, "signed");
 });
 
-test("the status card says TESTBELEG and no trading while nothing can sign", () => {
-  const status = signingStatus({ signer: "fiskaly", kassenId: "K1" });
-  assert.equal(status.live, false);
-  assert.equal(status.mayTrade, false);
-  assert.equal(status.label, "TESTBELEG");
+test("the status card: only a signed latest receipt on a complete set-up may trade", () => {
+  const set = { signer: "fiskaly", kassenId: "K1", cashRegisterId: "1c81cb86-c2e8-4074-afc3-a0601b2bf063" };
+  assert.equal(signingStatus({}).state, "off");
+  assert.equal(signingStatus({ signer: "fiskaly", kassenId: "K1" }).state, "incomplete");
+  assert.equal(signingStatus(set).state, "waiting");
+  assert.equal(signingStatus(set, { fiscalStatus: "signed" }).state, "ok");
+  const problem = signingStatus(set, { fiscalStatus: "unsigned", fiscal: { reason: "timeout" } });
+  assert.deepEqual([problem.state, problem.reason, problem.mayTrade], ["problem", "timeout", false]);
+  for (const status of [signingStatus({}), signingStatus(set), problem]) assert.equal(status.mayTrade, false);
+  assert.equal(signingStatus(set, { fiscalStatus: "signed" }).mayTrade, true);
 });
 
 test("the owner sets signing per restaurant; it stays on that restaurant, and receipts stay unsigned", async (context) => {
