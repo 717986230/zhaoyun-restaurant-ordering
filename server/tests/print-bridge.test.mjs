@@ -84,8 +84,13 @@ test("each station's ticket reaches its own printer, in that printer's language,
   const { token } = (await admin("POST", "/api/admin/pos-devices", { name: "Print bridge" })).json;
   assert.equal((await admin("PUT", "/api/admin/settings", { guestOrdering: { enabled: true, dineIn: true, requireOpenTable: false, minIntervalSeconds: 0 } })).status, 200);
 
-  const bridge = createBridge({ source: apiSource({ baseUrl: base, token }), bridgeId: "bridge-test", name: "Test PC" });
-  running = run(bridge, { live: `${base.replace("http", "ws")}/ws?role=staff`, pollMs: 60_000, livePollMs: 60_000, checkMs: 60_000, scanMs: 0 });
+  const source = apiSource({ baseUrl: base, token });
+  // The bridge asks its restaurant for a ticket to the live channel, as a staff device does.
+  const liveUrl = new URL(await source.live());
+  assert.equal(liveUrl.searchParams.get("restaurant"), "default");
+  assert.ok(liveUrl.searchParams.get("ticket"));
+  const bridge = createBridge({ source, bridgeId: "bridge-test", name: "Test PC" });
+  running = run(bridge, { live: source.live, pollMs: 60_000, livePollMs: 60_000, checkMs: 60_000, scanMs: 0 });
   // The live channel open, and the first check done.
   assert.ok(await until(async () => (await admin("GET", "/api/admin/printers")).json.bridges.length === 1), "the bridge checks in");
 
