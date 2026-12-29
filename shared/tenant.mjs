@@ -11,6 +11,7 @@
  */
 
 import { MENU_LANGUAGES } from "./settings.mjs";
+import { normalizeSigningConfig } from "./signing.mjs";
 
 /** The tenant the migration puts all existing data into. */
 export const DEFAULT_TENANT_ID = "t_default";
@@ -72,6 +73,8 @@ export function normalizeTenantConfig(input = {}) {
     if (!value.billing || typeof value.billing !== "object" || Array.isArray(value.billing)) throw new Error("Billing must be an object");
     config.billing = value.billing;
   }
+  // Receipt signing (RKSV): which signer, and the register's Kassen-ID. No secrets.
+  if (value.signing !== undefined) config.signing = normalizeSigningConfig(value.signing);
   if (value.features !== undefined) {
     if (!value.features || typeof value.features !== "object" || Array.isArray(value.features)) throw new Error("Features must be an object");
     config.features = value.features;

@@ -5,6 +5,10 @@
 - **本文档只做设计，不接 fiskaly / fiskaltrust，不接 Stripe / SumUp，不含任何密钥。** 密钥只放 Cloudflare secrets / 服务器环境变量，绝不进仓库、聊天记录或本文档。
 - **先请税务顾问确认，再动手接签名服务。** 为什么、确认什么，见第 7、8 节。
 
+## 0. 实施进度
+
+- 第 1 步（已做）：签名器接口 `shared/signing.mjs` + 每店签名配置（`tenants.config_json.signing`，仅 signer 类型和 Kassen-ID，不存密钥；所有者通过 `PATCH /api/admin/tenants/:id` 设置）。**目前没有任何能真正签名的签名器**，所有小票仍是 `unsigned`、印 TESTBELEG；`fiscalOutcome` 保证只有「ok 且带签名值」才算 signed。结账流程尚未调用签名器，下一步再接。
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |
