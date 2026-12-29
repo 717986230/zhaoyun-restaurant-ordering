@@ -1918,6 +1918,13 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         return json(await store.exportJournal(from, to));
       }
 
+      // The signing card (RKSV): is this till signing, and how did its latest receipt come out.
+      if (path.length === 4 && path[2] === "signing" && path[3] === "status" && method === "GET") {
+        const { denied } = await gate("manager");
+        if (denied) return denied;
+        return json(await store.signingOverview());
+      }
+
       // DEP7 export (RKSV) for the tax office, from the restaurant's signer: GET /api/admin/dep7
       // ?startNumber=&endNumber=&from=&to= (none = the complete export). Manager only, audited, never cached.
       if (path.length === 3 && path[2] === "dep7" && method === "GET") {

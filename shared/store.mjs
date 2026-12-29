@@ -36,7 +36,7 @@ import {
   normalizeTenantSlug,
   tenantView,
 } from "./tenant.mjs";
-import { normalizeSigningConfig, signReceipt, signingConfigOf, signingEnabled } from "./signing.mjs";
+import { normalizeSigningConfig, signReceipt, signingConfigOf, signingEnabled, signingStatus } from "./signing.mjs";
 import { exportDep7 as fiskalyExportDep7 } from "./fiskaly.mjs";
 import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { assertPassword, auditView, hashPassword, hashSessionToken, newSessionToken, PASSWORD_ITERATIONS, verifyPassword } from "./auth.mjs";
@@ -900,6 +900,12 @@ export function createStore(driver, options = {}) {
     const config = signingConfigOf(tenant?.config);
     if (!signingEnabled(config)) throw Object.assign(new Error("No signer is set up for this restaurant: nothing has been signed"), { status: 409 });
     return (options.exportDep7 ?? fiskalyExportDep7)(config, options.env ?? {}, tenantId, query);
+  }
+  /** The signing card's facts: the restaurant's settings and how its latest receipt came out. */
+  async function signingOverview() {
+    const tenant = (await listTenants()).find((row) => row.id === tenantId);
+    const row = await first("SELECT fiscal_status, fiscal_json FROM receipts WHERE tenant_id = ? ORDER BY receipt_no DESC LIMIT 1", tenantId);
+    return signingStatus(signingConfigOf(tenant?.config), row ? { fiscalStatus: row.fiscal_status, fiscal: parseJson(row.fiscal_json, null) } : null);
   }
   /** The statement that records the outcome on the receipt just inserted, and the view with it. */
   const fiscalStatements = (receipt, fiscal) => fiscal
@@ -2776,6 +2782,7 @@ export function createStore(driver, options = {}) {
     closeDay,
     exportJournal,
     exportDep7,
+    signingOverview,
     closingPreview: async () => closingTotals(await all(OPEN_RECEIPTS_TENANT_SQL, tenantId, tenantId)),
     drawer: {
       current: async () => drawerDetail(await first(OPEN_DRAWER_SQL, tenantId)),

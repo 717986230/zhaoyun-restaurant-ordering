@@ -344,6 +344,9 @@ export function openLive(
   };
 }
 
+/** What the signing card shows (shared/signing.mjs signingStatus). */
+export interface SigningStatus { signer: "none" | "fiskaly"; kassenId: string; cashRegisterConfigured: boolean; state: "off" | "incomplete" | "waiting" | "ok" | "problem"; reason: string | null; mayTrade: boolean }
+
 export class AdminApi {
   get storage(): AdminStorage {
     const built = import.meta.env?.VITE_API_BASE?.replace(/\/+$/, "");
@@ -537,6 +540,15 @@ export class AdminApi {
     if (!response.ok) throw new Error(`Export failed (${response.status})`);
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
     return { blob: await response.blob(), fileName: name ?? `accounting_${from}_${to}.csv` };
+  }
+  /** 收银签名 (RKSV) status: whether this till signs, and how its latest receipt came out (manager only). */
+  signingStatus(): Promise<SigningStatus> { return this.#request("/api/admin/signing/status"); }
+  /** The DEP7 export (RKSV) for the tax office, from the restaurant's signer (manager only). */
+  async exportDep7(): Promise<{ blob: Blob; fileName: string }> {
+    const response = await fetch(`${this.storage.baseUrl}/api/admin/dep7`, { headers: { "x-admin-token": this.storage.token } });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { blob: await response.blob(), fileName: name ?? "dep7-export.json" };
   }
   /** A guest's data, for a request that reached the restaurant by e-mail or at the counter. */
   exportCustomer(id: string): Promise<CustomerDataExport> { return this.#request(`/api/admin/customers/${encodeURIComponent(id)}/export`); }

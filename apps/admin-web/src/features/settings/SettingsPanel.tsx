@@ -12,6 +12,7 @@ import { SharedModifiersPanel, productToInput, sharedLibrary } from "../catalog/
 import { targetFields, targetOf, usualTarget } from "../catalog/printTarget";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
+import { SigningCard, signingSummaryKey, useSigningStatus } from "./SigningCard";
 import { AppIcons } from "./AppIcons";
 import { describeSchedule, ScheduleEditor } from "./ScheduleEditor";
 import { askConfirm } from "../../components/Confirm";
@@ -502,6 +503,7 @@ export function SettingsPanel(props: Props) {
   const { t, language } = useI18n();
   const [passwordNote, setPasswordNote] = useState("");
   const settings = props.settings;
+  const signing = useSigningStatus(props.api);
 
   function saveRestaurant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -778,6 +780,10 @@ export function SettingsPanel(props: Props) {
         {/* The ordering switch lives here now: one toggle in the business card
             instead of a card of its own. */}
         <Toggle checked={settings.showOrdering} label={t("showOrdering")} hint={t("showOrderingHint")} onChange={(showOrdering) => void props.onSaveSettings({ showOrdering }, "showOrderingSaved")} />
+      </Section>
+      {/* Whether this till signs its receipts (RKSV), and the DEP7 export. */}
+      <Section id="signing" title={t("sectionSigning")} summary={t(signingSummaryKey(signing))}>
+        <SigningCard api={props.api} notify={props.notify} status={signing} />
       </Section>
       {/* The shop's SEPA account for the POS pay-by-transfer GiroCode. */}
       <Section id="sepa" title={t("sectionSepa")} summary={settings.sepaPayment.enabled ? (settings.sepaPayment.iban || t("sepaNoIban")) : t("foldOff")}>

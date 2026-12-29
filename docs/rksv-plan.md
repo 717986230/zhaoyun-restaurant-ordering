@@ -18,6 +18,8 @@
 
 - 第 5 步（已做）：DEP7 导出入口 `GET /api/admin/dep7`（经理权限，写审计，不缓存；可按票号 `startNumber/endNumber` 或时间 `from/to`，不带参数就是完整导出）。直接转发 fiskaly 的导出 JSON，不改动。没选签名器的店返回 409「还没签过任何东西」。**还没连过真实 fiskaly，管理端尚无下载按钮。**
 
+- 第 6 步（已做）：管理端「设置 → 收银签名（RKSV）」只读状态卡（`GET /api/admin/signing/status`）：off / incomplete / waiting / ok / problem 五态，只有最近一张小票已签名才算 `mayTrade`；带 DEP7 下载按钮。签名由总控账户开通，店里不能自己改。
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |

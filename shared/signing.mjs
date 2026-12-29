@@ -122,19 +122,29 @@ export async function signReceipt(config, receipt, env = {}, timeoutMs = SIGN_TI
 export const signingEnabled = (config) => normalizeSigningConfig(config).signer !== "none";
 
 /**
- * What the console's status card shows. `live` is true only when a working
- * signer is configured; today it is always false, and `label` says so in the
- * words printed on paper.
+ * What the console's status card shows, from the restaurant's settings and its
+ * latest receipt (`last`: { fiscalStatus, fiscal } or null). `state`:
+ *  - `off`        no signer chosen: every receipt is a TESTBELEG;
+ *  - `incomplete` a signer is chosen but the Kassen-ID or its register id is missing;
+ *  - `waiting`    set up, nothing issued since;
+ *  - `ok`         the latest receipt was signed;
+ *  - `problem`    the latest receipt was not signed (the reason is in `reason`).
+ * `mayTrade` is true only for `ok`: nothing else is a signed till.
  */
-export function signingStatus(config) {
+export function signingStatus(config, last = null) {
   const settings = normalizeSigningConfig(config);
-  const implemented = false; // flips per signer when it can really sign
-  const live = implemented && settings.kassenId !== "";
+  let state = "off";
+  if (settings.signer !== "none") {
+    if (!settings.kassenId || !settings.cashRegisterId) state = "incomplete";
+    else if (!last) state = "waiting";
+    else state = last.fiscalStatus === "signed" ? "ok" : "problem";
+  }
   return {
     signer: settings.signer,
     kassenId: settings.kassenId,
-    live,
-    label: live ? "signed" : "TESTBELEG",
-    mayTrade: live
+    cashRegisterConfigured: settings.cashRegisterId !== "",
+    state,
+    reason: state === "problem" ? String(last?.fiscal?.reason ?? "unsigned") : null,
+    mayTrade: state === "ok"
   };
 }

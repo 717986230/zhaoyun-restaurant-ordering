@@ -7605,3 +7605,28 @@ button.report-tile-link:hover {
   line-height: 20px;
   text-align: center;
 }
+
+/* The signing card (RKSV): one status line, the register id, and the DEP7 button. */
+.signing-card {
+  display: grid;
+  gap: 8px;
+}
+
+.signing-state {
+  margin: 0;
+  font-weight: 650;
+}
+
+.signing-state.off,
+.signing-state.incomplete,
+.signing-state.problem {
+  color: var(--a-danger);
+}
+
+.signing-state.ok {
+  color: var(--a-ok);
+}
+
+.signing-card .ghost-action {
+  justify-self: start;
+}
