@@ -17,6 +17,8 @@
  * Nothing here may import `node:` anything, so it runs unchanged on Workers.
  */
 
+import { createFiskalySigner } from "./fiskaly.mjs";
+
 /** Which signer a restaurant uses. `none` is the only one that works today. */
 export const SIGNER_TYPES = ["none", "fiskaly"];
 
@@ -32,7 +34,7 @@ const KASSEN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,35}$/;
  */
 export function normalizeSigningConfig(input = {}) {
   const value = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-  const config = { signer: "none", kassenId: "" };
+  const config = { signer: "none", kassenId: "", cashRegisterId: "" };
   if (value.signer !== undefined) {
     if (!SIGNER_TYPES.includes(value.signer)) throw new Error("Unsupported signer");
     config.signer = value.signer;
@@ -41,6 +43,12 @@ export function normalizeSigningConfig(input = {}) {
     const kassenId = String(value.kassenId ?? "").trim();
     if (kassenId && !KASSEN_ID_PATTERN.test(kassenId)) throw new Error("Register ID (Kassen-ID) must be 1–36 letters, digits, - or _");
     config.kassenId = kassenId;
+  }
+  if (value.cashRegisterId !== undefined) {
+    // The signer's own id for this register (a UUID, from fiskaly's console) — not a secret.
+    const cashRegisterId = String(value.cashRegisterId ?? "").trim().toLowerCase();
+    if (cashRegisterId && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(cashRegisterId)) throw new Error("The signer's register id must be a UUID");
+    config.cashRegisterId = cashRegisterId;
   }
   return config;
 }
@@ -62,15 +70,7 @@ const noneSigner = {
   }
 };
 
-/** fiskaly SIGN AT placeholder: chosen in the settings, not built yet. */
-const fiskalySigner = {
-  type: "fiskaly",
-  async sign() {
-    return { ok: false, reason: "not-implemented" };
-  }
-};
-
-const SIGNERS = { none: noneSigner, fiskaly: fiskalySigner };
+const SIGNERS = { none: noneSigner, fiskaly: createFiskalySigner() };
 
 /**
  * The signer for a restaurant's settings. `env` is where a real signer will
@@ -102,12 +102,13 @@ export const SIGN_TIMEOUT_MS = 4000;
  * late has still signed on its side: the receipt stays unsigned and is never
  * signed afterwards (docs/rksv-plan.md §5), so the chain is not touched twice.
  */
-export async function signReceipt(config, receipt, env = {}, timeoutMs = SIGN_TIMEOUT_MS, signers = SIGNERS) {
+export async function signReceipt(config, receipt, env = {}, timeoutMs = SIGN_TIMEOUT_MS, signers = SIGNERS, tenantId = null) {
   let timer;
+  const controller = new AbortController();
   try {
     const answer = await Promise.race([
-      Promise.resolve().then(() => signerFor(config, signers).sign(receipt, { config: normalizeSigningConfig(config), env })),
-      new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, reason: "timeout" }), timeoutMs); })
+      Promise.resolve().then(() => signerFor(config, signers).sign(receipt, { config: normalizeSigningConfig(config), env, tenantId, signal: controller.signal })),
+      new Promise((resolve) => { timer = setTimeout(() => { controller.abort(); resolve({ ok: false, reason: "timeout" }); }, timeoutMs); })
     ]);
     return fiscalOutcome(answer);
   } catch {

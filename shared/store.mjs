@@ -883,9 +883,9 @@ export function createStore(driver, options = {}) {
     const config = signingConfigOf(tenant?.config);
     if (!signingEnabled(config)) return null;
     const outcome = await (options.signReceipt ?? signReceipt)(config, {
-      key, type: receipt.type, receiptNo: receipt.receiptNo, createdAt: receipt.createdAt, totalCents: receipt.totalCents,
+      key, type: receipt.type, receiptNo: receipt.receiptNo, lines: receipt.lines, createdAt: receipt.createdAt, totalCents: receipt.totalCents,
       vat: receipt.vat, payments: receipt.payments.map((payment) => ({ type: payment.type, amountCents: payment.amountCents })), refersTo: receipt.refersTo
-    }, options.env ?? {});
+    }, options.env ?? {}, undefined, undefined, tenantId);
     return outcome.status === "signed"
       ? { status: "signed", json: { signature: outcome.signature, detail: outcome.detail ?? null } }
       : { status: "unsigned", json: { outage: true, reason: outcome.reason, at: receipt.createdAt } };

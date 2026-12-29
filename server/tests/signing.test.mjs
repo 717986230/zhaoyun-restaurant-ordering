@@ -10,12 +10,12 @@ import {
 import { normalizeTenantConfig } from "../../shared/tenant.mjs";
 
 test("signing settings default to no signer and reject bad input", () => {
-  assert.deepEqual(normalizeSigningConfig(), { signer: "none", kassenId: "" });
-  assert.deepEqual(normalizeSigningConfig({ signer: "fiskaly", kassenId: " KASSE-1 ", secret: "x" }), { signer: "fiskaly", kassenId: "KASSE-1" });
+  assert.deepEqual(normalizeSigningConfig(), { signer: "none", kassenId: "", cashRegisterId: "" });
+  assert.deepEqual(normalizeSigningConfig({ signer: "fiskaly", kassenId: " KASSE-1 ", secret: "x" }), { signer: "fiskaly", kassenId: "KASSE-1", cashRegisterId: "" });
   assert.throws(() => normalizeSigningConfig({ signer: "magic" }));
   assert.throws(() => normalizeSigningConfig({ kassenId: "bad id!" }));
-  assert.deepEqual(signingConfigOf({ signing: { signer: "nope" } }), { signer: "none", kassenId: "" });
-  assert.deepEqual(normalizeTenantConfig({ signing: { signer: "fiskaly" } }).signing, { signer: "fiskaly", kassenId: "" });
+  assert.deepEqual(signingConfigOf({ signing: { signer: "nope" } }), { signer: "none", kassenId: "", cashRegisterId: "" });
+  assert.deepEqual(normalizeTenantConfig({ signing: { signer: "fiskaly" } }).signing, { signer: "fiskaly", kassenId: "", cashRegisterId: "" });
 });
 
 test("no signer, the fiskaly stub, a throwing signer or a half answer never produce a signed receipt", async () => {
@@ -50,7 +50,7 @@ test("the owner sets signing per restaurant; it stays on that restaurant, and re
   await app.inject({ method: "POST", url: "/api/admin/tenants", headers, payload: { slug: "other", name: "Other" } });
   const patched = await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_other", headers, payload: { signing: { signer: "fiskaly", kassenId: "K-OTHER" } } });
   assert.equal(patched.statusCode, 200, patched.body);
-  assert.deepEqual(patched.json().tenant.config.signing, { signer: "fiskaly", kassenId: "K-OTHER" });
+  assert.deepEqual(patched.json().tenant.config.signing, { signer: "fiskaly", kassenId: "K-OTHER", cashRegisterId: "" });
   const bad = await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_other", headers, payload: { signing: { signer: "magic" } } });
   assert.equal(bad.statusCode, 400);
   const list = (await app.inject({ method: "GET", url: "/api/admin/tenants", headers })).json().tenants;
