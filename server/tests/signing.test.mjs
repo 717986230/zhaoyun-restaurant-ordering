@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { buildServer } from "../index.mjs";
+import {
+  fiscalOutcome, normalizeSigningConfig, signReceipt, signingConfigOf, signingStatus
+} from "../../shared/signing.mjs";
+import { normalizeTenantConfig } from "../../shared/tenant.mjs";
+
+test("signing settings default to no signer and reject bad input", () => {
+  assert.deepEqual(normalizeSigningConfig(), { signer: "none", kassenId: "" });
+  assert.deepEqual(normalizeSigningConfig({ signer: "fiskaly", kassenId: " KASSE-1 ", secret: "x" }), { signer: "fiskaly", kassenId: "KASSE-1" });
+  assert.throws(() => normalizeSigningConfig({ signer: "magic" }));
+  assert.throws(() => normalizeSigningConfig({ kassenId: "bad id!" }));
+  assert.deepEqual(signingConfigOf({ signing: { signer: "nope" } }), { signer: "none", kassenId: "" });
+  assert.deepEqual(normalizeTenantConfig({ signing: { signer: "fiskaly" } }).signing, { signer: "fiskaly", kassenId: "" });
+});
+
+test("no signer, the fiskaly stub, a throwing signer or a half answer never produce a signed receipt", async () => {
+  for (const config of [{}, { signer: "none" }, { signer: "fiskaly", kassenId: "K1" }]) {
+    const outcome = await signReceipt(config, { receiptNo: 1 });
+    assert.equal(outcome.status, "unsigned");
+    assert.equal(outcome.signature, null);
+  }
+  assert.equal(fiscalOutcome({ ok: true }).status, "unsigned", "ok without a signature is not signed");
+  assert.equal(fiscalOutcome({ ok: true, signature: "" }).status, "unsigned");
+  assert.equal(fiscalOutcome({ ok: false, signature: "abc" }).status, "unsigned");
+  assert.equal(fiscalOutcome(null).status, "unsigned");
+  assert.equal(fiscalOutcome({ ok: true, signature: "abc" }).status, "signed");
+});
+
+test("the status card says TESTBELEG and no trading while nothing can sign", () => {
+  const status = signingStatus({ signer: "fiskaly", kassenId: "K1" });
+  assert.equal(status.live, false);
+  assert.equal(status.mayTrade, false);
+  assert.equal(status.label, "TESTBELEG");
+});
+
+test("the owner sets signing per restaurant; it stays on that restaurant, and receipts stay unsigned", async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "zhaoyun-signing-"));
+  const app = await buildServer({
+    databasePath: path.join(directory, "restaurant.sqlite"), uploadDir: path.join(directory, "media"),
+    adminToken: "signing-admin-token-signing-admin-token", mail: { provider: "outbox" }, logger: false
+  });
+  context.after(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
+  const owner = await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } });
+  const headers = { "x-admin-token": owner.json().token };
+  await app.inject({ method: "POST", url: "/api/admin/tenants", headers, payload: { slug: "other", name: "Other" } });
+  const patched = await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_other", headers, payload: { signing: { signer: "fiskaly", kassenId: "K-OTHER" } } });
+  assert.equal(patched.statusCode, 200, patched.body);
+  assert.deepEqual(patched.json().tenant.config.signing, { signer: "fiskaly", kassenId: "K-OTHER" });
+  const bad = await app.inject({ method: "PATCH", url: "/api/admin/tenants/t_other", headers, payload: { signing: { signer: "magic" } } });
+  assert.equal(bad.statusCode, 400);
+  const list = (await app.inject({ method: "GET", url: "/api/admin/tenants", headers })).json().tenants;
+  assert.equal(list.find((row) => row.id === "t_default").config.signing, undefined, "the other restaurant is untouched");
+  assert.equal(list.find((row) => row.id === "t_other").config.signing.kassenId, "K-OTHER");
+});

@@ -549,7 +549,7 @@ export const ForgotPasswordBody = Type.Object({ login: Type.String({ maxLength: 
 // The owner changing a user's password directly.
 export const OwnerPasswordBody = Type.Object({ password: AdminPassword }, { additionalProperties: false });
 // The owner turns a restaurant off or on, or renames it.
-export const TenantUpdateBody = Type.Object({ status: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("disabled")])), name: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })) }, { additionalProperties: false });
+export const TenantUpdateBody = Type.Object({ status: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("disabled")])), name: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })), signing: Type.Optional(Type.Object({ signer: Type.Optional(Type.String({ maxLength: 20 })), kassenId: Type.Optional(Type.String({ maxLength: 36 })) }, { additionalProperties: false })) }, { additionalProperties: false });
 
 // A new restaurant: its slug, name and per-tenant config (shared/tenant.mjs).
 export const TenantBody = Type.Object({ slug: Type.String({ minLength: 1, maxLength: 64 }), name: Type.Optional(Type.String({ maxLength: 40 })), config: Type.Optional(Type.Any()) }, { additionalProperties: false });

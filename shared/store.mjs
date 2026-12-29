@@ -36,6 +36,7 @@ import {
   normalizeTenantSlug,
   tenantView,
 } from "./tenant.mjs";
+import { normalizeSigningConfig } from "./signing.mjs";
 import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { assertPassword, auditView, hashPassword, hashSessionToken, newSessionToken, PASSWORD_ITERATIONS, verifyPassword } from "./auth.mjs";
 import { bundleComponentIds, duplicateInput, mapProduct, normalizeProduct, normalizeVatPercent } from "./products.mjs";
@@ -1790,7 +1791,13 @@ export function createStore(driver, options = {}) {
     if (!["active", "disabled"].includes(status)) throw new Error("Status is active or disabled");
     if (targetId === DEFAULT_TENANT_ID && status !== "active") throw new Error("The default tenant cannot be disabled");
     const name = input.name === undefined ? row.name : normalizeTenantName(input.name, row.name);
-    await run("UPDATE tenants SET status = ?, name = ?, updated_at = ? WHERE id = ?", status, name, now(), targetId);
+    let configJson = row.config_json;
+    if (input.signing !== undefined) {
+      // Receipt signing settings (shared/signing.mjs): validated, merged into this tenant's config only.
+      const current = tenantView(row).config;
+      configJson = JSON.stringify({ ...current, signing: normalizeSigningConfig({ ...(current.signing ?? {}), ...input.signing }) });
+    }
+    await run("UPDATE tenants SET status = ?, name = ?, config_json = ?, updated_at = ? WHERE id = ?", status, name, configJson, now(), targetId);
     cache.tenants = null;
     return tenantView(await first(TENANT_BY_ID_SQL, targetId));
   }
