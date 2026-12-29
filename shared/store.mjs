@@ -37,6 +37,7 @@ import {
   tenantView,
 } from "./tenant.mjs";
 import { normalizeSigningConfig, signReceipt, signingConfigOf, signingEnabled } from "./signing.mjs";
+import { exportDep7 as fiskalyExportDep7 } from "./fiskaly.mjs";
 import { ADMIN_PASSWORD_MIN } from "./password-rules.mjs";
 import { assertPassword, auditView, hashPassword, hashSessionToken, newSessionToken, PASSWORD_ITERATIONS, verifyPassword } from "./auth.mjs";
 import { bundleComponentIds, duplicateInput, mapProduct, normalizeProduct, normalizeVatPercent } from "./products.mjs";
@@ -889,6 +890,16 @@ export function createStore(driver, options = {}) {
     return outcome.status === "signed"
       ? { status: "signed", json: { signature: outcome.signature, ...(outcome.detail ?? {}) } }
       : { status: "unsigned", json: { outage: true, reason: outcome.reason, at: receipt.createdAt, ...(outcome.detail ?? {}) } };
+  }
+  /**
+   * The DEP7 export (RKSV, for the tax office) of this restaurant's register, from its signer.
+   * A restaurant with no signer has nothing signed to export: say so rather than return an empty file.
+   */
+  async function exportDep7(query = {}) {
+    const tenant = (await listTenants()).find((row) => row.id === tenantId);
+    const config = signingConfigOf(tenant?.config);
+    if (!signingEnabled(config)) throw Object.assign(new Error("No signer is set up for this restaurant: nothing has been signed"), { status: 409 });
+    return (options.exportDep7 ?? fiskalyExportDep7)(config, options.env ?? {}, tenantId, query);
   }
   /** The statement that records the outcome on the receipt just inserted, and the view with it. */
   const fiscalStatements = (receipt, fiscal) => fiscal
@@ -2764,6 +2775,7 @@ export function createStore(driver, options = {}) {
     stornoReceipt,
     closeDay,
     exportJournal,
+    exportDep7,
     closingPreview: async () => closingTotals(await all(OPEN_RECEIPTS_TENANT_SQL, tenantId, tenantId)),
     drawer: {
       current: async () => drawerDetail(await first(OPEN_DRAWER_SQL, tenantId)),

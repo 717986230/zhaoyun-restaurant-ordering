@@ -16,6 +16,8 @@
 
 - 第 4 步（已做）：小票印签名二维码。只有「状态 signed 且带签名器给的 QR 数据」才去掉 TESTBELEG；签名后票面的 Beleg 号和 Kasse 号用签名器返回的（二维码里就是这些），我们自己的流水号印成「Interne Nr.」；加 RKSV-Datum 行。签名单元故障但签名器仍回了故障二维码时，印 `Sicherheitseinrichtung ausgefallen` 加该二维码（RKSV § 17 (4)），状态仍是 unsigned。没有签名器的店票面只多不了任何东西，仍是 TESTBELEG。**二维码在真实打印机上的扫码率还没测，需要真机。**
 
+- 第 5 步（已做）：DEP7 导出入口 `GET /api/admin/dep7`（经理权限，写审计，不缓存；可按票号 `startNumber/endNumber` 或时间 `from/to`，不带参数就是完整导出）。直接转发 fiskaly 的导出 JSON，不改动。没选签名器的店返回 409「还没签过任何东西」。**还没连过真实 fiskaly，管理端尚无下载按钮。**
+
 ## 1. 现状基础（已实现，可直接复用）
 
 | 已有能力 | 位置 | 说明 |

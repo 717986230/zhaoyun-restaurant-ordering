@@ -1918,6 +1918,22 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         return json(await store.exportJournal(from, to));
       }
 
+      // DEP7 export (RKSV) for the tax office, from the restaurant's signer: GET /api/admin/dep7
+      // ?startNumber=&endNumber=&from=&to= (none = the complete export). Manager only, audited, never cached.
+      if (path.length === 3 && path[2] === "dep7" && method === "GET") {
+        const { denied, role, pos } = await gate("manager");
+        if (denied) return denied;
+        try {
+          const query = Object.fromEntries(["startNumber", "endNumber", "from", "to"].map((name) => [name, url.searchParams.get(name) ?? ""]));
+          const data = await store.exportDep7(query);
+          ctx.audited = true;
+          await store.recordAudit({ role, ip: ctx.ip ?? "", method: "GET", route: url.pathname, status: 200, detail: { exported: "dep7", ...query, ...auditActor(pos?.staff ?? ctx.staff) } });
+          return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="dep7-export.json"', "cache-control": "no-store" } });
+        } catch (error) {
+          return fail(error.message, error.status ?? 500);
+        }
+      }
+
       // Guests' accounts, the manager's side: look a guest up, change their
       // points with a reason, set a new password, remove the account.
       // 今日概况: the day so far, on one screen — sales, the best sellers, the

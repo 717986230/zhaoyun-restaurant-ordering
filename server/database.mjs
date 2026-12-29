@@ -1073,7 +1073,7 @@ export function createDatabase(databasePath, { busyTimeoutMs = BUSY_TIMEOUT_MS, 
 
   const driver = sqliteDriver(db);
   seed(driver.sync, db);
-  return { ...createStore(driver, storeOptions), close: () => db.close() };
+  return { ...createStore(driver, { env: process.env, ...storeOptions }), close: () => db.close() };
 }
 
 /**
