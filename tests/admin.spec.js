@@ -1535,7 +1535,8 @@ test("the photo field shows the current picture, the 待上传 gap, and the file
   await expect(field).toContainText("点此更换照片");
 
   // A dish with none shows the 待上传 gap; picking a file previews it at once.
-  await page.locator(".editor-back").click();
+  // On a wide screen the list stays beside the form, so there is nothing to go back to.
+  await expect(page.locator(".editor-back")).toBeHidden();
   await page.locator(".product-row", { hasText: "菜 2" }).click();
   await expect(field.locator(".upload-pending")).toHaveText("待上传");
   await field.locator('input[name="media"]').setInputFiles({ name: "new.png", mimeType: "image/png", buffer: png });

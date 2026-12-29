@@ -19,7 +19,7 @@ function dish(id: string, sortOrder: number, over: Partial<Product> = {}): Produ
 function panel(onBulkSave: ReturnType<typeof vi.fn>, products: Product[]) {
   return render(<CatalogPanel
     products={products} printers={[]} editing={null} filter="all" mediaUrl={(path) => path}
-    onFilter={() => undefined} onEdit={() => undefined}
+    onFilter={() => undefined} query="" onQuery={() => undefined} onEdit={() => undefined}
     onSave={async () => true} onBulkSave={onBulkSave as never}
     onDelete={async () => undefined} onRefresh={async () => undefined} onDuplicate={async () => undefined}
     featuredIds={[]} onToggleFeatured={() => undefined}
