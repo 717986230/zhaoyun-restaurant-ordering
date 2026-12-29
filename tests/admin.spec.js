@@ -1756,6 +1756,15 @@ for (const [locale, [tab, more, exportName, deleteName]] of Object.entries(MORE_
   });
 }
 
+test("the members page is for the members; their rules are one tap away in the settings", async ({ page }) => {
+  await openTab(page, "会员");
+  await expect(page.locator("#membersPanel details")).toHaveCount(1);
+  await page.getByRole("button", { name: /会员规则设置/ }).click();
+  await expect(page.locator("#systemPanel")).toBeVisible();
+  await expect(page.locator("#group-members")).toBeInViewport();
+  for (const id of ["member-settings", "member-tiers", "member-points", "member-rewards", "member-birthday"]) await expect(page.locator(`#${id}-title`)).toBeVisible();
+});
+
 test("a failing members overview is asked for once, not again and again", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "android-phone-portrait", "one phone is enough");
   test.setTimeout(60000);

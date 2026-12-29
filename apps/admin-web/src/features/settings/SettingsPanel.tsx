@@ -12,6 +12,7 @@ import { SharedModifiersPanel, productToInput, sharedLibrary } from "../catalog/
 import { targetFields, targetOf, usualTarget } from "../catalog/printTarget";
 import type { AdminProductInput } from "@zhaoyun/api-client";
 import { StaffCard } from "./StaffCard";
+import { MemberSettings } from "../members/MemberSettings";
 import { SigningCard, signingSummaryKey, useSigningStatus } from "./SigningCard";
 import { AppIcons } from "./AppIcons";
 import { describeSchedule, ScheduleEditor } from "./ScheduleEditor";
@@ -497,7 +498,7 @@ function AnnouncementEditor({ settings, onSave }: { settings: ApiSettings; onSav
 }
 
 /** The settings page's groups, for the chips at its top. */
-const SETTINGS_GROUPS: Array<["menu" | "business" | "account", CopyKey]> = [["menu", "groupMenu"], ["business", "groupBusiness"], ["account", "groupAccount"]];
+const SETTINGS_GROUPS: Array<["menu" | "business" | "members" | "account", CopyKey]> = [["menu", "groupMenu"], ["business", "groupBusiness"], ["members", "tabMembers"], ["account", "groupAccount"]];
 
 export function SettingsPanel(props: Props) {
   const { t, language } = useI18n();
@@ -593,8 +594,8 @@ export function SettingsPanel(props: Props) {
       <span className="settings-summary">{t(settings.guestOrdering.enabled ? "orderingOn" : "orderingOff")}{settings.guestOrdering.hours.length ? ` · ${describeSchedule(settings.guestOrdering.hours[0]!, t, language)}` : ""}</span>
     </div>}
 
-    {/* Three groups, in the order a restaurant sets itself up: what the guests
-        see, how it runs, and the account behind it. The chips jump to each. */}
+    {/* Four groups, in the order a restaurant sets itself up: what the guests
+        see, how it runs, the members' rules, and the account behind it. The chips jump to each. */}
     <nav className="settings-jump" aria-label={t("settingsGroups")}>{SETTINGS_GROUPS.map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t(label)}</button>)}</nav>
 
     <h2 className="settings-group" id="group-menu">{t("groupMenu")}</h2>
@@ -805,6 +806,11 @@ export function SettingsPanel(props: Props) {
       </Section>
       </>}
     </div>
+
+    <h2 className="settings-group" id="group-members">{t("tabMembers")}</h2>
+    {settings && <div className="settings-grid">
+      <MemberSettings settings={settings} products={props.products} onSaveSettings={props.onSaveSettings} />
+    </div>}
 
     <h2 className="settings-group" id="group-account">{t("groupAccount")}</h2>
     <div className="settings-grid">

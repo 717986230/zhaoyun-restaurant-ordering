@@ -126,7 +126,14 @@ test("a waiter orders by number, the kitchen gets it, and the table pays separat
   await page.getByRole("button", { name: "一起结" }).click();
   const rest = first.price + second.price;
   await expect(page.locator(".pos-total b")).toHaveText(new RegExp(rest.toFixed(2).replace(".", "\\.")));
-  await page.getByRole("button", { name: "+ 银行卡" }).click();
+  // One tap fills the whole amount; nothing is left to add, so the "+" buttons go and the last one is in view.
+  await page.getByRole("button", { name: "全额刷卡" }).click();
+  await expect(page.locator(".pos-pay-types")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "收款并开小票" })).toBeInViewport({ ratio: 1 });
+  // Less on the card: something is due again, and so are the ways to pay it.
+  await page.getByLabel("金额").fill("1");
+  await expect(page.locator(".pos-pay-types button")).toHaveCount(4);
+  await page.getByLabel("金额").fill(rest.toFixed(2));
   await page.getByRole("button", { name: "收款并开小票" }).click();
   await expect(page.locator(".pos-toast")).toContainText("桌 5 已结清");
   await expect(page.locator(".pos-floor")).toBeVisible();

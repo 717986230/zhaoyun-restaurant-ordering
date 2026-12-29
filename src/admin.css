@@ -2468,6 +2468,12 @@ em.voided {
   .settings-grid > * {
     margin-bottom: var(--sp-4);
   }
+
+  /* The columns end above a wide card and drop the last card's margin there,
+     so the wide card brings the gap itself. */
+  .settings-grid > .wide:not(:first-child) {
+    margin-top: var(--sp-4);
+  }
 }
 
 @media (max-width: 906px) {
@@ -2485,6 +2491,18 @@ em.voided {
 #membersPanel .settings-grid {
   columns: auto;
   display: block;
+}
+
+#membersPanel .settings-grid > .wide {
+  margin-top: 0;
+}
+
+#membersPanel .settings-grid > :last-child {
+  margin-bottom: 0;
+}
+
+.member-rules-link {
+  justify-self: start;
 }
 
 .settings-card {

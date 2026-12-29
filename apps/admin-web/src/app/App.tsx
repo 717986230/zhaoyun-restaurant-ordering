@@ -21,7 +21,7 @@ import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { OrdersPanel } from "../features/orders/OrdersPanel";
 import { StockPanel } from "../features/stock/StockPanel";
 import { PromotionsPanel } from "../features/promotions/PromotionsPanel";
-import { TodayPanel, realTableCount } from "../features/reports/TodayPanel";
+import { TodayPanel, jumpTo, realTableCount } from "../features/reports/TodayPanel";
 import { ReservationsPanel } from "../features/reservations/ReservationsPanel";
 import { DeliveryPanel } from "../features/delivery/DeliveryPanel";
 import { BackToTop } from "./BackToTop";
@@ -919,7 +919,7 @@ export function App() {
       />}
       {state.tab === "owner" && <OwnerPanel api={adminApi} notify={notify} failed={saveFailed} />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
-      {state.tab === "members" && <MembersPanel api={adminApi} products={state.products} settings={state.settings} notify={notify} failed={saveFailed} onSaveSettings={saveSettings} />}
+      {state.tab === "members" && <MembersPanel api={adminApi} settings={state.settings} notify={notify} failed={saveFailed} onOpenRules={() => { setTab("system"); jumpTo("group-members"); }} />}
       {state.tab === "system" && <SettingsPanel
         api={adminApi}
         notify={notify}
