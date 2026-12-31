@@ -285,9 +285,29 @@ export const GUEST_ORDERS_BY_REQUEST_SQL = `SELECT orders.*, guest_orders.channe
   WHERE orders.tenant_id = ? AND orders.client_request_id IN (?)`;
 export const MAX_TRACKED_ORDERS = 20;
 
-/** The start of today by the server's clock (UTC), for the day's pickup numbers. */
-export function pickupDayStart(at = new Date()) {
-  return `${at.toISOString().slice(0, 10)}T00:00:00.000Z`;
+/** How far a time zone's wall clock is ahead of UTC at an instant, in milliseconds. */
+function zoneOffsetMs(timeZone, ms) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(ms)).map((part) => [part.type, part.value])
+  );
+  return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - Math.floor(ms / 1000) * 1000;
+}
+
+/**
+ * The start of today in the restaurant's time zone, as a UTC instant, for the day's pickup numbers.
+ * Without a zone (or with a bad one) it falls back to the UTC day.
+ */
+export function pickupDayStart(at = new Date(), timeZone = "UTC") {
+  try {
+    const localMs = at.getTime() + zoneOffsetMs(timeZone, at.getTime());
+    const localMidnight = Math.floor(localMs / 86_400_000) * 86_400_000;
+    let start = localMidnight - zoneOffsetMs(timeZone, localMidnight);
+    start = localMidnight - zoneOffsetMs(timeZone, start);
+    return new Date(start).toISOString();
+  } catch {
+    return `${at.toISOString().slice(0, 10)}T00:00:00.000Z`;
+  }
 }
 
 /**
