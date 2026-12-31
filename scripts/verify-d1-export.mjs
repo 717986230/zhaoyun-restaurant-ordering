@@ -21,6 +21,10 @@ if (!file) {
 
 const database = new DatabaseSync(":memory:");
 try {
+  // A dump lists its tables in name order, so a child table (account_tokens) can come before the
+  // parent its rows point at (accounts). Loading rows in that order is fine once the foreign keys
+  // are not checked row by row; node:sqlite switches them on by default.
+  database.exec("PRAGMA foreign_keys = OFF");
   database.exec(readFileSync(file, "utf8"));
   const integrity = database.prepare("PRAGMA integrity_check").get().integrity_check;
   if (integrity !== "ok") throw new Error(`integrity check failed: ${integrity}`);
