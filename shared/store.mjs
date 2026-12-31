@@ -709,7 +709,7 @@ export function createStore(driver, options = {}) {
       tableSession: dineIn ? await first(TABLE_SESSION_SQL, tenantId, table) : null,
       lastOrderAt: last?.at ?? null,
       openPickups: guest.customer ? Number((await first(OPEN_PICKUPS_SQL, tenantId, guest.customer.id))?.n ?? 0) : 0,
-      nextPickupNo: dineIn ? null : Number((await first(NEXT_GUEST_PICKUP_SQL, tenantId, pickupDayStart(at), tenantId, at.toISOString()))?.next ?? 1)
+      nextPickupNo: dineIn ? null : Number((await first(NEXT_GUEST_PICKUP_SQL, tenantId, pickupDayStart(at, (await getSettings()).timeZone), tenantId, at.toISOString()))?.next ?? 1)
     };
   }
 
