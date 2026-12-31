@@ -45,7 +45,7 @@
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.7.2",
     "@fastify/cors": "^11.4.3",
-    "@fastify/static": "^10.1.10",
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "@sinclair/typebox": "^0.34.38",
     "@tanstack/react-query": "^5.108.8",
