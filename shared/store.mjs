@@ -62,7 +62,7 @@ import {
   DELETE_ACCOUNT_SESSIONS_SQL, INSERT_ACCOUNT_SQL,
   INSERT_ACCOUNT_TOKEN_SQL, INSERT_TENANT_SQL, INSERT_TENANT_TOKEN_SQL, LIST_TENANTS_SQL, MIGRATED_LOGIN,
   normalizeAccountEmail, normalizeAccountName, normalizeLogin,
-  normalizeRegistration, OWNER_ACCOUNT_SQL, TENANT_SHOP_ADMIN_COUNT_SQL, OWNER_ROLE, REGISTER_ACCOUNT_SQL, storedPassword, TENANT_BY_ID_SQL,
+  normalizeRegistration, OWNER_ACCOUNT_SQL, TENANT_SHOP_ADMIN_COUNT_SQL, DELETE_UNUSED_INVITES_SQL, OWNER_ROLE, REGISTER_ACCOUNT_SQL, storedPassword, TENANT_BY_ID_SQL,
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
@@ -2064,11 +2064,21 @@ export function createStore(driver, options = {}) {
     const loginNorm = normalizeLogin(login);
     const nameNorm = normalizeAccountName(name, loginNorm);
     const emailNorm = normalizeAccountEmail(email);
-    if (await first(ACCOUNT_BY_LOGIN_SQL, loginNorm)) throw new Error("That account name is taken");
+    const existing = await first(ACCOUNT_BY_LOGIN_SQL, loginNorm);
+    // An invite nobody has used yet — this restaurant's own admin, still without a
+    // password — is sent again as a fresh link; the old link stops working. Any other
+    // name in use stays refused.
+    const reissue = existing && existing.tenant_id === targetTenant && existing.role === ADMIN_ROLE && !existing.password_hash;
+    if (existing && !reissue) throw new Error("That account name is taken");
     const token = newSessionToken();
     const at = now();
-    const id = uuid();
+    const id = reissue ? existing.id : uuid();
     const expiresAt = new Date(Date.now() + ACCOUNT_TOKEN_TTL_MS).toISOString();
+    if (reissue) {
+      await run(DELETE_UNUSED_INVITES_SQL, id);
+      await batch([sql(INSERT_ACCOUNT_TOKEN_SQL, uuid(), "invite", targetTenant, id, loginNorm, nameNorm, emailNorm, await hashSessionToken(token), expiresAt, at)]);
+      return { account: accountView(existing), token };
+    }
     await batch([
       // No password yet: an empty hash, which verifyPassword refuses (shared/auth.mjs).
       sql(INSERT_ACCOUNT_SQL, id, targetTenant, ADMIN_ROLE, "active", loginNorm, nameNorm, emailNorm, "", "", 0, null, at, at),

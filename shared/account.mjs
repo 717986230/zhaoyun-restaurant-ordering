@@ -122,6 +122,7 @@ export const INSERT_ACCOUNT_TOKEN_SQL = `
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 export const ACCOUNT_TOKEN_SQL = "SELECT * FROM account_tokens WHERE token_hash = ?";
 export const USE_ACCOUNT_TOKEN_SQL = "UPDATE account_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?";
+export const DELETE_UNUSED_INVITES_SQL = "DELETE FROM account_tokens WHERE account_id = ? AND kind = 'invite' AND used_at IS NULL";
 export const DELETE_EXPIRED_ACCOUNT_TOKENS_SQL = "DELETE FROM account_tokens WHERE expires_at <= ?";
 
 export const INSERT_ACCOUNT_SESSION_SQL = "INSERT INTO account_sessions (token_hash, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)";
