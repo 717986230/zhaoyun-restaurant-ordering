@@ -1,8 +1,33 @@
 import type { AdminApi } from "@zhaoyun/api-client";
 import type { AccountUpdateCommand, ApiAccount, ApiTenant, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { askConfirm } from "../../components/Confirm";
 import { formatMoney, useI18n } from "../../app/i18n";
+
+/**
+ * A link to hand over: a field that selects itself on a tap, and a button that copies it.
+ * The clipboard API is not there in every installed window, so the button falls back to
+ * selecting the field and asking the browser to copy the selection.
+ */
+function CopyField({ value, notify }: { value: string; notify: (message: string) => void }) {
+  const { t } = useI18n();
+  const field = useRef<HTMLInputElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(t("dlCopied"));
+      return;
+    } catch { /* fall back to the selection below */ }
+    field.current?.focus();
+    field.current?.select();
+    if (document.execCommand("copy")) notify(t("dlCopied"));
+    else notify(t("ownerCopyManual"));
+  };
+  return <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+    <input ref={field} readOnly value={value} aria-label={value} onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} style={{ flex: 1, minWidth: 0, userSelect: "all" }} />
+    <button type="button" className="ghost-action" onClick={() => void copy()}>{t("resCopyLink")}</button>
+  </div>;
+}
 
 /**
  * 总控: the platform owner's view of the restaurants this system serves —
@@ -115,9 +140,9 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
       {invite && <section className="report-card" aria-live="polite">
         <h2>{t("ownerInviteTitle")}</h2>
         <p className="settings-hint">{invite.token ? t("ownerInviteLink") : t("ownerInviteSent")}</p>
-        <p><code>{invite.inviteUrl}</code></p>
+        <CopyField value={invite.inviteUrl} notify={notify} />
         <p className="settings-hint">{t("ownerMenuLink")}</p>
-        <p><code>{invite.menu}</code></p>
+        <CopyField value={invite.menu} notify={notify} />
         <button type="button" className="ghost-action" onClick={() => setInvite(null)}>{t("close")}</button>
       </section>}
 

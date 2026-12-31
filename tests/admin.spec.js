@@ -1893,3 +1893,19 @@ test("the owner's login that is kept to the platform page shows 总控 and nothi
   expect(calls.filter((path) => /products|printers|settings|orders|tables/.test(path))).toEqual([]);
   await expect(page.locator("#ownerPanel").getByText("店铺账户").first()).toBeVisible();
 });
+
+test("an invite link comes in a field that selects itself, with a copy button", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
+  await page.unroute("**/api/admin/session");
+  await page.route("**/api/admin/session", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ role: "manager", account: { id: "a1", login: "owner", name: "Owner", role: "owner", tenantId: "t_default", createdAt: "2026-01-01", platformOnly: true } }) }));
+  await page.route("**/api/admin/tenants", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tenants: [{ id: "t_default", slug: "default", name: "Chiri Kitchen", status: "active", config: {}, stats: { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 1, accounts: 2, guests: 0 } }] }) }));
+  await page.route("**/api/account/invite", (route) => route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ account: { id: "a2" }, inviteUrl: "https://example.test/set-password?token=abc123", token: "abc123" }) }));
+  await page.goto("/admin.html");
+  await page.locator("#ownerPanel").getByRole("button", { name: "店铺账户" }).first().click();
+  await page.locator("#ownerPanel input[name=login]").fill("chiri");
+  await page.getByRole("button", { name: "生成邀请链接" }).click();
+  const field = page.locator("#ownerPanel input[readonly]").first();
+  await expect(field).toHaveValue("https://example.test/set-password?token=abc123");
+  await page.getByRole("button", { name: "复制链接" }).first().click();
+  await expect(page.locator("#adminToast")).toContainText("已复制");
+});
