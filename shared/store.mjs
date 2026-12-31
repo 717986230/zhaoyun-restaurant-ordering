@@ -922,7 +922,7 @@ export function createStore(driver, options = {}) {
     return retrying(async () => {
       const last = await lastJournal();
       const ids = [...new Set((Array.isArray(input.items) ? input.items : []).map((item) => String(item.orderItemId)))];
-      const itemRows = ids.length ? await selectByIds(CHECKOUT_ITEMS_SQL, ids) : [];
+      const itemRows = ids.length ? await selectByIds(CHECKOUT_ITEMS_SQL, ids, tenantId) : [];
       const codes = [...new Set((Array.isArray(input.payments) ? input.payments : []).filter((payment) => payment.type === "voucher").map((payment) => normalizeVoucherCode(payment.voucherCode)))];
       const voucherRows = codes.length ? await selectByIds("SELECT * FROM vouchers WHERE tenant_id = ? AND code IN (?)", codes, tenantId) : [];
       const memberIds = [...new Set((Array.isArray(input.payments) ? input.payments : []).filter((payment) => payment.type === "balance").map((payment) => String(payment.memberId ?? "")).filter(Boolean))];
@@ -1535,7 +1535,7 @@ export function createStore(driver, options = {}) {
       const last = await lastJournal();
       assertClaim(await first(CLAIM_WITH_META_SQL, tenantId, table), pos.deviceId);
       const at = now();
-      const plan = planVoid(input, await first(VOID_ITEM_SQL, String(input?.orderItemId ?? "")), { table, staff: pos.staff, role, at });
+      const plan = planVoid(input, await first(VOID_ITEM_SQL, tenantId, String(input?.orderItemId ?? "")), { table, staff: pos.staff, role, at });
       const entry = plan.void;
       await batch([
         // INSERT_VOID_SQL (register.mjs) carries no tenant column: the store writes its own.
@@ -1560,7 +1560,7 @@ export function createStore(driver, options = {}) {
   async function urgeItem(tableInput, orderItemId, pos) {
     const table = normalizeTableNo(tableInput);
     assertClaim(await first(CLAIM_WITH_META_SQL, tenantId, table), pos.deviceId);
-    const plan = planUrge(await first(VOID_ITEM_SQL, String(orderItemId ?? "")), { table, staff: pos.staff, at: now() });
+    const plan = planUrge(await first(VOID_ITEM_SQL, tenantId, String(orderItemId ?? "")), { table, staff: pos.staff, at: now() });
     const at = now();
     await batch([
       sql("INSERT INTO print_jobs (tenant_id, id, order_id, printer_role, payload_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)", tenantId, plan.printJob.id, plan.printJob.orderId, plan.printJob.printerRole, plan.printJob.payloadJson, at, at)
@@ -1575,10 +1575,10 @@ export function createStore(driver, options = {}) {
   async function fireItem(tableInput, orderItemId, pos) {
     const table = normalizeTableNo(tableInput);
     assertClaim(await first(CLAIM_WITH_META_SQL, tenantId, table), pos.deviceId);
-    const plan = planFire(await first(VOID_ITEM_SQL, String(orderItemId ?? "")), { table, staff: pos.staff, at: now() });
+    const plan = planFire(await first(VOID_ITEM_SQL, tenantId, String(orderItemId ?? "")), { table, staff: pos.staff, at: now() });
     const at = now();
     await batch([
-      sql("DELETE FROM order_item_holds WHERE order_item_id = ?", String(orderItemId)),
+      sql("DELETE FROM order_item_holds WHERE tenant_id = ? AND order_item_id = ?", tenantId, String(orderItemId)),
       sql("INSERT INTO print_jobs (tenant_id, id, order_id, printer_role, payload_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)", tenantId, plan.printJob.id, plan.printJob.orderId, plan.printJob.printerRole, plan.printJob.payloadJson, at, at)
     ]);
     return { orderItemId: String(orderItemId), printJobId: plan.printJob.id };
@@ -2879,7 +2879,8 @@ export function createStore(driver, options = {}) {
       const known = new Set((await all("SELECT id FROM printer_profiles WHERE tenant_id = ?", tenantId)).map((row) => row.id));
       await batch([
         sql(`INSERT INTO print_bridges (tenant_id, id, name, version, last_seen_at) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET name = excluded.name, version = excluded.version, last_seen_at = excluded.last_seen_at`, tenantId, report.id, report.name, report.version, at),
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, version = excluded.version, last_seen_at = excluded.last_seen_at
+             WHERE print_bridges.tenant_id = excluded.tenant_id`, tenantId, report.id, report.name, report.version, at),
         ...report.printers.filter((printer) => known.has(printer.id)).map((printer) => sql(
           `INSERT INTO printer_status (tenant_id, printer_id, bridge_id, ok, error, checked_at) VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT(printer_id) DO UPDATE SET bridge_id = excluded.bridge_id, ok = excluded.ok, error = excluded.error, checked_at = excluded.checked_at`,
