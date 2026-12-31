@@ -1,5 +1,5 @@
 import type { AdminApi } from "@zhaoyun/api-client";
-import type { ApiTenant, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
+import type { AccountUpdateCommand, ApiAccount, ApiTenant, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { askConfirm } from "../../components/Confirm";
 import { formatMoney, useI18n } from "../../app/i18n";
@@ -10,13 +10,15 @@ import { formatMoney, useI18n } from "../../app/i18n";
  * guest or a price. Open a restaurant (empty menu, its admin gets a link to
  * set their own password), turn one off or on.
  */
-export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (message: string) => void; failed: (error: unknown) => void }) {
+export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { api: AdminApi; notify: (message: string) => void; failed: (error: unknown) => void; account: ApiAccount | null; onUpdateAccount: (command: AccountUpdateCommand) => Promise<boolean> }) {
   const { t, language } = useI18n();
   const [tenants, setTenants] = useState<ApiTenant[]>([]);
   const [opening, setOpening] = useState(false);
   const [invite, setInvite] = useState<(ApiTenantInvite & { menu: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [signingFor, setSigningFor] = useState<ApiTenant | null>(null);
+  const [accountFor, setAccountFor] = useState<ApiTenant | null>(null);
+  const [note, setNote] = useState("");
 
   const load = useCallback(() => api.tenants().then(({ tenants: rows }) => setTenants(rows)).catch(failed), [api, failed]);
   useEffect(() => { void load(); }, [load]);
@@ -62,6 +64,31 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
     } catch (error) { failed(error); } finally { setBusy(false); }
   };
 
+  /** The restaurant's own login, next to the owner's: the link lets its holder choose a password. */
+  const addShopAccount = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!accountFor) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      const result = await api.inviteAccount({ tenantId: accountFor.id, login: String(form.get("login") ?? "").trim(), email: String(form.get("email") ?? "").trim() || undefined });
+      setInvite({ ...result, menu: `${window.location.origin}/?restaurant=${accountFor.slug}` });
+      setAccountFor(null);
+      await load();
+    } catch (error) { failed(error); } finally { setBusy(false); }
+  };
+
+  const changePassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!account) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const next = String(data.get("nextPassword") ?? "");
+    if (next !== String(data.get("repeatPassword") ?? "")) { setNote(t("gateMismatch")); return; }
+    setNote("");
+    if (await onUpdateAccount({ currentPassword: String(data.get("currentPassword") ?? ""), password: next })) form.reset();
+  };
+
   const money = (cents: number) => formatMoney(cents, language);
   return <section id="ownerPanel" className="admin-panel active">
     <div className="settings-page">
@@ -70,6 +97,10 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
         <button type="button" className="primary-action" onClick={() => setOpening((value) => !value)}>{t("ownerOpen")}</button>
       </div>
       <p className="settings-hint">{t("ownerHint")}</p>
+
+      {account?.role === "owner" && !account.platformOnly && <section className="report-card" role="note">
+        <p className="settings-hint">{t("ownerSplitHint")}</p>
+      </section>}
 
       {opening && <section className="report-card">
         <form className="editor-form" onSubmit={open}>
@@ -88,6 +119,17 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
         <p className="settings-hint">{t("ownerMenuLink")}</p>
         <p><code>{invite.menu}</code></p>
         <button type="button" className="ghost-action" onClick={() => setInvite(null)}>{t("close")}</button>
+      </section>}
+
+      {accountFor && <section className="report-card">
+        <h2>{t("ownerShopAccountTitle", { name: accountFor.name })}</h2>
+        <p className="settings-hint">{t("ownerShopAccountHint")}</p>
+        <form className="editor-form" key={accountFor.id} onSubmit={addShopAccount}>
+          <label><span>{t("ownerLogin")}</span><input name="login" required maxLength={64} autoComplete="off" /></label>
+          <label><span>{t("ownerEmail")}</span><input name="email" type="email" maxLength={254} autoComplete="off" /></label>
+          <button className="primary-action" type="submit" disabled={busy}>{t("ownerShopAccountSubmit")}</button>
+          <button type="button" className="ghost-action" onClick={() => setAccountFor(null)}>{t("close")}</button>
+        </form>
       </section>}
 
       {signingFor && <section className="report-card">
@@ -118,10 +160,22 @@ export function OwnerPanel({ api, notify, failed }: { api: AdminApi; notify: (me
             <td>{tenant.stats.products}</td>
             <td>{tenant.stats.accounts}</td>
             <td>{tenant.stats.guests}</td>
-            <td><button type="button" className="ghost-action" onClick={() => setSigningFor(tenant)}>{t("ownerSigning")}</button>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</td>
+            <td><div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button type="button" className="ghost-action" onClick={() => setAccountFor(tenant)}>{t("ownerShopAccount")}</button><button type="button" className="ghost-action" onClick={() => setSigningFor(tenant)}>{t("ownerSigning")}</button>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</div></td>
           </tr>)}</tbody>
         </table>
       </section>
+
+      {account && <section className="report-card">
+        <h2>{t("ownerMyPassword")}</h2>
+        <form className="editor-form" onSubmit={changePassword}>
+          <label><span>{t("gateLogin")}</span><input value={account.login} readOnly autoComplete="username" /></label>
+          <label><span>{t("currentPassword")}</span><input name="currentPassword" type="password" required autoComplete="current-password" /></label>
+          <label><span>{t("newPassword")}</span><input name="nextPassword" type="password" required minLength={10} autoComplete="new-password" /></label>
+          <label><span>{t("gateRepeat")}</span><input name="repeatPassword" type="password" required minLength={10} autoComplete="new-password" /></label>
+          {note && <p className="settings-hint" role="alert">{note}</p>}
+          <button className="primary-action" type="submit">{t("changePassword")}</button>
+        </form>
+      </section>}
     </div>
   </section>;
 }

@@ -62,7 +62,7 @@ import {
   DELETE_ACCOUNT_SESSIONS_SQL, INSERT_ACCOUNT_SQL,
   INSERT_ACCOUNT_TOKEN_SQL, INSERT_TENANT_SQL, INSERT_TENANT_TOKEN_SQL, LIST_TENANTS_SQL, MIGRATED_LOGIN,
   normalizeAccountEmail, normalizeAccountName, normalizeLogin,
-  normalizeRegistration, OWNER_ACCOUNT_SQL, OWNER_ROLE, REGISTER_ACCOUNT_SQL, storedPassword, TENANT_BY_ID_SQL,
+  normalizeRegistration, OWNER_ACCOUNT_SQL, TENANT_SHOP_ADMIN_COUNT_SQL, OWNER_ROLE, REGISTER_ACCOUNT_SQL, storedPassword, TENANT_BY_ID_SQL,
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
@@ -1172,6 +1172,16 @@ export function createStore(driver, options = {}) {
 
   async function accountStatus() {
     return { registered: (await first(ACCOUNT_COUNT_SQL)).count > 0 };
+  }
+
+  /**
+   * Whether this restaurant has its own admin account with a password. Once it
+   * has, the platform owner's account stops managing the restaurant and keeps
+   * to the platform page (shared/http.mjs requireRole): until then it is the
+   * only way in, so it keeps working.
+   */
+  async function tenantHasShopAdmin(targetTenantId) {
+    return ((await first(TENANT_SHOP_ADMIN_COUNT_SQL, String(targetTenantId ?? tenantId)))?.count ?? 0) > 0;
   }
 
   async function openAccountSession(row) {
@@ -2932,6 +2942,7 @@ export function createStore(driver, options = {}) {
     createTenantToken,
     tenantTokenFor,
     inviteAccount,
+    tenantHasShopAdmin,
     useAccountToken,
     requestPasswordReset,
     setAccountPassword,

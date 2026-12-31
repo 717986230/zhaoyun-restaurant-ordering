@@ -314,6 +314,13 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       return { denied: json({ error: "Admin authentication required" }, 401) };
     }
     throttle.pass();
+    // The platform owner's own login, once the restaurant has an account of its
+    // own, is for the platform page only: the owner's account running a
+    // restaurant day to day is what the second account is there to avoid.
+    // `ctx.platformScope` is set by the routes the owner page uses.
+    if (via === "account" && session.account?.role === "owner" && !ctx.platformScope && await db.tenantHasShopAdmin(session.tenantId ?? ctx.tenantId)) {
+      return { denied: json({ error: "This is the platform account: it manages the restaurants only. Sign in with the restaurant's own account.", code: "PLATFORM_ONLY" }, 403) };
+    }
     ctx.role = role;
     // A waiter's session carries who they are and which device they are on.
     const pos = session?.staff ? { staff: session.staff, deviceId: session.deviceId } : null;
@@ -427,6 +434,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     // admin, a tenant role token, or a waiter's session is a manager of one
     // restaurant, not the owner of the platform.
     const gateOwner = async () => {
+      ctx.platformScope = true;
       const { denied, role, account, via } = await gate("manager");
       if (denied) return { denied };
       if (account?.role === "owner" || via === "env-token") return { role, account };
@@ -1274,6 +1282,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
     if (path[0] === "api" && path[1] === "account") {
       if (path.length === 2 && method === "GET") return json(await store.accountStatus());
       if (path.length === 2 && method === "PUT") {
+        ctx.platformScope = true;
         const { denied, account } = await gate("manager");
         if (denied) return denied;
         if (!account) return fail("Sign in with the account to change it", 403);
@@ -1287,6 +1296,7 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
         }
       }
       if (path.length === 3 && path[2] === "sign-out" && method === "POST") {
+        ctx.platformScope = true;
         const { denied } = await gate("kitchen");
         if (denied) return denied;
         await store.signOut(request.headers.get("x-admin-token"));
@@ -1394,8 +1404,12 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
       // covers everything below them — which is what keeps the catalogue, and so
       // the menu's prices and allergen declarations, manager-only.
       if (path.length === 3 && path[2] === "session" && method === "GET") {
+        ctx.platformScope = true;
         const { denied, role, account } = await gate("kitchen");
-        return denied || json(account ? { role, account } : { role });
+        if (denied) return denied;
+        // The platform owner's login that is kept to the platform page says so, so the console shows only that.
+        const platformOnly = account?.role === "owner" && await store.tenantHasShopAdmin(account.tenantId);
+        return json(account ? { role, account: platformOnly ? { ...account, platformOnly: true } : account } : { role });
       }
       // A staff device's way into its restaurant's live channel (shared/live.mjs).
       if (path.length === 3 && path[2] === "live-ticket" && method === "GET") {

@@ -316,3 +316,38 @@ test("a live socket hears only its own restaurant, and staff prove it with a tic
   assert.equal(floor(forged).length, 0, "another restaurant's socket does not");
   assert.equal(floor(legacy).length, 0, "a ticketless staff socket is demoted once there are two restaurants");
 });
+
+test("the owner's login keeps to the platform page once the default restaurant has an account of its own", async (context) => {
+  const { app } = await openServer(context);
+  const owner = await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } });
+  const ownerHeaders = { "x-admin-token": owner.json().token };
+  const products = () => app.inject({ method: "GET", url: "/api/admin/products", headers: ownerHeaders });
+
+  // Alone, the owner's account is the way into its own restaurant, and the console is not told otherwise.
+  assert.equal((await products()).statusCode, 200);
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/session", headers: ownerHeaders })).json().account.platformOnly, undefined);
+
+  // An invited account that has no password yet changes nothing: the owner must not be locked out.
+  const invited = await app.inject({ method: "POST", url: "/api/account/invite", headers: ownerHeaders, payload: { tenantId: "t_default", login: "chiri", name: "Chiri" } });
+  assert.equal(invited.statusCode, 201, invited.body);
+  assert.equal((await products()).statusCode, 200);
+
+  // Once the restaurant's own admin has set a password, the owner's login is the platform's alone.
+  const set = await app.inject({ method: "POST", url: "/api/account/set-password", payload: { token: invited.json().token, password: "chiri-pass-12" } });
+  assert.equal(set.statusCode, 200, set.body);
+  const refused = await products();
+  assert.equal(refused.statusCode, 403);
+  assert.equal(refused.json().code, "PLATFORM_ONLY");
+  const session = await app.inject({ method: "GET", url: "/api/admin/session", headers: ownerHeaders });
+  assert.equal(session.json().account.platformOnly, true);
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants", headers: ownerHeaders })).statusCode, 200);
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/orders", headers: ownerHeaders })).statusCode, 403);
+
+  // The restaurant's own account runs the restaurant and is not the platform owner.
+  const shop = await signIn(app, "chiri", "chiri-pass-12");
+  assert.equal(shop.statusCode, 200, shop.body);
+  const shopHeaders = { "x-admin-token": shop.json().token };
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/products", headers: shopHeaders })).statusCode, 200);
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants", headers: shopHeaders })).statusCode, 403);
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/session", headers: shopHeaders })).json().account.platformOnly, undefined);
+});

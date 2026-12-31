@@ -63,7 +63,9 @@ const LIVE_SETTLE_MS = 250;
  * appear once ordering is switched on: while the menu is view-only they would
  * be three empty screens.
  */
-function tabsFor(role: StaffRole, showOrdering: boolean, owner = false): AdminTab[] {
+function tabsFor(role: StaffRole, showOrdering: boolean, owner: boolean | "only" = false): AdminTab[] {
+  // The platform owner's login, once the restaurant has an account of its own: the platform page and nothing else.
+  if (owner === "only") return ["owner"];
   const tabs = managerTabs(role, showOrdering);
   // 总控 is the platform owner's own page: only their account sees it.
   return owner && role === "manager" ? [...tabs, "owner"] : tabs;
@@ -79,6 +81,11 @@ function managerTabs(role: StaffRole, showOrdering: boolean): AdminTab[] {
   // gate; only the realtime 订单 board and 打印 setup stay behind showOrdering,
   // and the toggle's label now says exactly those two.
   return showOrdering ? ["today", "catalog", "stock", "board", "tables", "reservations", "delivery", "reports", "orders", "promos", "printers", "members", "system", "links"] : ["today", "reports", "orders", "promos", "tables", "catalog", "stock", "reservations", "delivery", "members", "system", "links"];
+}
+
+/** What the owner's account sees: "only" when it is kept to the platform page, true while it still also runs a restaurant. */
+function ownerMode(account: { role?: string; platformOnly?: boolean } | null | undefined): boolean | "only" {
+  return account?.platformOnly ? "only" : account?.role === "owner";
 }
 
 const TAB_KEYS: Record<AdminTab, CopyKey> = {
@@ -154,6 +161,7 @@ export function App() {
   // The board polls on an interval; keeping the role in a ref avoids rebuilding
   // that callback (and restarting the timer) on every reconnect.
   const roleRef = useRef<StaffRole | null>(null);
+  const platformRef = useRef(false);
   const storage = useMemo(() => adminApi.storage, [state.connected, state.tab]);
   const checkHealth = useCallback(() => adminApi.health(), []);
   const updateReady = useAppUpdate(checkHealth);
@@ -183,7 +191,9 @@ export function App() {
       await adminApi.health();
       const { role, account = null } = await adminApi.session();
       roleRef.current = role;
-      const manager = role === "manager";
+      platformRef.current = account?.platformOnly === true;
+      // The platform account has no restaurant to load: everything below would be refused.
+      const manager = role === "manager" && !platformRef.current;
       const [catalog, printerList, settings, ordersList, requestsList, tablesList] = manager
         ? await Promise.all([
           adminApi.products(),
@@ -195,7 +205,7 @@ export function App() {
         ])
         : [{ products: [] }, { printers: [] }, null, { orders: [] }, { requests: [] }, { tables: [] }];
       setState((current) => {
-        const tabs = tabsFor(role, settings?.showOrdering ?? false, account?.role === "owner");
+        const tabs = tabsFor(role, settings?.showOrdering ?? false, ownerMode(account));
         return {
           ...current,
           role,
@@ -370,7 +380,7 @@ export function App() {
   // Platform orders nobody has accepted yet print no kitchen ticket until someone does:
   // their count rides on the 外卖 menu entry, on whatever page the console is open.
   const loadDeliveryNew = useCallback(async () => {
-    if (!adminApi.storage.token || roleRef.current === "kitchen") return;
+    if (!adminApi.storage.token || roleRef.current === "kitchen" || platformRef.current) return;
     const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     const deliveryNew = await adminApi.deliveryOrders(weekAgo, tomorrow, { status: "new" }).then(({ orders: waiting }) => waiting?.length ?? 0).catch(() => 0);
@@ -654,7 +664,7 @@ export function App() {
         for (const key of Object.keys(change) as Array<keyof ApiSettings>) {
           if (current.settings[key] === optimistic[key]) (merged as Record<string, unknown>)[key] = saved[key];
         }
-        const tabs = current.role ? tabsFor(current.role, merged.showOrdering, current.account?.role === "owner") : [];
+        const tabs = current.role ? tabsFor(current.role, merged.showOrdering, ownerMode(current.account)) : [];
         return { ...current, settings: merged, tab: current.role && !tabs.includes(current.tab) ? "system" : current.tab };
       });
       notify(t(done));
@@ -782,20 +792,20 @@ export function App() {
     </div>;
   }
 
-  const tabs = state.role ? tabsFor(state.role, state.settings?.showOrdering ?? false, state.account?.role === "owner") : (["system"] as AdminTab[]);
+  const tabs = state.role ? tabsFor(state.role, state.settings?.showOrdering ?? false, ownerMode(state.account)) : (["system"] as AdminTab[]);
 
   return <><div className="admin-shell">
     {/* Who, where and the way out stay on screen however far down a page is. */}
     <div className="admin-top">
     <header className="admin-head">
       <div className="admin-brand">
-        <strong>{restaurantName || t("admin")}</strong>
+        <strong>{state.account?.platformOnly ? t("tabOwner") : restaurantName || t("admin")}</strong>
         {state.role && <span className={`admin-role ${state.role}`}>{state.account ? state.account.name : t(ROLE_KEYS[state.role])}</span>}
         <i role="img" className={`admin-status ${state.connected ? "online" : ""} ${live ? "live" : ""}`} title={t(state.connected ? (live ? "onlineLive" : "online") : "offline")} aria-label={t(state.connected ? (live ? "onlineLive" : "online") : "offline")} />
       </div>
       <div className="admin-head-actions">
         {languagePicker}
-        <button className="head-action" onClick={() => void openMenu()} aria-label={t("openMenu")} title={t("openMenu")}><OpenIcon /><em>{t("openMenu")}</em></button>
+        {!state.account?.platformOnly && <button className="head-action" onClick={() => void openMenu()} aria-label={t("openMenu")} title={t("openMenu")}><OpenIcon /><em>{t("openMenu")}</em></button>}
         {state.role && <button className="head-action" onClick={() => void signOut()} aria-label={t("signOut")} title={t("signOut")}><SignOutIcon /><em>{t("signOut")}</em></button>}
       </div>
     </header>
@@ -917,7 +927,7 @@ export function App() {
         tablesCount={realTableCount(state.tables)}
         printersReady={state.printers.length > 0 || state.printBridges.length > 0}
       />}
-      {state.tab === "owner" && <OwnerPanel api={adminApi} notify={notify} failed={saveFailed} />}
+      {state.tab === "owner" && <OwnerPanel api={adminApi} notify={notify} failed={saveFailed} account={state.account} onUpdateAccount={updateAccount} />}
       {state.tab === "links" && <LinksPanel apiBase={adminApi.storage.baseUrl} restaurantName={state.settings?.restaurantName ?? ""} menuLanguages={state.settings?.menuLanguages ?? []} />}
       {state.tab === "members" && <MembersPanel api={adminApi} settings={state.settings} notify={notify} failed={saveFailed} onOpenRules={() => { setTab("system"); jumpTo("group-members"); }} />}
       {state.tab === "system" && <SettingsPanel
