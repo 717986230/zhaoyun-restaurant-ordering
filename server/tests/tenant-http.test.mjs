@@ -332,6 +332,14 @@ test("the owner's login keeps to the platform page once the default restaurant h
   assert.equal(invited.statusCode, 201, invited.body);
   assert.equal((await products()).statusCode, 200);
 
+  // The same name again, before it was used, is a fresh link (the old one dies); a taken name stays refused.
+  const again = await app.inject({ method: "POST", url: "/api/account/invite", headers: ownerHeaders, payload: { tenantId: "t_default", login: "chiri" } });
+  assert.equal(again.statusCode, 201, again.body);
+  assert.notEqual(again.json().token, invited.json().token);
+  assert.equal((await app.inject({ method: "POST", url: "/api/account/set-password", payload: { token: invited.json().token, password: "chiri-pass-12" } })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/api/account/invite", headers: ownerHeaders, payload: { tenantId: "t_default", login: "owner" } })).statusCode, 400);
+  invited.json = () => again.json();
+
   // Once the restaurant's own admin has set a password, the owner's login is the platform's alone.
   const set = await app.inject({ method: "POST", url: "/api/account/set-password", payload: { token: invited.json().token, password: "chiri-pass-12" } });
   assert.equal(set.statusCode, 200, set.body);
@@ -342,6 +350,8 @@ test("the owner's login keeps to the platform page once the default restaurant h
   assert.equal(session.json().account.platformOnly, true);
   assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants", headers: ownerHeaders })).statusCode, 200);
   assert.equal((await app.inject({ method: "GET", url: "/api/admin/orders", headers: ownerHeaders })).statusCode, 403);
+  // A name that has its password is no longer one to send a link for.
+  assert.equal((await app.inject({ method: "POST", url: "/api/account/invite", headers: { "x-admin-token": ownerHeaders["x-admin-token"] }, payload: { tenantId: "t_default", login: "chiri" } })).statusCode, 400);
 
   // The restaurant's own account runs the restaurant and is not the platform owner.
   const shop = await signIn(app, "chiri", "chiri-pass-12");
