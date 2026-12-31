@@ -1,3 +1,4 @@
+import { PasswordInput } from "../../components/PasswordInput";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCommonPassword } from "../../../../../shared/password-rules.mjs";
 import type { AdminApi, CustomerDetail } from "@zhaoyun/api-client";
@@ -433,7 +434,7 @@ function MemberList({ api, notify, failed, tierNames }: { api: AdminApi; notify:
       </form>}
       {inlineAction?.kind === "password" && <form className="member-adjust-form" onSubmit={(event) => { event.preventDefault(); void submitResetPassword(picked); }}>
         <div className="member-adjust-fields">
-          <label><span>{t("newPassword")}</span><input type="password" minLength={8} required autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoFocus /></label>
+          <label><span>{t("newPassword")}</span><PasswordInput minLength={8} required autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoFocus /></label>
         </div>
         {adjustError && <p className="form-error" role="alert">{adjustError}</p>}
         <div className="member-adjust-actions">

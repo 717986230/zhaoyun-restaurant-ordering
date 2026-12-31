@@ -7,7 +7,7 @@ import type { ApiMailStatus, ApiMemberVisit, ApiAppIcons, ApiToday, AppIconFiles
   ApiDeliveryOrder, ApiDeliveryPlatform, ApiDeliveryTotals, DeliveryProvider, DeliveryRejectReason, DeliveryStatus,
   ApiBookingInfo, ApiGuestReservation, ApiReservation, ApiReservationSettings, ApiReservationSlot, ApiTableChoice, HeldTable, ReservationCommand, ReservationUpdateCommand, StaffReservationCommand,
   ApiWaitlist, ApiWaitlistEntry, WaitlistCommand, WaitlistUpdateCommand,
-  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift, ApiTenant, ApiTenantInvite, ApiTenantSigning
+  ApiPromotion, ApiBroadcast, ApiSegment, ApiBroadcastPreview, ApiShift, ApiTenant, ApiTenantAccount, ApiTenantInvite, ApiTenantSigning
 } from "@zhaoyun/contracts";
 import type { BundleItem, ModifierGroup, PrinterProfile, Product } from "@zhaoyun/domain";
 import { DEFAULT_FEATURED_TEMPLATE, DEFAULT_MENU_LANGUAGES, DEFAULT_MENU_THEME } from "@zhaoyun/domain";
@@ -606,6 +606,12 @@ export class AdminApi {
     return this.#request("/api/account/invite", { method: "POST", body: JSON.stringify({ tenantId: tenant.id, login: command.login, ...(command.email ? { email: command.email } : {}) }) });
   }
 
+  /** A restaurant's accounts, for the owner. */
+  tenantAccounts(tenantId: string): Promise<{ accounts: ApiTenantAccount[] }> { return this.#request(`/api/admin/tenants/${encodeURIComponent(tenantId)}/accounts`); }
+  /** The owner sets a new password for a restaurant's account (ends its sessions). */
+  setAccountPassword(accountId: string, password: string): Promise<unknown> {
+    return this.#request(`/api/admin/accounts/${encodeURIComponent(accountId)}/password`, { method: "PUT", body: JSON.stringify({ password }) });
+  }
   /** Invites an admin account into a restaurant that exists (the restaurant's own login, next to the owner's). */
   inviteAccount(command: { tenantId: string; login: string; email?: string | undefined }): Promise<ApiTenantInvite> {
     return this.#request("/api/account/invite", { method: "POST", body: JSON.stringify({ tenantId: command.tenantId, login: command.login, ...(command.email ? { email: command.email } : {}) }) });

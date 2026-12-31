@@ -1,7 +1,8 @@
 import type { AdminApi } from "@zhaoyun/api-client";
-import type { AccountUpdateCommand, ApiAccount, ApiTenant, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
+import type { AccountUpdateCommand, ApiAccount, ApiTenant, ApiTenantAccount, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askConfirm } from "../../components/Confirm";
+import { PasswordInput } from "../../components/PasswordInput";
 import { formatMoney, useI18n } from "../../app/i18n";
 
 /**
@@ -44,6 +45,8 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
   const [signingFor, setSigningFor] = useState<ApiTenant | null>(null);
   const [accountFor, setAccountFor] = useState<ApiTenant | null>(null);
   const [note, setNote] = useState("");
+  const [accountsOf, setAccountsOf] = useState<{ tenant: ApiTenant; accounts: ApiTenantAccount[] } | null>(null);
+  const [resetting, setResetting] = useState<ApiTenantAccount | null>(null);
 
   const load = useCallback(() => api.tenants().then(({ tenants: rows }) => setTenants(rows)).catch(failed), [api, failed]);
   useEffect(() => { void load(); }, [load]);
@@ -114,6 +117,32 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
     if (await onUpdateAccount({ currentPassword: String(data.get("currentPassword") ?? ""), password: next })) form.reset();
   };
 
+  const showAccounts = async (tenant: ApiTenant) => {
+    try {
+      const { accounts } = await api.tenantAccounts(tenant.id);
+      // The owner's own login has its own password form below.
+      setAccountsOf({ tenant, accounts: accounts.filter((row) => row.role !== "owner") });
+      setResetting(null);
+    } catch (error) { failed(error); }
+  };
+
+  const resetPassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!resetting) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const next = String(data.get("nextPassword") ?? "");
+    if (next !== String(data.get("repeatPassword") ?? "")) { setNote(t("gateMismatch")); return; }
+    setNote("");
+    setBusy(true);
+    try {
+      await api.setAccountPassword(resetting.id, next);
+      notify(t("ownerResetDone", { login: resetting.login }));
+      setResetting(null);
+      if (accountsOf) await showAccounts(accountsOf.tenant);
+    } catch (error) { failed(error); } finally { setBusy(false); }
+  };
+
   const money = (cents: number) => formatMoney(cents, language);
   return <section id="ownerPanel" className="admin-panel active">
     <div className="settings-page">
@@ -157,6 +186,26 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
         </form>
       </section>}
 
+      {accountsOf && <section className="report-card">
+        <h2>{t("ownerAccountsTitle", { name: accountsOf.tenant.name })}</h2>
+        <table className="report-table">
+          <tbody>{accountsOf.accounts.map((row) => <tr key={row.id}>
+            <td><strong>{row.login}</strong>{row.name && row.name !== row.login ? <><br /><small>{row.name}</small></> : null}</td>
+            <td>{row.passwordSet ? "" : t("ownerAccountNoPassword")}</td>
+            <td>{row.passwordSet && <button type="button" className="ghost-action" onClick={() => { setNote(""); setResetting(row); }}>{t("ownerResetPassword")}</button>}</td>
+          </tr>)}</tbody>
+        </table>
+        {resetting && <form className="editor-form" key={resetting.id} onSubmit={resetPassword}>
+          <h3 className="settings-subtitle" style={{ fontSize: 16, margin: 0 }}>{t("ownerResetFor", { login: resetting.login })}</h3>
+          <p className="settings-hint">{t("ownerResetHint")}</p>
+          <label><span>{t("ownerNewPassword")}</span><PasswordInput name="nextPassword" required minLength={10} autoComplete="new-password" /></label>
+          <label><span>{t("gateRepeat")}</span><PasswordInput name="repeatPassword" required minLength={10} autoComplete="new-password" /></label>
+          {note && <p className="settings-hint" role="alert">{note}</p>}
+          <button className="primary-action" type="submit" disabled={busy}>{t("ownerResetPassword")}</button>
+          </form>}
+        <button type="button" className="ghost-action" onClick={() => setAccountsOf(null)}>{t("close")}</button>
+      </section>}
+
       {signingFor && <section className="report-card">
         <h2>{t("ownerSigningTitle", { name: signingFor.name })}</h2>
         <p className="settings-hint">{t("ownerSigningHint")}</p>
@@ -185,7 +234,7 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
             <td>{tenant.stats.products}</td>
             <td>{tenant.stats.accounts}</td>
             <td>{tenant.stats.guests}</td>
-            <td><div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button type="button" className="ghost-action" onClick={() => setAccountFor(tenant)}>{t("ownerShopAccount")}</button><button type="button" className="ghost-action" onClick={() => setSigningFor(tenant)}>{t("ownerSigning")}</button>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</div></td>
+            <td><div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button type="button" className="ghost-action" onClick={() => void showAccounts(tenant)}>{t("ownerAccounts")}</button><button type="button" className="ghost-action" onClick={() => setAccountFor(tenant)}>{t("ownerShopAccount")}</button><button type="button" className="ghost-action" onClick={() => setSigningFor(tenant)}>{t("ownerSigning")}</button>{tenant.id !== "t_default" && <button type="button" className="ghost-action" onClick={() => void toggle(tenant)}>{t(tenant.status === "active" ? "ownerOff" : "ownerOn")}</button>}</div></td>
           </tr>)}</tbody>
         </table>
       </section>
@@ -195,8 +244,8 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
         <form className="editor-form" onSubmit={changePassword}>
           <label><span>{t("gateLogin")}</span><input value={account.login} readOnly autoComplete="username" /></label>
           <label><span>{t("currentPassword")}</span><input name="currentPassword" type="password" required autoComplete="current-password" /></label>
-          <label><span>{t("newPassword")}</span><input name="nextPassword" type="password" required minLength={10} autoComplete="new-password" /></label>
-          <label><span>{t("gateRepeat")}</span><input name="repeatPassword" type="password" required minLength={10} autoComplete="new-password" /></label>
+          <label><span>{t("newPassword")}</span><PasswordInput name="nextPassword" required minLength={10} autoComplete="new-password" /></label>
+          <label><span>{t("gateRepeat")}</span><PasswordInput name="repeatPassword" required minLength={10} autoComplete="new-password" /></label>
           {note && <p className="settings-hint" role="alert">{note}</p>}
           <button className="primary-action" type="submit">{t("changePassword")}</button>
         </form>

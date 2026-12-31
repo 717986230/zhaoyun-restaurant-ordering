@@ -1485,6 +1485,11 @@ export function createApi({ store, tokens = {}, state = createApiState(), upload
           return fail(error.message, error.message === "No such tenant" ? 404 : 400);
         }
       }
+      if (path.length === 5 && path[2] === "tenants" && path[4] === "accounts" && method === "GET") {
+        const { denied } = await gateOwner();
+        if (denied) return denied;
+        return json({ accounts: await store.listTenantAccounts(path[3]) });
+      }
       if (path.length === 5 && path[2] === "accounts" && path[4] === "password" && method === "PUT") {
         const { denied } = await gateOwner();
         if (denied) return denied;

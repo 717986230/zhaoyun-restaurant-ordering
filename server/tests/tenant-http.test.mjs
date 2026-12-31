@@ -361,3 +361,35 @@ test("the owner's login keeps to the platform page once the default restaurant h
   assert.equal((await app.inject({ method: "GET", url: "/api/admin/tenants", headers: shopHeaders })).statusCode, 403);
   assert.equal((await app.inject({ method: "GET", url: "/api/admin/session", headers: shopHeaders })).json().account.platformOnly, undefined);
 });
+
+test("the owner lists a restaurant's accounts and sets a new password for one, without ever seeing a password", async (context) => {
+  const { app } = await openServer(context);
+  const owner = await app.inject({ method: "POST", url: "/api/account/register", payload: { login: "owner", name: "Owner", password: "owner-pass-1" } });
+  const ownerHeaders = { "x-admin-token": owner.json().token };
+  await app.inject({ method: "POST", url: "/api/admin/tenants", headers: ownerHeaders, payload: { slug: "pwshop", name: "Pw" } });
+  const invited = await app.inject({ method: "POST", url: "/api/account/invite", headers: ownerHeaders, payload: { tenantId: "t_pwshop", login: "pw-admin" } });
+  const listed = async (headers = ownerHeaders) => app.inject({ method: "GET", url: "/api/admin/tenants/t_pwshop/accounts", headers });
+
+  const before = (await listed()).json().accounts;
+  assert.equal(before.length, 1);
+  assert.equal(before[0].passwordSet, false);
+  assert.doesNotMatch(JSON.stringify(before), /hash|salt/i);
+
+  await app.inject({ method: "POST", url: "/api/account/set-password", payload: { token: invited.json().token, password: "first-pass-12" } });
+  const account = (await listed()).json().accounts[0];
+  assert.equal(account.passwordSet, true);
+
+  const shop = await signIn(app, "pw-admin", "first-pass-12");
+  assert.equal(shop.statusCode, 200);
+  const shopHeaders = { "x-admin-token": shop.json().token };
+  // A restaurant's own admin cannot list accounts or reset anyone's password.
+  assert.equal((await listed(shopHeaders)).statusCode, 403);
+  assert.equal((await app.inject({ method: "PUT", url: `/api/admin/accounts/${account.id}/password`, headers: shopHeaders, payload: { password: "hijack-pass-12" } })).statusCode, 403);
+
+  const reset = await app.inject({ method: "PUT", url: `/api/admin/accounts/${account.id}/password`, headers: ownerHeaders, payload: { password: "second-pass-12" } });
+  assert.equal(reset.statusCode, 200, reset.body);
+  assert.equal((await signIn(app, "pw-admin", "first-pass-12")).statusCode, 401);
+  assert.equal((await signIn(app, "pw-admin", "second-pass-12")).statusCode, 200);
+  // The device signed in before the reset is signed out.
+  assert.equal((await app.inject({ method: "GET", url: "/api/admin/session", headers: shopHeaders })).statusCode, 401);
+});

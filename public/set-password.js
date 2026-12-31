@@ -6,6 +6,11 @@
   if (!token) { document.getElementById("form").hidden = true; say("链接无效 / Ungültiger Link", true); return; }
   // The one-time link leaves the address bar at once.
   history.replaceState(null, "", location.pathname);
+  document.getElementById("show").addEventListener("change", function (event) {
+    var type = event.target.checked ? "text" : "password";
+    document.getElementById("p1").type = type;
+    document.getElementById("p2").type = type;
+  });
   document.getElementById("form").addEventListener("submit", function (event) {
     event.preventDefault();
     var one = document.getElementById("p1").value;
