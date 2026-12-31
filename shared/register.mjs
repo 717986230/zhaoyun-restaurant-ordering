@@ -97,7 +97,7 @@ LEFT JOIN order_item_vat_splits ON order_item_vat_splits.order_item_id = order_i
 LEFT JOIN order_item_notes ON order_item_notes.order_item_id = order_items.id
 LEFT JOIN order_item_holds ON order_item_holds.order_item_id = order_items.id
 LEFT JOIN products ON products.id = order_items.product_id
-WHERE order_items.id IN (?)`;
+WHERE orders.tenant_id = ? AND order_items.id IN (?)`;
 
 /** Whether any line of an order is on a receipt still standing. */
 export const ORDER_PAID_SQL = `SELECT 1 FROM order_items WHERE order_items.order_id = ? AND ${PAID_QUANTITY} > 0 LIMIT 1`;
@@ -132,7 +132,7 @@ export function openQuantity(row) {
 }
 
 /** An order line as a void needs it: its order, what is paid and voided, and the dish's names for the kitchen. */
-export const VOID_ITEM_SQL = CHECKOUT_ITEMS_SQL.replace("WHERE order_items.id IN (?)", "WHERE order_items.id = ?");
+export const VOID_ITEM_SQL = CHECKOUT_ITEMS_SQL.replace("order_items.id IN (?)", "order_items.id = ?");
 export const INSERT_VOID_SQL = `INSERT INTO order_item_voids (id, order_item_id, order_id, table_no, quantity, amount_cents, reason, staff_id, staff_name, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
