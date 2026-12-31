@@ -1879,3 +1879,17 @@ test("scan Wi-Fi printers and add a discovered printer directly to a station que
   expect(created[0]).toMatchObject({ address: "192.168.1.99", port: 9100, role: "bar", enabled: true, transport: "lan" });
   await expect(page.locator(".printer-row", { hasText: "192.168.1.99:9100" })).toBeVisible();
 });
+
+test("the owner's login that is kept to the platform page shows 总控 and nothing of the restaurant", async ({ page }) => {
+  const calls = [];
+  page.on("request", (request) => { if (request.url().includes("/api/admin/")) calls.push(new URL(request.url()).pathname); });
+  await page.unroute("**/api/admin/session");
+  await page.route("**/api/admin/session", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ role: "manager", account: { id: "a1", login: "owner", name: "Owner", role: "owner", tenantId: "t_default", createdAt: "2026-01-01", platformOnly: true } }) }));
+  await page.route("**/api/admin/tenants", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tenants: [{ id: "t_default", slug: "default", name: "Chiri Kitchen", status: "active", config: {}, stats: { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 1, accounts: 2, guests: 0 } }] }) }));
+  await page.goto("/admin.html");
+  await expect(page.locator("#ownerPanel")).toBeVisible();
+  await expect(page.locator(".admin-brand strong")).toHaveText("总控");
+  // Nothing of the restaurant is asked for: it would all be refused.
+  expect(calls.filter((path) => /products|printers|settings|orders|tables/.test(path))).toEqual([]);
+  await expect(page.locator("#ownerPanel").getByText("店铺账户").first()).toBeVisible();
+});

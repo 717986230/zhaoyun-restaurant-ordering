@@ -606,6 +606,11 @@ export class AdminApi {
     return this.#request("/api/account/invite", { method: "POST", body: JSON.stringify({ tenantId: tenant.id, login: command.login, ...(command.email ? { email: command.email } : {}) }) });
   }
 
+  /** Invites an admin account into a restaurant that exists (the restaurant's own login, next to the owner's). */
+  inviteAccount(command: { tenantId: string; login: string; email?: string | undefined }): Promise<ApiTenantInvite> {
+    return this.#request("/api/account/invite", { method: "POST", body: JSON.stringify({ tenantId: command.tenantId, login: command.login, ...(command.email ? { email: command.email } : {}) }) });
+  }
+
   /** The console's live channel: every change on the floor and in the menu. */
   live(onEvent: (event: RealtimeEnvelope) => void, onStatus?: (open: boolean) => void): () => void {
     return openLive(this.storage.baseUrl, async () => {
