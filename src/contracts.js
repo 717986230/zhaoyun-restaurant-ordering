@@ -523,7 +523,7 @@ export const CategoryVatBody = Type.Object({ category: Category, vatPercent: Typ
 // password is refused at the edge with a 400 rather than further in. The
 // account name's own pattern is the shared rule's (normalizeLogin).
 const Password = Type.String({ minLength: 8, maxLength: 200 });
-// The console's accounts hold the restaurant's books: ten at least (ADMIN_PASSWORD_MIN, shared/password-rules.mjs).
+// The console's accounts hold the restaurant's books: three at least, the owner's choice (ADMIN_PASSWORD_MIN, shared/password-rules.mjs).
 const AdminPassword = Type.String({ minLength: 10, maxLength: 200 });
 const Login = Type.String({ minLength: 3, maxLength: 64 });
 const AccountName = Type.String({ maxLength: 40 });

@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD_MIN } from "../../../../../shared/password-rules.mjs";
 import type { AdminApi } from "@zhaoyun/api-client";
 import type { AccountUpdateCommand, ApiAccount, ApiTenant, ApiTenantAccount, ApiTenantInvite, ApiTenantSigning } from "@zhaoyun/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -198,8 +199,8 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
         {resetting && <form className="editor-form" key={resetting.id} onSubmit={resetPassword}>
           <h3 className="settings-subtitle" style={{ fontSize: 16, margin: 0 }}>{t("ownerResetFor", { login: resetting.login })}</h3>
           <p className="settings-hint">{t("ownerResetHint")}</p>
-          <label><span>{t("ownerNewPassword")}</span><PasswordInput name="nextPassword" required minLength={10} autoComplete="new-password" /></label>
-          <label><span>{t("gateRepeat")}</span><PasswordInput name="repeatPassword" required minLength={10} autoComplete="new-password" /></label>
+          <label><span>{t("ownerNewPassword")}</span><PasswordInput name="nextPassword" required minLength={ADMIN_PASSWORD_MIN} autoComplete="new-password" /></label>
+          <label><span>{t("gateRepeat")}</span><PasswordInput name="repeatPassword" required minLength={ADMIN_PASSWORD_MIN} autoComplete="new-password" /></label>
           {note && <p className="settings-hint" role="alert">{note}</p>}
           <button className="primary-action" type="submit" disabled={busy}>{t("ownerResetPassword")}</button>
           </form>}
@@ -244,8 +245,8 @@ export function OwnerPanel({ api, notify, failed, account, onUpdateAccount }: { 
         <form className="editor-form" onSubmit={changePassword}>
           <label><span>{t("gateLogin")}</span><input value={account.login} readOnly autoComplete="username" /></label>
           <label><span>{t("currentPassword")}</span><input name="currentPassword" type="password" required autoComplete="current-password" /></label>
-          <label><span>{t("newPassword")}</span><PasswordInput name="nextPassword" required minLength={10} autoComplete="new-password" /></label>
-          <label><span>{t("gateRepeat")}</span><PasswordInput name="repeatPassword" required minLength={10} autoComplete="new-password" /></label>
+          <label><span>{t("newPassword")}</span><PasswordInput name="nextPassword" required minLength={ADMIN_PASSWORD_MIN} autoComplete="new-password" /></label>
+          <label><span>{t("gateRepeat")}</span><PasswordInput name="repeatPassword" required minLength={ADMIN_PASSWORD_MIN} autoComplete="new-password" /></label>
           {note && <p className="settings-hint" role="alert">{note}</p>}
           <button className="primary-action" type="submit">{t("changePassword")}</button>
         </form>
