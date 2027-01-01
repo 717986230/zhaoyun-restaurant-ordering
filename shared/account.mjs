@@ -68,6 +68,10 @@ export function storedPassword(row) {
 export const ACCOUNT_COUNT_SQL = "SELECT COUNT(*) AS count FROM accounts";
 /** A restaurant's own admin with a password set: the sign that the owner's account can be kept to the platform page. */
 export const TENANT_SHOP_ADMIN_COUNT_SQL = "SELECT COUNT(*) AS count FROM accounts WHERE tenant_id = ? AND role = 'admin' AND status = 'active' AND password_hash <> ''";
+/** A restaurant's accounts as the owner's page lists them: no hash, but whether a password is set yet. */
+export function ownerAccountView(row) {
+  return { ...accountView(row), passwordSet: Boolean(row.password_hash) };
+}
 export const ACCOUNT_BY_LOGIN_SQL = "SELECT * FROM accounts WHERE login = ?";
 export const ACCOUNT_BY_ID_SQL = "SELECT * FROM accounts WHERE id = ?";
 export const ACCOUNTS_BY_TENANT_SQL = "SELECT * FROM accounts WHERE tenant_id = ? ORDER BY created_at, id";

@@ -62,7 +62,7 @@ import {
   DELETE_ACCOUNT_SESSIONS_SQL, INSERT_ACCOUNT_SQL,
   INSERT_ACCOUNT_TOKEN_SQL, INSERT_TENANT_SQL, INSERT_TENANT_TOKEN_SQL, LIST_TENANTS_SQL, MIGRATED_LOGIN,
   normalizeAccountEmail, normalizeAccountName, normalizeLogin,
-  normalizeRegistration, OWNER_ACCOUNT_SQL, TENANT_SHOP_ADMIN_COUNT_SQL, DELETE_UNUSED_INVITES_SQL, OWNER_ROLE, REGISTER_ACCOUNT_SQL, storedPassword, TENANT_BY_ID_SQL,
+  normalizeRegistration, ownerAccountView, ACCOUNTS_BY_TENANT_SQL, OWNER_ACCOUNT_SQL, TENANT_SHOP_ADMIN_COUNT_SQL, DELETE_UNUSED_INVITES_SQL, OWNER_ROLE, REGISTER_ACCOUNT_SQL, storedPassword, TENANT_BY_ID_SQL,
   TENANT_BY_SLUG_SQL, TENANT_TOKEN_SQL, UPDATE_ACCOUNT_SQL, USE_ACCOUNT_TOKEN_SQL
 } from "./account.mjs";
 import {
@@ -1172,6 +1172,12 @@ export function createStore(driver, options = {}) {
 
   async function accountStatus() {
     return { registered: (await first(ACCOUNT_COUNT_SQL)).count > 0 };
+  }
+
+  /** One restaurant's accounts for the owner's page (no hashes). */
+  async function listTenantAccounts(targetTenantId) {
+    const rows = await all(ACCOUNTS_BY_TENANT_SQL, String(targetTenantId));
+    return rows.map(ownerAccountView);
   }
 
   /**
@@ -2953,6 +2959,7 @@ export function createStore(driver, options = {}) {
     tenantTokenFor,
     inviteAccount,
     tenantHasShopAdmin,
+    listTenantAccounts,
     useAccountToken,
     requestPasswordReset,
     setAccountPassword,

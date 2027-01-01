@@ -1909,3 +1909,28 @@ test("an invite link comes in a field that selects itself, with a copy button", 
   await page.getByRole("button", { name: "复制链接" }).first().click();
   await expect(page.locator("#adminToast")).toContainText("已复制");
 });
+
+test("the owner resets a restaurant account's password, and can look at what is being typed", async ({ page }) => {
+  let sent = null;
+  await page.unroute("**/api/admin/session");
+  await page.route("**/api/admin/session", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ role: "manager", account: { id: "a1", login: "owner", name: "Owner", role: "owner", tenantId: "t_default", createdAt: "2026-01-01", platformOnly: true } }) }));
+  await page.route("**/api/admin/tenants", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tenants: [{ id: "t_default", slug: "default", name: "Chiri Kitchen", status: "active", config: {}, stats: { orders24h: 0, salesCents24h: 0, ordersTotal: 0, lastOrderAt: null, products: 1, accounts: 2, guests: 0 } }] }) }));
+  await page.route("**/api/admin/tenants/t_default/accounts", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ accounts: [
+    { id: "a1", login: "owner", name: "Owner", role: "owner", status: "active", email: "", passwordSet: true },
+    { id: "a2", login: "ck717", name: "ck717", role: "admin", status: "active", email: "", passwordSet: true }
+  ] }) }));
+  await page.route("**/api/admin/accounts/a2/password", (route) => { sent = route.request().postDataJSON(); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+  await page.goto("/admin.html");
+  await page.locator("#ownerPanel").getByRole("button", { name: "账户", exact: true }).click();
+  await expect(page.getByText("owner", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "重设密码" }).first().click();
+  const reset = page.locator("#ownerPanel form:has(h3)");
+  const first = reset.locator("input[name=nextPassword]");
+  await expect(first).toHaveAttribute("type", "password");
+  await first.fill("brand-new-pass-1");
+  await reset.locator("input[name=repeatPassword]").fill("brand-new-pass-1");
+  await reset.getByRole("button", { name: "显示密码" }).first().click();
+  await expect(first).toHaveAttribute("type", "text");
+  await reset.getByRole("button", { name: "重设密码" }).click();
+  await expect.poll(() => sent).toEqual({ password: "brand-new-pass-1" });
+});
