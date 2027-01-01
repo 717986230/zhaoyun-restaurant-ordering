@@ -4,8 +4,8 @@
  * first, which no length makes safe. Shared by the server and the sign-up forms.
  */
 export const PASSWORD_MIN = 8;
-/** The console accounts (owner, managers) hold more than a guest's account does. */
-export const ADMIN_PASSWORD_MIN = 10;
+/** The console accounts (owner, managers). The owner chose three; the sign-in limits (shared/http.mjs guessBudget) are what stops guessing. */
+export const ADMIN_PASSWORD_MIN = 3;
 
 const COMMON = new Set([
   "password", "password1", "password12", "password123", "passwort", "passwort1", "passwort123", "qwertyui", "qwertyuiop", "qwerty123",

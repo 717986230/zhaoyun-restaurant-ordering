@@ -26,11 +26,11 @@ test("a stored hash verifies the password it was made from, and nothing else", a
   assert.equal(await verifyPassword("kueche-passwort!", stored), false);
 });
 
-test("a guest's password is at least eight characters, the console's at least ten", () => {
+test("a guest's password is at least eight characters, the console's at least three", () => {
   assert.equal(assertPassword("tisch-9-uhr"), "tisch-9-uhr");
   assert.throws(() => assertPassword("tisch-9"), /at least 8 characters/);
   assert.equal(assertPassword("kueche-passwort", ADMIN_PASSWORD_MIN), "kueche-passwort");
-  assert.throws(() => assertPassword("kueche-9", ADMIN_PASSWORD_MIN), /at least 10 characters/);
+  assert.throws(() => assertPassword("ab", ADMIN_PASSWORD_MIN), /at least 3 characters/);
 });
 
 test("the passwords everyone tries first are refused, however long", () => {
